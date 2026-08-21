@@ -1,0 +1,165 @@
+#include "PluginProcessor.h"
+
+#include "PluginEditor.h"
+
+//==============================================================================
+AudioAgentsProcessor::AudioAgentsProcessor()
+    : juce::AudioProcessor (BusesProperties()
+                                .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                                .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMETERS", aa::params::createLayout())
+{
+    for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
+    {
+        auto& cached = bandParameters[static_cast<size_t> (band)];
+
+        cached.enabled   = apvts.getRawParameterValue (aa::params::bandId (band, "enabled"));
+        cached.type      = apvts.getRawParameterValue (aa::params::bandId (band, "type"));
+        cached.frequency = apvts.getRawParameterValue (aa::params::bandId (band, "freq"));
+        cached.gain      = apvts.getRawParameterValue (aa::params::bandId (band, "gain"));
+        cached.q         = apvts.getRawParameterValue (aa::params::bandId (band, "q"));
+    }
+
+    outputTrimParameter = apvts.getRawParameterValue (aa::params::outputTrimId);
+    bypassParameter     = apvts.getRawParameterValue (aa::params::bypassId);
+}
+
+//==============================================================================
+void AudioAgentsProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
+{
+    eq.prepare (sampleRate, getTotalNumOutputChannels());
+    analyser.prepare (sampleRate);
+
+    dryBuffer.setSize (juce::jmax (1, getTotalNumOutputChannels()),
+                       juce::jmax (1, maximumExpectedSamplesPerBlock),
+                       false, false, true);
+
+    bypassMix.reset (sampleRate, 0.02);
+    bypassMix.setCurrentAndTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
+
+    currentOutputGain = juce::Decibels::decibelsToGain (outputTrimParameter->load());
+}
+
+void AudioAgentsProcessor::releaseResources()
+{
+    eq.reset();
+}
+
+bool AudioAgentsProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto& output = layouts.getMainOutputChannelSet();
+
+    // Mono and stereo only: this plugin is meant to go on any ordinary track.
+    if (output != juce::AudioChannelSet::mono() && output != juce::AudioChannelSet::stereo())
+        return false;
+
+    return output == layouts.getMainInputChannelSet();
+}
+
+void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
+        buffer.clear (channel, 0, buffer.getNumSamples());
+
+    const auto numSamples  = buffer.getNumSamples();
+    const auto numChannels = buffer.getNumChannels();
+
+    bypassMix.setTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
+
+    if (bypassMix.getCurrentValue() <= 0.0f && ! bypassMix.isSmoothing())
+    {
+        // Settled into bypass: pass through untouched. Leaving the gain at unity
+        // means the first block after un-bypassing ramps from 1.0 rather than
+        // jumping.
+        currentOutputGain = 1.0f;
+        analyser.pushBuffer (buffer);
+        return;
+    }
+
+    const bool crossfading = bypassMix.isSmoothing();
+
+    if (crossfading)
+        for (int channel = 0; channel < numChannels; ++channel)
+            dryBuffer.copyFrom (channel, 0, buffer, channel, 0, numSamples);
+
+    for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
+    {
+        const auto& cached = bandParameters[static_cast<size_t> (band)];
+
+        aa::dsp::BandSettings settings;
+        settings.enabled     = cached.enabled->load() > 0.5f;
+        settings.type        = static_cast<aa::dsp::BandType> (
+                                   juce::jlimit (0,
+                                                 static_cast<int> (aa::dsp::BandType::numTypes) - 1,
+                                                 juce::roundToInt (cached.type->load())));
+        settings.frequencyHz = cached.frequency->load();
+        settings.gainDb      = cached.gain->load();
+        settings.q           = cached.q->load();
+
+        eq.setBand (band, settings);
+    }
+
+    eq.process (buffer);
+
+    const auto startGain  = currentOutputGain;
+    const auto targetGain = juce::Decibels::decibelsToGain (outputTrimParameter->load());
+
+    currentOutputGain = targetGain;
+
+    if (juce::approximatelyEqual (startGain, targetGain))
+    {
+        if (! juce::approximatelyEqual (targetGain, 1.0f))
+            buffer.applyGain (targetGain);
+    }
+    else
+    {
+        buffer.applyGainRamp (0, numSamples, startGain, targetGain);
+    }
+
+    if (crossfading)
+    {
+        for (int channel = 0; channel < numChannels; ++channel)
+        {
+            auto* wet = buffer.getWritePointer (channel);
+            const auto* dry = dryBuffer.getReadPointer (channel);
+
+            // Each channel walks the same ramp, so copy it and advance the
+            // shared one once at the end.
+            auto ramp = bypassMix;
+
+            for (int i = 0; i < numSamples; ++i)
+                wet[i] = dry[i] + ramp.getNextValue() * (wet[i] - dry[i]);
+        }
+    }
+
+    bypassMix.skip (numSamples);
+
+    analyser.pushBuffer (buffer);
+}
+
+//==============================================================================
+juce::AudioProcessorEditor* AudioAgentsProcessor::createEditor()
+{
+    return new AudioAgentsEditor (*this);
+}
+
+void AudioAgentsProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    if (auto xml = apvts.copyState().createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void AudioAgentsProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+//==============================================================================
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new AudioAgentsProcessor();
+}
