@@ -1,0 +1,482 @@
+#include "Tools.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace aa::agent
+{
+
+namespace
+{
+    /*
+        strict: true guarantees the model's arguments validate against the schema
+        exactly, which is worth having when the JSON drives filter coefficients.
+
+        It comes with a constraint worth knowing: under strict mode the API does not
+        support numerical bounds (minimum / maximum). The SDKs strip them and
+        validate client-side; calling the endpoint directly, as we do, there is
+        nothing to strip them for us. So the ranges live in the descriptions — where
+        the model reads them anyway — and are enforced in C++ by the clamps in
+        BandAllocator and again at the DSP boundary.
+    */
+    constexpr bool useStrictSchemas = true;
+
+    juce::DynamicObject* newObject (juce::var& holder)
+    {
+        auto* object = new juce::DynamicObject();
+        holder = juce::var (object);
+        return object;
+    }
+
+    juce::var makeSchemaObject (const juce::var& properties, const juce::StringArray& required)
+    {
+        juce::var schema;
+        auto* object = newObject (schema);
+
+        object->setProperty ("type", "object");
+        object->setProperty ("properties", properties);
+        object->setProperty ("additionalProperties", false);
+
+        juce::Array<juce::var> requiredArray;
+
+        for (const auto& name : required)
+            requiredArray.add (name);
+
+        object->setProperty ("required", requiredArray);
+
+        return schema;
+    }
+
+    juce::var makeTool (const juce::String& name,
+                        const juce::String& description,
+                        const juce::var& inputSchema)
+    {
+        juce::var tool;
+        auto* object = newObject (tool);
+
+        object->setProperty ("name", name);
+        object->setProperty ("description", description);
+        object->setProperty ("input_schema", inputSchema);
+
+        if (useStrictSchemas)
+            object->setProperty ("strict", true);
+
+        return tool;
+    }
+
+    juce::var stringProperty (const juce::String& description)
+    {
+        juce::var property;
+        newObject (property)->setProperty ("type", "string");
+        property.getDynamicObject()->setProperty ("description", description);
+        return property;
+    }
+
+    juce::var numberProperty (const juce::String& description)
+    {
+        juce::var property;
+        newObject (property)->setProperty ("type", "number");
+        property.getDynamicObject()->setProperty ("description", description);
+        return property;
+    }
+
+    juce::var enumProperty (const juce::StringArray& values, const juce::String& description)
+    {
+        juce::var property;
+        auto* object = newObject (property);
+
+        juce::Array<juce::var> allowed;
+
+        for (const auto& value : values)
+            allowed.add (value);
+
+        object->setProperty ("type", "string");
+        object->setProperty ("enum", allowed);
+        object->setProperty ("description", description);
+
+        return property;
+    }
+
+    juce::String formatHz (float hz)
+    {
+        return hz >= 1000.0f ? juce::String (hz / 1000.0f, 1) + " kHz"
+                             : juce::String (juce::roundToInt (hz)) + " Hz";
+    }
+
+    juce::String formatDb (float db)
+    {
+        return (db >= 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
+    }
+
+    const char* shapeSchemaName (dsp::BandType type)
+    {
+        switch (type)
+        {
+            case dsp::BandType::bell:      return "bell";
+            case dsp::BandType::lowShelf:  return "low_shelf";
+            case dsp::BandType::highShelf: return "high_shelf";
+            case dsp::BandType::highPass:  return "high_pass";
+            case dsp::BandType::lowPass:   return "low_pass";
+            case dsp::BandType::notch:     return "notch";
+            default:                       return "bell";
+        }
+    }
+
+    bool shapeUsesGain (dsp::BandType type)
+    {
+        return type == dsp::BandType::bell
+            || type == dsp::BandType::lowShelf
+            || type == dsp::BandType::highShelf;
+    }
+
+    bool shapeUsesQ (dsp::BandType type)
+    {
+        // Shelves have a fixed slope in the matched design, so Q is meaningless for
+        // them — see Biquad.h. Saying so in the tool result stops the model from
+        // trying to narrow a shelf and being confused when nothing moves.
+        return type != dsp::BandType::lowShelf && type != dsp::BandType::highShelf;
+    }
+}
+
+//==============================================================================
+const std::vector<Region>& regions()
+{
+    // Ascending, and deliberately overlapping only a little: these are the words
+    // mixers actually use, and the gaps between them are where "center_hz" earns
+    // its place.
+    static const std::vector<Region> list
+    {
+        { "sub",         45.0f },
+        { "low",         90.0f },
+        { "body",       180.0f },
+        { "mud",        300.0f },
+        { "low_mid",    500.0f },
+        { "mid",       1200.0f },
+        { "presence",  3500.0f },
+        { "brilliance",8000.0f },
+        { "air",      13000.0f }
+    };
+
+    return list;
+}
+
+float regionCentreHz (const juce::String& name)
+{
+    for (const auto& region : regions())
+        if (name == region.name)
+            return region.centreHz;
+
+    return 0.0f;
+}
+
+bool shapeFromName (const juce::String& name, dsp::BandType& type)
+{
+    if (name == "bell")       { type = dsp::BandType::bell;      return true; }
+    if (name == "low_shelf")  { type = dsp::BandType::lowShelf;  return true; }
+    if (name == "high_shelf") { type = dsp::BandType::highShelf; return true; }
+    if (name == "high_pass")  { type = dsp::BandType::highPass;  return true; }
+    if (name == "low_pass")   { type = dsp::BandType::lowPass;   return true; }
+    if (name == "notch")      { type = dsp::BandType::notch;     return true; }
+
+    return false;
+}
+
+//==============================================================================
+juce::var toolDefinitions()
+{
+    juce::Array<juce::var> tools;
+
+    //--- adjust_eq ------------------------------------------------------------
+    {
+        juce::StringArray regionNames;
+        juce::String      regionList;
+
+        for (const auto& region : regions())
+        {
+            regionNames.add (region.name);
+            regionList += (regionList.isEmpty() ? "" : ", ")
+                        + juce::String (region.name) + " (~" + formatHz (region.centreHz) + ")";
+        }
+
+        juce::var moveProperties;
+        auto* moveObject = newObject (moveProperties);
+
+        moveObject->setProperty ("region", enumProperty (regionNames,
+            "Which region to move. Regions map to: " + regionList + "."));
+
+        moveObject->setProperty ("center_hz", numberProperty (
+            "Optional exact centre frequency in Hz, 20 to 20000. Only set this when the "
+            "user names a frequency; otherwise leave it out and let the region decide."));
+
+        moveObject->setProperty ("shape", enumProperty (
+            { "bell", "low_shelf", "high_shelf", "high_pass", "low_pass" },
+            "Filter shape. Use a shelf at the extremes and a bell in between."));
+
+        moveObject->setProperty ("gain_db", numberProperty (
+            "Change in decibels, ADDED to whatever is already there. Range -12 to 12; "
+            "anything beyond is clamped. Ignored for high_pass and low_pass."));
+
+        moveObject->setProperty ("q", numberProperty (
+            "Optional Q, 0.3 to 8. Default 0.7 for tonal shaping, 1.4 for corrective "
+            "work, 3 or more only for a named problem frequency. Shelves ignore Q: "
+            "they have a fixed slope."));
+
+        juce::var moveSchema = makeSchemaObject (moveProperties, { "region", "shape", "gain_db" });
+
+        juce::var movesArray;
+        auto* movesObject = newObject (movesArray);
+        movesObject->setProperty ("type", "array");
+        movesObject->setProperty ("items", moveSchema);
+        movesObject->setProperty ("description", "One or more moves, applied in order.");
+
+        juce::var properties;
+        auto* propertiesObject = newObject (properties);
+        propertiesObject->setProperty ("moves", movesArray);
+        propertiesObject->setProperty ("rationale", stringProperty (
+            "One sentence explaining the move, shown to the user. Say what you changed "
+            "and why, in a mixer's language, not a filter designer's."));
+
+        tools.add (makeTool ("adjust_eq",
+            "Apply EQ moves. Gains are ADDITIVE to the current curve, so a second small "
+            "move in the same region grows the band that is already there rather than "
+            "stacking a new one. Prefer named regions over raw Hz unless the user names a "
+            "frequency. Prefer cuts to boosts. Never exceed 6 dB in a single move.",
+            makeSchemaObject (properties, { "moves", "rationale" })));
+    }
+
+    //--- get_current_settings -------------------------------------------------
+    {
+        juce::var properties;
+        newObject (properties);
+
+        tools.add (makeTool ("get_current_settings",
+            "Read the EQ's current bands. The settings are already included at the start "
+            "of each turn, so only call this after making changes and needing to see the "
+            "result.",
+            makeSchemaObject (properties, {})));
+    }
+
+    //--- undo_last_move -------------------------------------------------------
+    {
+        juce::var properties;
+        newObject (properties);
+
+        tools.add (makeTool ("undo_last_move",
+            "Undo the most recent change, whether it came from you or from the user's "
+            "hand. Use it when the user says that went too far or asks to go back.",
+            makeSchemaObject (properties, {})));
+    }
+
+    //--- set_bypass -----------------------------------------------------------
+    {
+        juce::var properties;
+        auto* propertiesObject = newObject (properties);
+
+        juce::var bypassed;
+        newObject (bypassed)->setProperty ("type", "boolean");
+        bypassed.getDynamicObject()->setProperty ("description",
+            "True to bypass the whole plugin, false to enable it.");
+
+        propertiesObject->setProperty ("bypassed", bypassed);
+
+        tools.add (makeTool ("set_bypass",
+            "Bypass or un-bypass the plugin, for when the user wants to hear the "
+            "difference.",
+            makeSchemaObject (properties, { "bypassed" })));
+    }
+
+    return tools;
+}
+
+//==============================================================================
+juce::String describeCurrentSettings (const EqAccess& eq)
+{
+    const auto bands = eq.readBands();
+
+    juce::StringArray lines;
+
+    for (int i = 0; i < dsp::EqModule::numBands; ++i)
+    {
+        const auto& band = bands[static_cast<size_t> (i)];
+
+        if (! band.enabled)
+            continue;
+
+        juce::String line = "Band " + juce::String (i + 1) + ": "
+                          + juce::String (shapeSchemaName (band.type)).replaceCharacter ('_', ' ')
+                          + " at " + formatHz (band.frequencyHz);
+
+        if (shapeUsesGain (band.type))
+            line += ", " + formatDb (band.gainDb);
+
+        if (shapeUsesQ (band.type))
+            line += ", Q " + juce::String (band.q, 2);
+
+        lines.add (line);
+    }
+
+    if (lines.isEmpty())
+        lines.add ("The EQ is flat — no bands are active.");
+
+    if (eq.isBypassed())
+        lines.add ("The plugin is currently bypassed.");
+
+    return lines.joinIntoString ("\n");
+}
+
+//==============================================================================
+namespace
+{
+    ToolResult errorResult (const juce::String& message)
+    {
+        ToolResult result;
+        result.content = message;
+        result.isError = true;
+        return result;
+    }
+
+    ToolResult executeAdjustEq (const juce::var& input, EqAccess& eq)
+    {
+        const auto* moves = input.getProperty ("moves", {}).getArray();
+
+        if (moves == nullptr || moves->isEmpty())
+            return errorResult ("No moves were given. Send at least one move.");
+
+        // Work against a local copy that is updated as we go. Without this, two
+        // moves in the same call would each see the same free slots and both claim
+        // the same band — the second silently overwriting the first.
+        auto bands = eq.readBands();
+
+        juce::StringArray applied;
+        juce::StringArray chips;
+        bool              changed = false;
+
+        // One snapshot for the whole gesture, taken lazily just before the first
+        // write: one undo step takes back everything this call did, and a call where
+        // every move was refused leaves no undo entry to press through.
+        bool snapshotTaken = false;
+
+        for (const auto& moveVar : *moves)
+        {
+            const auto regionName = moveVar.getProperty ("region", "").toString();
+            const auto shapeName  = moveVar.getProperty ("shape", "").toString();
+
+            dsp::BandType shape {};
+
+            if (! shapeFromName (shapeName, shape))
+            {
+                applied.add ("Unknown shape \"" + shapeName + "\" — skipped.");
+                continue;
+            }
+
+            MoveRequest request;
+            request.shape  = shape;
+            request.gainDb = static_cast<float> (static_cast<double> (moveVar.getProperty ("gain_db", 0.0)));
+
+            const auto centreHz = static_cast<float> (static_cast<double> (moveVar.getProperty ("center_hz", 0.0)));
+
+            request.frequencyHz = centreHz > 0.0f ? centreHz : regionCentreHz (regionName);
+
+            if (request.frequencyHz <= 0.0f)
+            {
+                applied.add ("Unknown region \"" + regionName + "\" — skipped.");
+                continue;
+            }
+
+            request.frequencyHz = std::clamp (request.frequencyHz, 20.0f, 20000.0f);
+
+            const auto requestedQ = static_cast<float> (static_cast<double> (moveVar.getProperty ("q", 0.0)));
+            request.q = requestedQ > 0.0f ? std::clamp (requestedQ, 0.1f, 10.0f) : 0.707f;
+
+            const auto allocation = BandAllocator::allocate (bands, request);
+
+            if (allocation.isRefusal())
+            {
+                applied.add (BandAllocator::describe (allocation));
+                continue;
+            }
+
+            if (! snapshotTaken)
+            {
+                eq.snapshotForUndo();
+                snapshotTaken = true;
+            }
+
+            bands[static_cast<size_t> (allocation.band)] = allocation.result;
+            eq.writeBand (allocation.band, allocation.result);
+            changed = true;
+
+            applied.add (BandAllocator::describe (allocation));
+
+            juce::String chip = juce::String (regionName).replaceCharacter ('_', ' ')
+                              + " " + formatDb (allocation.result.gainDb) + " "
+                              + juce::String (shapeSchemaName (shape)).replaceCharacter ('_', ' ')
+                              + " @ " + formatHz (allocation.result.frequencyHz);
+
+            chips.add (chip);
+        }
+
+        if (changed)
+            eq.applyAutoGain();
+
+        ToolResult result;
+        result.content           = applied.joinIntoString ("\n");
+        result.chipLabel         = chips.joinIntoString (", ");
+        result.changedParameters = changed;
+
+        if (! changed)
+            result.isError = true;   // nothing landed; let the model try something else
+
+        return result;
+    }
+}
+
+ToolResult executeTool (const juce::String& name, const juce::var& input, EqAccess& eq)
+{
+    if (name == "adjust_eq")
+        return executeAdjustEq (input, eq);
+
+    if (name == "get_current_settings")
+    {
+        ToolResult result;
+        result.content = describeCurrentSettings (eq);
+        return result;
+    }
+
+    if (name == "undo_last_move")
+    {
+        ToolResult result;
+
+        if (eq.undoLastMove())
+        {
+            result.content           = "Undone. Current settings:\n" + describeCurrentSettings (eq);
+            result.chipLabel         = "undo";
+            result.changedParameters = true;
+        }
+        else
+        {
+            result.content = "There is nothing to undo.";
+            result.isError = true;
+        }
+
+        return result;
+    }
+
+    if (name == "set_bypass")
+    {
+        const auto bypassed = static_cast<bool> (input.getProperty ("bypassed", false));
+
+        eq.setBypassed (bypassed);
+
+        ToolResult result;
+        result.content           = bypassed ? "The plugin is now bypassed."
+                                            : "The plugin is now active.";
+        result.chipLabel         = bypassed ? "bypass on" : "bypass off";
+        result.changedParameters = true;
+        return result;
+    }
+
+    return errorResult ("There is no tool called \"" + name + "\".");
+}
+
+} // namespace aa::agent

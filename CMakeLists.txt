@@ -90,6 +90,25 @@ target_link_libraries(SpectrumTests
     PUBLIC  juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
 
+# The agent layer: wire format, tool surface, band allocator. Needs juce_core for
+# juce::var and JSON, but no audio device, no network and no API key.
+juce_add_console_app(AgentTests PRODUCT_NAME "AgentTests")
+target_sources(AgentTests PRIVATE
+    Tests/AgentTests.cpp
+    Source/agent/BandAllocator.cpp
+    Source/agent/Message.cpp
+    Source/agent/Tools.cpp)
+target_include_directories(AgentTests PRIVATE Source)
+target_compile_definitions(AgentTests PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(AgentTests
+    PRIVATE juce::juce_core
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
 enable_testing()
 add_test(NAME biquad   COMMAND BiquadTests)
 add_test(NAME spectrum COMMAND SpectrumTests)
+add_test(NAME agent    COMMAND AgentTests)
