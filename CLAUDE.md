@@ -3,7 +3,7 @@
 A JUCE audio plugin (VST3 + Standalone): a parametric EQ you can talk to. The user says
 "a bit more room at the top" and the EQ moves. Windows/MSVC is the working platform.
 
-Read `DESIGN.md` for the product shape, `STAGE1.md` / `STAGE2.md` for the staged plan, and
+Read `DESIGN.md` for the product shape, `STAGE1.md` / `STAGE2.md` / `STAGE3.md` for the staged plan, and
 `EQ_FILTER_RESEARCH.md` for the filter maths.
 
 ## Build and test
@@ -120,7 +120,9 @@ one itself before every move it makes, and `A/B` swaps the live tree with the he
 swap rather than a restore, so flipping is lossless and either side can be kept. The button
 reads A or B to say which side is playing, and is disabled until something is held.
 
-Not done: per-chip revert only works on the most recent move, because undo is a LIFO stack
-of whole-tree snapshots.
+**Per-chip revert beyond the most recent move is not happening.** Only the newest chip can
+be reverted, because undo is a LIFO stack of whole-tree snapshots. The user was told what
+it would take and said to move on - do not raise it again.
 
-Stage 3 is analysis (spectrum into the request); stage 4 is a compressor module.
+Stage 3 (analysis) is the current work; the plan is in `STAGE3.md`.
+Stage 4 is a compressor module.
