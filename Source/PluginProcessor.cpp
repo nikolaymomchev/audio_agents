@@ -145,10 +145,28 @@ juce::AudioProcessorEditor* AudioAgentsProcessor::createEditor()
     return new AudioAgentsEditor (*this);
 }
 
+namespace
+{
+    /** The agent's half of the session, carried alongside the parameter tree as a
+        child element holding one JSON string. A child rather than an attribute
+        because the transcript is long, and JSON rather than a ValueTree because
+        ChatAgent already speaks var everywhere else.
+    */
+    const juce::Identifier agentStateTag { "AGENT" };
+}
+
 void AudioAgentsProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
+    {
+        // Transcript, move chips, track description, provider and model - but no
+        // key. This block lands in the DAW project file, and project files get
+        // mailed to collaborators.
+        xml->createNewChildElement (agentStateTag)
+           ->addTextElement (juce::JSON::toString (agent.toState()));
+
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void AudioAgentsProcessor::setStateInformation (const void* data, int sizeInBytes)
@@ -157,12 +175,28 @@ void AudioAgentsProcessor::setStateInformation (const void* data, int sizeInByte
     {
         if (xml->hasTagName (apvts.state.getType()))
         {
+            // Lifted out before the tree reaches the APVTS, which would otherwise
+            // carry a stray child around and write it back out twice.
+            juce::var agentState;
+
+            if (auto* agentXml = xml->getChildByName (agentStateTag))
+            {
+                agentState = juce::JSON::parse (agentXml->getAllSubText());
+                xml->removeChildElement (agentXml, true);
+            }
+
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
 
             // The undo snapshots describe the session that was open a moment ago.
             // Keeping them would let "undo that" restore a curve from a different
             // project entirely.
             eqAccess.clearUndoHistory();
+
+            // Absent in projects saved before the transcript was part of state, and
+            // in a host handing us a bare parameter tree. Both leave the agent as
+            // it is rather than wiping a conversation that is already open.
+            if (agentState.isObject())
+                agent.fromState (agentState);
         }
     }
 }

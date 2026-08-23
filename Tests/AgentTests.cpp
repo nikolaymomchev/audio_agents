@@ -8,6 +8,7 @@
 */
 
 #include "agent/BandAllocator.h"
+#include "agent/ChatAgent.h"
 #include "agent/LlmClient.h"
 #include "agent/OpenAiWire.h"
 #include "agent/AnthropicWire.h"
@@ -110,6 +111,10 @@ namespace
 //==============================================================================
 int main()
 {
+    // Restoring agent state broadcasts a change, which needs a message thread
+    // to broadcast on.
+    juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
     std::printf ("Agent checks\n");
 
     //--- Regions and shapes ---------------------------------------------------
@@ -412,6 +417,55 @@ int main()
         check (turns != nullptr && turns->size() == 3, "the request has one entry per turn");
         check ((*turns)[2].getProperty ("content", {}).getArray()->size() == 2,
                "both tool results ride in a single user message");
+    }
+
+    //--- Session state round-trip ---------------------------------------------
+    {
+        /*
+            What get/setStateInformation carries. The transcript is only half of it:
+            a session that reopens with the conversation but on the wrong provider
+            cannot answer "a bit less than that" without asking for a key it was
+            never going to need.
+        */
+        FakeEq fakeEq;
+        ChatAgent saved { fakeEq };
+
+        saved.fromState (juce::JSON::parse (R"({
+            "transcript": [
+                {"role": "user", "content": [{"type": "text", "text": "cut the mud"}]},
+                {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "toolu_1", "name": "adjust_eq", "input": {"moves": []}}]},
+                {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "toolu_1", "content": "done",
+                     "chip": "mud -1.5 dB bell @ 300 Hz"}]}
+            ],
+            "trackDescription": "male vocal",
+            "provider": "ollama",
+            "baseUrl": "http://localhost:11434/v1/chat/completions",
+            "model": "llama3.1",
+            "usage": {"inputTokens": 1200, "outputTokens": 90, "cacheReadTokens": 1100,
+                      "cacheCreationTokens": 0, "estimatedCostUsd": 0.0, "costKnown": true}
+        })"));
+
+        checkEqual (static_cast<int> (saved.getTranscript().size()), 3, "the transcript comes back");
+        check (saved.getTrackDescription() == "male vocal", "and the track description with it");
+        check (saved.getProvider() == Provider::ollama, "the provider survives");
+        check (saved.getModel() == "llama3.1", "and the model is not reset to the provider default");
+
+        // What reopening a project does: state out of one instance and into another.
+        ChatAgent reloaded { fakeEq };
+        reloaded.fromState (saved.toState());
+
+        checkEqual (static_cast<int> (reloaded.getTranscript().size()), 3, "a second trip changes nothing");
+        check (reloaded.getTranscript()[2].content[0].chipLabel == "mud -1.5 dB bell @ 300 Hz",
+               "the chip label survives, so a restored move is still revertable");
+        checkEqual (reloaded.getUsage().inputTokens, 1200, "the running token total survives");
+        check (reloaded.getBaseUrl() == "http://localhost:11434/v1/chat/completions",
+               "so does a base URL the user typed");
+
+        // The one thing that must never ride into a project file.
+        check (! juce::JSON::toString (saved.toState()).toLowerCase().contains ("key"),
+               "no API key goes anywhere near the session state");
     }
 
     //--- Response parsing -----------------------------------------------------

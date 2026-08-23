@@ -106,13 +106,16 @@ Stage 1 (the EQ) is complete; all suites pass. It has not been through pluginval
 automation recording / session reload / bus negotiation are unverified in a host — the user
 deferred that deliberately.
 
-Stage 2 (chat + tools) is nearly done. Working end to end: a live turn against Sonnet 5
+Stage 2 (chat + tools) is all but done. Working end to end: a live turn against Sonnet 5
 makes a correctly sized move, the chip and rationale render in the transcript, prompt
 caching is confirmed live (~2.4k cached tokens per turn).
 
-Not done: **step 10, state** — the transcript is not yet in `get/setStateInformation`, so it
-survives closing the window but not reloading the project. A/B against a held "before" state
-is also missing. Per-chip revert only works on the most recent move, because undo is a LIFO
-stack of whole-tree snapshots.
+Step 10, state, is done: `getStateInformation` writes the agent's half - transcript, chips,
+track description, provider, model and usage - as JSON in an `AGENT` child of the parameter
+tree, so a reloaded project reopens the conversation. Still no key in there, deliberately.
+Undo snapshots are dropped on load, since they describe whatever session was open before.
+
+Not done: A/B against a held "before" state. Per-chip revert only works on the most recent
+move, because undo is a LIFO stack of whole-tree snapshots.
 
 Stage 3 is analysis (spectrum into the request); stage 4 is a compressor module.
