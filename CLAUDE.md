@@ -46,10 +46,13 @@ Source/
   ApvtsEqAccess.{h,cpp}       bridges agent::EqAccess to the parameter tree
   Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q) + trim + bypass
   dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
-  dsp/EqModule, SpectrumAnalyser
+  dsp/EqModule, SpectrumAnalyser  two analysers: one pre-EQ, one post, drained by the
+                              processors timer rather than by the display
   ui/CurveDisplay, BandStrip, ChatPanel, SettingsPanel
   agent/
     Message.{h,cpp}           provider-neutral transcript types + state JSON
+    Analysis.{h,cpp}          the snapshot the model is told about: 10 bands + crest,
+                              loudness, transients, and the table they are sent as
     Provider.{h,cpp}          provider registry, defaults, LlmRequest
     AnthropicWire.{h,cpp}     Anthropic /v1/messages format
     OpenAiWire.{h,cpp}        OpenAI /v1/chat/completions format
@@ -124,5 +127,13 @@ reads A or B to say which side is playing, and is disabled until something is he
 be reverted, because undo is a LIFO stack of whole-tree snapshots. The user was told what
 it would take and said to move on - do not raise it again.
 
-Stage 3 (analysis) is the current work; the plan is in `STAGE3.md`.
+Stage 3 (analysis) is through step 5 of six. The model is measured rather than deaf: a
+pre-EQ and a post-EQ analyser, K-weighted short-term loudness, a windowed crest factor and
+a rough transient density, folded into ten octave bands and injected post-cache-breakpoint
+as a table. `get_analysis` re-measures on demand and can read either side of the EQ.
+
+Step 6 is calibration, which needs ears rather than tests: does the model reach for the
+spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
+live turns through ChatProbe.
+
 Stage 4 is a compressor module.
