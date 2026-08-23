@@ -8,6 +8,9 @@
 */
 
 #include "agent/BandAllocator.h"
+#include "agent/LlmClient.h"
+#include "agent/OpenAiWire.h"
+#include "agent/AnthropicWire.h"
 #include "agent/Message.h"
 #include "agent/Tools.h"
 
@@ -404,7 +407,7 @@ int main()
 
         // Two parallel results must stay in one user turn: splitting them teaches the
         // model to stop making parallel calls.
-        const auto request = toRequestJson (transcript);
+        const auto request = toAnthropicMessages (transcript);
         const auto* turns  = request.getArray();
         check (turns != nullptr && turns->size() == 3, "the request has one entry per turn");
         check ((*turns)[2].getProperty ("content", {}).getArray()->size() == 2,
@@ -413,7 +416,7 @@ int main()
 
     //--- Response parsing -----------------------------------------------------
     {
-        const auto toolUse = parseResponse (200, R"({
+        const auto toolUse = parseAnthropicResponse (200, R"({
             "id": "msg_1", "model": "claude-opus-5", "stop_reason": "tool_use",
             "content": [
                 {"type": "text", "text": "Lifting the top."},
@@ -429,35 +432,315 @@ int main()
         checkEqual (toolUse.cacheReadTokens, 1100, "cache hits are reported");
         check (toolUse.asAssistantTurn().role == Role::assistant, "it converts to an assistant turn");
 
-        const auto plain = parseResponse (200, R"({
+        const auto plain = parseAnthropicResponse (200, R"({
             "stop_reason": "end_turn", "content": [{"type": "text", "text": "Done."}], "usage": {}
         })");
 
         check (plain.ok && ! plain.wantsToolUse(), "an end_turn response is a plain reply");
 
         // A refusal is HTTP 200 with a stop_reason that has to be checked first.
-        const auto refusal = parseResponse (200, R"({"stop_reason": "refusal", "content": [], "usage": {}})");
+        const auto refusal = parseAnthropicResponse (200, R"({"stop_reason": "refusal", "content": [], "usage": {}})");
         check (! refusal.ok, "a refusal is not treated as a usable reply");
 
-        const auto unauthorised = parseResponse (401, R"({"error": {"message": "invalid x-api-key"}})");
+        const auto unauthorised = parseAnthropicResponse (401, R"({"error": {"message": "invalid x-api-key"}})");
         check (! unauthorised.ok && ! unauthorised.retryable, "401 is fatal");
         check (unauthorised.errorMessage.containsIgnoreCase ("key"), "and says so in the user's language");
 
-        const auto rateLimited = parseResponse (429, "{}");
+        const auto rateLimited = parseAnthropicResponse (429, "{}");
         check (! rateLimited.ok && rateLimited.retryable, "429 is retryable");
 
-        const auto serverError = parseResponse (529, "{}");
+        const auto serverError = parseAnthropicResponse (529, "{}");
         check (serverError.retryable, "529 is retryable");
 
-        const auto badRequest = parseResponse (400, R"({"error": {"message": "messages: must not be empty"}})");
+        const auto badRequest = parseAnthropicResponse (400, R"({"error": {"message": "messages: must not be empty"}})");
         check (badRequest.errorMessage.contains ("must not be empty"),
                "a 400 surfaces the API's own message rather than a shrug");
         check (! badRequest.retryable, "400 is not retryable");
 
-        const auto offline = parseResponse (0, "");
+        const auto offline = parseAnthropicResponse (0, "");
         check (! offline.ok && offline.retryable, "a failed connection is retryable");
 
-        check (! parseResponse (200, "not json at all").ok, "garbage does not parse as success");
+        check (! parseAnthropicResponse (200, "not json at all").ok, "garbage does not parse as success");
+    }
+
+    //--- OpenAI-compatible wire: tools ----------------------------------------
+    {
+        const auto tools = toOpenAiTools (toolDefinitions());
+        const auto* array = tools.getArray();
+
+        check (array != nullptr && ! array->isEmpty(), "the tool array survives translation");
+
+        const auto first    = (*array)[0];
+        const auto function = first.getProperty ("function", {});
+
+        check (first.getProperty ("type", "").toString() == "function",
+               "each tool is wrapped as a function");
+        check (function.getProperty ("name", "").toString().isNotEmpty(),
+               "the name comes across");
+        check (function.getProperty ("parameters", {}).isObject(),
+               "input_schema is renamed to parameters");
+        check (! function.hasProperty ("strict"),
+               "strict is not forwarded: OpenAI's version demands more than our schemas promise");
+        check (! first.hasProperty ("input_schema"),
+               "no Anthropic-shaped leftovers");
+    }
+
+    //--- OpenAI-compatible wire: messages -------------------------------------
+    {
+        Transcript transcript;
+        transcript.push_back (Turn::userText ("make it brighter"));
+
+        juce::var arguments;
+        auto* argumentsObject = new juce::DynamicObject();
+        arguments = juce::var (argumentsObject);
+        argumentsObject->setProperty ("region", "air");
+
+        Turn assistant;
+        assistant.role = Role::assistant;
+        assistant.content.push_back (ContentBlock::makeText ("Lifting the top end."));
+        assistant.content.push_back (ContentBlock::makeToolUse ("call_1", "adjust_eq", arguments));
+        transcript.push_back (assistant);
+
+        Turn results;
+        results.role = Role::user;
+        results.content.push_back (ContentBlock::makeToolResult ("call_1", "done"));
+        results.content.push_back (ContentBlock::makeToolResult ("call_2", "no free band", true));
+        transcript.push_back (results);
+
+        const auto messages = toOpenAiMessages (transcript, "SYSTEM");
+        const auto* array   = messages.getArray();
+
+        check (array != nullptr && array->size() == 5,
+               "system + user + assistant + one message per tool result");
+
+        check ((*array)[0].getProperty ("role", "").toString() == "system",
+               "the system prompt leads the messages array rather than sitting outside it");
+        check ((*array)[1].getProperty ("role", "").toString() == "user", "then the user turn");
+
+        const auto assistantMessage = (*array)[2];
+        check (assistantMessage.getProperty ("role", "").toString() == "assistant",
+               "then the assistant turn");
+
+        const auto* calls = assistantMessage.getProperty ("tool_calls", {}).getArray();
+        check (calls != nullptr && calls->size() == 1, "carrying its tool call");
+
+        if (calls != nullptr && ! calls->isEmpty())
+        {
+            const auto call     = (*calls)[0];
+            const auto function = call.getProperty ("function", {});
+            const auto argsVar  = function.getProperty ("arguments", {});
+
+            check (argsVar.isString(),
+                   "arguments go over the wire as a JSON string, not an object");
+            check (juce::JSON::parse (argsVar.toString()).getProperty ("region", "").toString() == "air",
+                   "and that string parses back to what went in");
+        }
+
+        check ((*array)[3].getProperty ("role", "").toString() == "tool",
+               "tool results become their own messages here");
+        check ((*array)[3].getProperty ("tool_call_id", "").toString() == "call_1",
+               "each keyed to the call it answers");
+        check ((*array)[4].getProperty ("content", "").toString().startsWith ("Error:"),
+               "a failed result says so in words: this format has no is_error flag");
+    }
+
+    //--- OpenAI-compatible wire: response parsing -----------------------------
+    {
+        const auto toolCall = parseOpenAiResponse (200, R"({
+            "model": "deepseek-chat",
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": "On it.",
+                    "tool_calls": [{
+                        "id": "call_9",
+                        "type": "function",
+                        "function": { "name": "adjust_eq", "arguments": "{\"region\": \"air\"}" }
+                    }]
+                }
+            }],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 20,
+                "prompt_tokens_details": { "cached_tokens": 40 }
+            }
+        })");
+
+        check (toolCall.ok, "a tool call parses");
+        check (toolCall.wantsToolUse(), "finish_reason tool_calls becomes stop_reason tool_use");
+        check (toolCall.content.size() == 2, "text and the call both survive");
+
+        const auto* block = toolCall.content.size() == 2 ? &toolCall.content[1] : nullptr;
+        check (block != nullptr && block->type == ContentBlock::Type::toolUse, "the second is the call");
+        check (block != nullptr && block->toolName == "adjust_eq", "with its name");
+        check (block != nullptr && block->input.getProperty ("region", "").toString() == "air",
+               "and its arguments parsed out of the JSON string");
+
+        // prompt_tokens includes cached tokens here but not on Anthropic, so the
+        // two have to be separated or every cached token gets billed twice.
+        checkEqual (toolCall.inputTokens,     60, "cached tokens are subtracted from the input count");
+        checkEqual (toolCall.cacheReadTokens, 40, "and reported as cache reads");
+        checkEqual (toolCall.outputTokens,    20, "completion_tokens is the output count");
+
+        const auto plain = parseOpenAiResponse (200, R"({
+            "choices": [{ "finish_reason": "stop", "message": { "content": "Done." } }],
+            "usage": { "prompt_tokens": 10, "completion_tokens": 2 }
+        })");
+
+        check (plain.ok && ! plain.wantsToolUse(), "finish_reason stop ends the turn");
+        check (plain.stopReason == "end_turn", "and is renamed to the vocabulary we use");
+        check (plain.plainText() == "Done.", "the text comes out of choices[0].message");
+        checkEqual (plain.cacheReadTokens, 0, "no cache details means no cache reads");
+
+        // Some servers label a turn "stop" and then emit tool calls anyway. Believe
+        // the calls, or the move silently never happens.
+        const auto mislabelled = parseOpenAiResponse (200, R"({
+            "choices": [{
+                "finish_reason": "stop",
+                "message": { "tool_calls": [{ "id": "c1", "function": { "name": "set_bypass", "arguments": "{}" } }] }
+            }]
+        })");
+
+        check (mislabelled.wantsToolUse(),
+               "tool calls outrank a finish_reason that forgot to mention them");
+
+        // Ollama answers with a bare string here rather than an error object.
+        const auto bareError = parseOpenAiResponse (500, R"({"error": "model not found"})");
+        check (bareError.errorMessage.contains ("model not found"),
+               "a string-shaped error is read as well as an object-shaped one");
+        check (bareError.retryable, "500 is retryable");
+
+        const auto unauthorised = parseOpenAiResponse (401, R"({"error": {"message": "bad key"}})");
+        check (! unauthorised.ok && ! unauthorised.retryable, "401 is fatal");
+        check (unauthorised.errorMessage.containsIgnoreCase ("key"), "and names the cause");
+
+        const auto offline = parseOpenAiResponse (0, "");
+        check (! offline.ok && offline.retryable, "a failed connection is retryable");
+        check (offline.errorMessage.containsIgnoreCase ("running"),
+               "and suggests the local-server case, which is the likely one here");
+
+        check (! parseOpenAiResponse (200, R"({"choices": []})").ok,
+               "an empty choices array is not a success");
+        check (! parseOpenAiResponse (200, "not json at all").ok,
+               "garbage does not parse as success");
+    }
+
+    //--- Malformed tool input -------------------------------------------------
+    {
+        /*
+            The executor is the only guard on the OpenAI-compatible wire, where we
+            do not send `strict` — and that is the wire the small local models use.
+            Every case here must come back as an error the model can act on, never
+            as a silent no-op that reports success.
+        */
+        const auto rejects = [] (const char* json, const char* mustMention)
+        {
+            FakeEq eq;
+            const auto result = executeTool ("adjust_eq", parseInput (json), eq);
+
+            check (result.isError, std::string ("rejected: ") + mustMention);
+            check (result.content.containsIgnoreCase (mustMention),
+                   std::string ("and says why (") + mustMention + ")");
+            checkEqual (enabledBandCount (eq.bands), 0, "and changes nothing");
+            checkEqual ((int) eq.undoStack.size(), 0, "and leaves no undo entry");
+        };
+
+        rejects (R"({"moves":[{"region":"air","shape":"high_shelf"}],"rationale":"x"})", "required");
+        rejects (R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":"2 dB"}],"rationale":"x"})", "number");
+        rejects (R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":0}],"rationale":"x"})", "nothing");
+        rejects (R"({"moves":[{"shape":"bell","gain_db":2}],"rationale":"x"})", "region");
+        rejects (R"({"moves":[{"center_hz":30000,"shape":"bell","gain_db":2}],"rationale":"x"})", "20 kHz");
+        rejects (R"({"moves":[{"center_hz":"loud","shape":"bell","gain_db":2}],"rationale":"x"})", "center_hz");
+        rejects (R"({"moves":[{"region":"air","shape":"bell","gain_db":2,"q":"wide"}],"rationale":"x"})", "q must");
+        rejects (R"({"moves":["nonsense"],"rationale":"x"})", "expected an object");
+
+        // A pass filter has no gain, so a missing gain_db is fine there.
+        {
+            FakeEq eq;
+            const auto ok = executeTool ("adjust_eq",
+                parseInput (R"({"moves":[{"region":"sub","shape":"high_pass"}],"rationale":"x"})"), eq);
+
+            check (! ok.isError, "a high_pass needs no gain_db");
+            checkEqual (enabledBandCount (eq.bands), 1, "and still lands");
+        }
+
+        // Partial success must not be an error: gains are additive, so a model that
+        // retries the whole call would apply the good move twice.
+        {
+            FakeEq eq;
+            const auto partial = executeTool ("adjust_eq", parseInput (
+                R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":2},
+                             {"region":"nowhere","shape":"bell","gain_db":2}],"rationale":"x"})"), eq);
+
+            check (! partial.isError, "a partial success is not flagged as an error");
+            checkEqual (enabledBandCount (eq.bands), 1, "the good move landed");
+            check (partial.content.containsIgnoreCase ("nowhere"), "the bad one is named");
+            check (partial.content.containsIgnoreCase ("twice"),
+                   "and the model is warned not to resend what already applied");
+        }
+    }
+
+    //--- Anthropic: fallbacks are model-gated, not provider-gated -------------
+    {
+        // A live 400 taught us this: Sonnet 5 rejects the parameter outright.
+        LlmRequest request;
+        request.provider = Provider::anthropic;
+        request.transcript = { Turn::userText ("hello") };
+
+        request.model = "claude-sonnet-5";
+        check (! LlmClient::buildRequestBody (request).contains ("fallbacks"),
+               "Sonnet 5 is not sent the fallbacks parameter");
+        check (! LlmClient::buildHeaders (request).contains ("server-side-fallback"),
+               "nor the beta header that goes with it");
+
+        request.model = "claude-opus-5";
+        check (LlmClient::buildRequestBody (request).contains ("\"fallbacks\""),
+               "Opus 5 still gets fallbacks, which is where a refusal would otherwise land");
+        check (LlmClient::buildHeaders (request).contains ("server-side-fallback"),
+               "with its beta header");
+
+        request.fastMode = true;
+        check (LlmClient::buildHeaders (request).contains ("fast-mode"),
+               "fast mode adds its own beta alongside");
+
+        request.model    = "claude-sonnet-5";
+        request.fastMode = true;
+        const auto sonnetFastHeaders = LlmClient::buildHeaders (request);
+        check (sonnetFastHeaders.contains ("fast-mode")
+                   && ! sonnetFastHeaders.contains ("server-side-fallback"),
+               "the two betas are independent");
+        check (! sonnetFastHeaders.contains (",,") && ! sonnetFastHeaders.endsWith (","),
+               "and the beta list never has a dangling separator");
+    }
+
+    //--- Provider registry ----------------------------------------------------
+    {
+        check (providerInfo (Provider::anthropic).wire == Wire::anthropic,
+               "Anthropic uses its own wire");
+
+        for (const auto& info : allProviders())
+            if (info.provider != Provider::anthropic)
+                check (info.wire == Wire::openAiCompatible,
+                       std::string (info.id) + " speaks the OpenAI-compatible wire");
+
+        check (! providerInfo (Provider::ollama).requiresKey, "a local model needs no key");
+        check (providerInfo (Provider::anthropic).requiresKey, "a hosted one does");
+
+        for (const auto& info : allProviders())
+            check (providerFromId (info.id) == info.provider,
+                   std::string ("the id for ") + info.id + " round-trips through state");
+
+        check (providerFromId ("something we have never heard of") == Provider::anthropic,
+               "an unknown id falls back rather than crashing a session reload");
+
+        LlmRequest request;
+        request.provider = Provider::deepSeek;
+        check (resolveEndpoint (request).contains ("deepseek"),
+               "an empty base URL resolves to the provider default");
+
+        request.baseUrl = "http://localhost:1234/v1/chat/completions";
+        check (resolveEndpoint (request) == request.baseUrl, "an explicit one wins");
     }
 
     std::printf ("\n%d checks, %d failed\n", checksRun, checksFailed);

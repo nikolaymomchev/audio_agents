@@ -1,0 +1,182 @@
+#include "ApvtsEqAccess.h"
+
+#include "dsp/Biquad.h"
+
+namespace aa
+{
+
+namespace
+{
+    float readParameter (const juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
+    {
+        if (auto* value = apvts.getRawParameterValue (id))
+            return value->load();
+
+        jassertfalse;   // a parameter id that does not exist is a programming error
+        return 0.0f;
+    }
+}
+
+//==============================================================================
+ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state)
+    : apvts (state)
+{
+}
+
+//==============================================================================
+agent::BandStates ApvtsEqAccess::readBands() const
+{
+    agent::BandStates bands;
+
+    for (int band = 0; band < dsp::EqModule::numBands; ++band)
+    {
+        auto& state = bands[static_cast<size_t> (band)];
+
+        state.enabled     = readParameter (apvts, params::bandId (band, "enabled")) > 0.5f;
+        state.frequencyHz = readParameter (apvts, params::bandId (band, "freq"));
+        state.gainDb      = readParameter (apvts, params::bandId (band, "gain"));
+        state.q           = readParameter (apvts, params::bandId (band, "q"));
+
+        state.type = static_cast<dsp::BandType> (
+                         juce::jlimit (0,
+                                       static_cast<int> (dsp::BandType::numTypes) - 1,
+                                       juce::roundToInt (readParameter (apvts, params::bandId (band, "type")))));
+    }
+
+    return bands;
+}
+
+void ApvtsEqAccess::writeBand (int index, const agent::BandState& state)
+{
+    if (! juce::isPositiveAndBelow (index, dsp::EqModule::numBands))
+    {
+        jassertfalse;
+        return;
+    }
+
+    /*
+        Written through setValueNotifyingHost inside change gestures, exactly as a
+        mouse drag is, so the host records one clean automation event per parameter
+        rather than a value that appears from nowhere.
+    */
+    setParameter (params::bandId (index, "type"),    static_cast<float> (state.type));
+    setParameter (params::bandId (index, "freq"),    state.frequencyHz);
+    setParameter (params::bandId (index, "gain"),    state.gainDb);
+    setParameter (params::bandId (index, "q"),       state.q);
+
+    // Enabled last: the band appears once it is already shaped, rather than
+    // switching on at its old settings and jumping to the new ones.
+    setParameter (params::bandId (index, "enabled"), state.enabled ? 1.0f : 0.0f);
+}
+
+void ApvtsEqAccess::setParameter (const juce::String& id, float value)
+{
+    auto* parameter = apvts.getParameter (id);
+
+    if (parameter == nullptr)
+    {
+        jassertfalse;
+        return;
+    }
+
+    // The range clamps whatever the model asked for. This is the third of the
+    // three layers named in STAGE2.md, and the one that cannot be talked out of it.
+    parameter->beginChangeGesture();
+    parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    parameter->endChangeGesture();
+}
+
+//==============================================================================
+bool ApvtsEqAccess::isBypassed() const
+{
+    return readParameter (apvts, params::bypassId) > 0.5f;
+}
+
+void ApvtsEqAccess::setBypassed (bool shouldBeBypassed)
+{
+    setParameter (params::bypassId, shouldBeBypassed ? 1.0f : 0.0f);
+}
+
+//==============================================================================
+void ApvtsEqAccess::snapshotForUndo()
+{
+    undoStack.push_back (apvts.copyState());
+
+    if (undoStack.size() > maximumUndoDepth)
+        undoStack.erase (undoStack.begin());
+}
+
+bool ApvtsEqAccess::undoLastMove()
+{
+    if (undoStack.empty())
+        return false;
+
+    apvts.replaceState (undoStack.back());
+    undoStack.pop_back();
+
+    return true;
+}
+
+void ApvtsEqAccess::clearUndoHistory()
+{
+    undoStack.clear();
+}
+
+//==============================================================================
+void ApvtsEqAccess::applyAutoGain()
+{
+    /*
+        A boost always "sounds better" simply because it is louder, so without
+        level matching the A/B is dishonest and every agent move wins by default.
+
+        The trim is set to the negative of the curve's mean level rather than
+        nudged by the size of the last move. That makes it absolute: applying it
+        twice lands in the same place, and a move followed by an undo does not
+        leave the trim quietly offset.
+
+        Mean over a log-spaced grid is a first approximation and treats 30 Hz as
+        seriously as 3 kHz. It is not loudness, and once the analyser's band
+        energies are in hand (stage 3) this should weight by what is actually
+        playing rather than by nothing at all.
+    */
+    constexpr int   points       = 64;
+    constexpr float lowestHz     = 20.0f;
+    constexpr float highestHz    = 20000.0f;
+    constexpr double sampleRate  = 48000.0;   // the curve is sample-rate independent by design
+
+    const auto bands = readBands();
+
+    double total = 0.0;
+
+    for (int point = 0; point < points; ++point)
+    {
+        const auto proportion = static_cast<float> (point) / static_cast<float> (points - 1);
+        const auto frequency  = lowestHz * std::pow (highestHz / lowestHz, proportion);
+
+        double decibels = 0.0;
+
+        for (const auto& band : bands)
+        {
+            if (! band.enabled)
+                continue;
+
+            const auto coefficients = dsp::BiquadCoefficients::make (band.type,
+                                                                     sampleRate,
+                                                                     band.frequencyHz,
+                                                                     band.q,
+                                                                     band.gainDb);
+
+            decibels += coefficients.magnitudeDbAt (frequency, sampleRate);
+        }
+
+        total += decibels;
+    }
+
+    const auto meanDb = static_cast<float> (total / points);
+
+    // The parameter's own range does the clamping, so a wild curve cannot drive the
+    // trim somewhere the user cannot see or reverse.
+    setParameter (params::outputTrimId, -meanDb);
+}
+
+} // namespace aa

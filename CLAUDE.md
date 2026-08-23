@@ -1,0 +1,118 @@
+# audio_agents
+
+A JUCE audio plugin (VST3 + Standalone): a parametric EQ you can talk to. The user says
+"a bit more room at the top" and the EQ moves. Windows/MSVC is the working platform.
+
+Read `DESIGN.md` for the product shape, `STAGE1.md` / `STAGE2.md` for the staged plan, and
+`EQ_FILTER_RESEARCH.md` for the filter maths.
+
+## Build and test
+
+```
+cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Debug --target AudioAgents_All
+ctest --test-dir build -C Debug
+```
+
+Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `SpectrumTests`,
+`AgentTests`, `ChatProbe`. The VST3 auto-installs to
+`%LOCALAPPDATA%\Programs\Common\VST3` on build — the JUCE default is `Program Files` and
+needs elevation, so `CMakeLists.txt` overrides it.
+
+**Debug builds are fine.** Do not suggest Release, do not caveat that Debug is slow, do not
+rebuild in another configuration unless asked. It is a handful of biquads on two channels;
+the difference is a fraction of one core. This has been raised and settled.
+
+### ChatProbe — a chat turn without a DAW
+
+`build/ChatProbe_artefacts/Debug/ChatProbe.exe` runs the whole agent loop against an
+in-memory fake EQ. Real prompt, real tools, real HTTP, real parsing — only the parameter
+tree is fake. It is the fastest way to test anything agent-related.
+
+```
+ChatProbe --list-providers
+ChatProbe --dry-run --prompt "a bit more air"          # no key, no network; prints the bytes
+ChatProbe --provider ollama --prompt "cut the mud"     # free, local
+ChatProbe --provider anthropic --prompt "..." --track "male vocal"
+```
+
+`--dry-run` is the quickest way to see exactly what a provider is sent.
+
+## Layout
+
+```
+Source/
+  PluginProcessor/Editor      the shell; owns apvts, ApvtsEqAccess and ChatAgent
+  ApvtsEqAccess.{h,cpp}       bridges agent::EqAccess to the parameter tree
+  Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q) + trim + bypass
+  dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
+  dsp/EqModule, SpectrumAnalyser
+  ui/CurveDisplay, BandStrip, ChatPanel, SettingsPanel
+  agent/
+    Message.{h,cpp}           provider-neutral transcript types + state JSON
+    Provider.{h,cpp}          provider registry, defaults, LlmRequest
+    AnthropicWire.{h,cpp}     Anthropic /v1/messages format
+    OpenAiWire.{h,cpp}        OpenAI /v1/chat/completions format
+    LlmClient.{h,cpp}         one thread, retries, dispatches to a wire by provider
+    ChatAgent.{h,cpp}         the loop: send -> tool_use -> execute -> tool_result -> repeat
+    Tools.{h,cpp}             tool schemas, validation, executors, EqAccess interface
+    BandAllocator.{h,cpp}     region -> band slot; folds repeats into one band
+    SystemPrompt.{h,cpp}      fixed prompt + volatile per-turn context
+    ApiKeyStore.{h,cpp}       per-provider keys in user app-data
+Tests/                        BiquadTests, SpectrumTests, AgentTests, ChatProbe
+```
+
+## Things that will bite you
+
+**String literals must stay ASCII.** `juce::String(const char*)` constructs via
+`CharPointer_ASCII`, which maps each byte to a codepoint — so any non-ASCII character in a
+literal is double-UTF-8-encoded. This silently corrupted every prompt the project sent
+until it was caught by looking at the bytes. Use `-`, `...`, `|`, `->` rather than typographic
+characters, or `juce::String::fromUTF8`. Comments are fine.
+
+**`fallbacks` is Opus-5-family only.** Sending it to Sonnet 5 is a hard 400. Gated in
+`AnthropicWire.cpp` by model, not by provider. Same for its beta header.
+
+**Gains are additive**, so a partially-failed `adjust_eq` must NOT come back as
+`is_error` — a model that retries the whole call would apply the successful moves twice.
+`Tools.cpp` reports which moves failed and tells the model not to resend the rest.
+
+**Keys never enter `getStateInformation`.** Plugin state goes into the DAW project file and
+project files get mailed to collaborators. Keys live in
+`%APPDATA%\audio_agents\audio_agents.settings`, one property per provider. Two processes
+each hold their own in-memory copy, so **last save wins** — do not change keys in the plugin
+and elsewhere at the same time.
+
+**The shelf node sits at the full gain, off the curve.** This is intentional and has been
+decided: the node's height is the shelf's plateau level. Moving it to gain/2 would put it
+on the curve but gear shelf drags 2:1 against bells and waste half the vertical travel. The
+user asked for this to be dropped — do not raise it again.
+
+## Conventions and preferences
+
+- **Keep replies short.** The user reads in a small pane; long answers scroll off the top
+  unread. Lead with the answer.
+- **Default model is `claude-sonnet-5`**, set in `Provider.cpp` and `ChatAgent.h`. Do not
+  switch it to Opus. The user pays for their own inference and iterates on cheap models.
+- **Bring your own key**, always. No bundled key, no hosted proxy.
+- **Do what was asked.** Installing a built artifact means copying it, not rebuilding it.
+- **Confirm a bug is a bug** before fixing it, especially for UI behaviour — say what the
+  code does and why, recommend, then wait.
+- Code style: JUCE house style, `//====` section rules, comments explain *why*.
+
+## State of play
+
+Stage 1 (the EQ) is complete; all suites pass. It has not been through pluginval, and
+automation recording / session reload / bus negotiation are unverified in a host — the user
+deferred that deliberately.
+
+Stage 2 (chat + tools) is nearly done. Working end to end: a live turn against Sonnet 5
+makes a correctly sized move, the chip and rationale render in the transcript, prompt
+caching is confirmed live (~2.4k cached tokens per turn).
+
+Not done: **step 10, state** — the transcript is not yet in `get/setStateInformation`, so it
+survives closing the window but not reloading the project. A/B against a held "before" state
+is also missing. Per-chip revert only works on the most recent move, because undo is a LIFO
+stack of whole-tree snapshots.
+
+Stage 3 is analysis (spectrum into the request); stage 4 is a compressor module.

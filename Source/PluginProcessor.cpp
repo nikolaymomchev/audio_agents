@@ -154,8 +154,17 @@ void AudioAgentsProcessor::getStateInformation (juce::MemoryBlock& destData)
 void AudioAgentsProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    {
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+
+            // The undo snapshots describe the session that was open a moment ago.
+            // Keeping them would let "undo that" restore a curve from a different
+            // project entirely.
+            eqAccess.clearUndoHistory();
+        }
+    }
 }
 
 //==============================================================================

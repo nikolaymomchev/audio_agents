@@ -38,9 +38,16 @@ struct ContentBlock
     juce::var    input;             ///< tool_use only: the arguments object
     bool         isError = false;   ///< tool_result only
 
+    /** tool_result only: the move in mechanical words, e.g. "mud -1.5 dB bell @ 300 Hz".
+        Rendered as a revertable chip in the transcript. Empty when the call changed
+        nothing, which is what keeps read-only tools from sprouting chips.
+    */
+    juce::String chipLabel;
+
     static ContentBlock makeText (const juce::String& text);
     static ContentBlock makeToolUse (const juce::String& id, const juce::String& name, const juce::var& input);
-    static ContentBlock makeToolResult (const juce::String& toolUseId, const juce::String& result, bool isError = false);
+    static ContentBlock makeToolResult (const juce::String& toolUseId, const juce::String& result,
+                                        bool isError = false, const juce::String& chipLabel = {});
 };
 
 struct Turn
@@ -57,14 +64,12 @@ struct Turn
 using Transcript = std::vector<Turn>;
 
 //==============================================================================
-/** One turn as the `messages` array wants it. */
-juce::var toRequestJson (const Turn&);
+/** Our own persistence format, which keeps everything the request formats do plus
+    the fields we need to redraw the transcript (block types survive verbatim).
 
-/** The whole transcript as the `messages` array. */
-juce::var toRequestJson (const Transcript&);
-
-/** Our own persistence format, which keeps everything toRequestJson does plus the
-    fields we need to redraw the transcript (block types survive verbatim).
+    Provider-neutral on purpose: a session saved while talking to one provider has
+    to reopen while talking to another. Turning a transcript into a request is the
+    job of AnthropicWire / OpenAiWire, not of this file.
 */
 juce::var toStateJson (const Transcript&);
 Transcript transcriptFromStateJson (const juce::var&);
@@ -94,8 +99,5 @@ struct Response
 
     bool wantsToolUse() const { return stopReason == "tool_use"; }
 };
-
-/** Parse a response body. `httpStatus` of 0 means the request never completed. */
-Response parseResponse (int httpStatus, const juce::String& body);
 
 } // namespace aa::agent

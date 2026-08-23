@@ -39,13 +39,15 @@ ContentBlock ContentBlock::makeToolUse (const juce::String& id, const juce::Stri
     return block;
 }
 
-ContentBlock ContentBlock::makeToolResult (const juce::String& toolUseId, const juce::String& result, bool isError)
+ContentBlock ContentBlock::makeToolResult (const juce::String& toolUseId, const juce::String& result,
+                                           bool isError, const juce::String& chipLabel)
 {
     ContentBlock block;
     block.type      = Type::toolResult;
     block.toolUseId = toolUseId;
     block.text      = result;
     block.isError   = isError;
+    block.chipLabel = chipLabel;
     return block;
 }
 
@@ -67,68 +69,67 @@ bool Turn::hasToolUse() const
 }
 
 //==============================================================================
-juce::var toRequestJson (const Turn& turn)
+juce::var toStateJson (const Transcript& transcript)
 {
-    juce::Array<juce::var> blocks;
-
-    for (const auto& block : turn.content)
-    {
-        juce::var blockVar;
-        auto* object = newObject (blockVar);
-
-        switch (block.type)
-        {
-            case ContentBlock::Type::text:
-                object->setProperty ("type", "text");
-                object->setProperty ("text", block.text);
-                break;
-
-            case ContentBlock::Type::toolUse:
-                object->setProperty ("type", "tool_use");
-                object->setProperty ("id", block.toolUseId);
-                object->setProperty ("name", block.toolName);
-                object->setProperty ("input", block.input);
-                break;
-
-            case ContentBlock::Type::toolResult:
-                object->setProperty ("type", "tool_result");
-                object->setProperty ("tool_use_id", block.toolUseId);
-                object->setProperty ("content", block.text);
-
-                // Only send is_error when it is true: a failed tool must still come
-                // back as a tool_result rather than being dropped, or the model is
-                // left waiting for an answer that never arrives.
-                if (block.isError)
-                    object->setProperty ("is_error", true);
-                break;
-        }
-
-        blocks.add (blockVar);
-    }
-
-    juce::var turnVar;
-    auto* turnObject = newObject (turnVar);
-    turnObject->setProperty ("role", roleName (turn.role));
-    turnObject->setProperty ("content", blocks);
-
-    return turnVar;
-}
-
-juce::var toRequestJson (const Transcript& transcript)
-{
+    /*
+        Written out longhand rather than borrowing a provider's request format.
+        It happens to look like Anthropic's, which is where the shape came from,
+        but a saved session has to survive the user switching providers — and
+        tying persistence to one wire format means the day that format changes,
+        every project file that ever saved a transcript changes meaning with it.
+    */
     juce::Array<juce::var> turns;
 
     for (const auto& turn : transcript)
-        turns.add (toRequestJson (turn));
+    {
+        juce::Array<juce::var> blocks;
+
+        for (const auto& block : turn.content)
+        {
+            juce::var blockVar;
+            auto* object = newObject (blockVar);
+
+            switch (block.type)
+            {
+                case ContentBlock::Type::text:
+                    object->setProperty ("type", "text");
+                    object->setProperty ("text", block.text);
+                    break;
+
+                case ContentBlock::Type::toolUse:
+                    object->setProperty ("type", "tool_use");
+                    object->setProperty ("id", block.toolUseId);
+                    object->setProperty ("name", block.toolName);
+                    object->setProperty ("input", block.input);
+                    break;
+
+                case ContentBlock::Type::toolResult:
+                    object->setProperty ("type", "tool_result");
+                    object->setProperty ("tool_use_id", block.toolUseId);
+                    object->setProperty ("content", block.text);
+
+                    if (block.isError)
+                        object->setProperty ("is_error", true);
+
+                    // Ours, not a wire field: the transcript has to redraw its chips
+                    // after a session reload.
+                    if (block.chipLabel.isNotEmpty())
+                        object->setProperty ("chip", block.chipLabel);
+                    break;
+            }
+
+            blocks.add (blockVar);
+        }
+
+        juce::var turnVar;
+        auto* turnObject = newObject (turnVar);
+        turnObject->setProperty ("role", roleName (turn.role));
+        turnObject->setProperty ("content", blocks);
+
+        turns.add (turnVar);
+    }
 
     return turns;
-}
-
-juce::var toStateJson (const Transcript& transcript)
-{
-    // The request format already carries everything we need, and reusing it means
-    // there is only one shape to keep in step with the API.
-    return toRequestJson (transcript);
 }
 
 Transcript transcriptFromStateJson (const juce::var& state)
@@ -157,7 +158,8 @@ Transcript transcriptFromStateJson (const juce::var& state)
                     else if (type == "tool_result")
                         turn.content.push_back (ContentBlock::makeToolResult (blockVar.getProperty ("tool_use_id", "").toString(),
                                                                              blockVar.getProperty ("content", "").toString(),
-                                                                             static_cast<bool> (blockVar.getProperty ("is_error", false))));
+                                                                             static_cast<bool> (blockVar.getProperty ("is_error", false)),
+                                                                             blockVar.getProperty ("chip", "").toString()));
                 }
             }
 
@@ -187,88 +189,6 @@ juce::String Response::plainText() const
             parts.add (block.text);
 
     return parts.joinIntoString ("\n\n");
-}
-
-Response parseResponse (int httpStatus, const juce::String& body)
-{
-    Response response;
-
-    const auto parsed = juce::JSON::parse (body);
-
-    // The API returns its own error object with a usable message; prefer it to
-    // anything we could invent from the status code alone.
-    const auto apiMessage = parsed.getProperty ("error", {}).getProperty ("message", {}).toString();
-
-    if (httpStatus == 0)
-    {
-        response.errorMessage = "Could not reach api.anthropic.com. Check your internet connection.";
-        response.retryable    = true;
-        return response;
-    }
-
-    if (httpStatus != 200)
-    {
-        response.retryable = httpStatus == 429 || httpStatus >= 500;
-
-        if (httpStatus == 401)
-            response.errorMessage = "That API key was rejected. Check it in settings.";
-        else if (httpStatus == 403)
-            response.errorMessage = "That API key does not have permission to use the Messages API.";
-        else if (httpStatus == 429)
-            response.errorMessage = "Rate limited by the API — try again in a moment.";
-        else if (apiMessage.isNotEmpty())
-            response.errorMessage = apiMessage;
-        else
-            response.errorMessage = "The API returned HTTP " + juce::String (httpStatus) + ".";
-
-        return response;
-    }
-
-    if (! parsed.isObject())
-    {
-        response.errorMessage = "The API returned a response that could not be parsed.";
-        return response;
-    }
-
-    response.stopReason = parsed.getProperty ("stop_reason", "").toString();
-    response.model      = parsed.getProperty ("model", "").toString();
-
-    const auto usage = parsed.getProperty ("usage", {});
-    response.inputTokens         = static_cast<int> (usage.getProperty ("input_tokens", 0));
-    response.outputTokens        = static_cast<int> (usage.getProperty ("output_tokens", 0));
-    response.cacheReadTokens     = static_cast<int> (usage.getProperty ("cache_read_input_tokens", 0));
-    response.cacheCreationTokens = static_cast<int> (usage.getProperty ("cache_creation_input_tokens", 0));
-
-    if (const auto* blocks = parsed.getProperty ("content", {}).getArray())
-    {
-        for (const auto& blockVar : *blocks)
-        {
-            const auto type = blockVar.getProperty ("type", "").toString();
-
-            if (type == "text")
-                response.content.push_back (ContentBlock::makeText (blockVar.getProperty ("text", "").toString()));
-            else if (type == "tool_use")
-                response.content.push_back (ContentBlock::makeToolUse (blockVar.getProperty ("id", "").toString(),
-                                                                       blockVar.getProperty ("name", "").toString(),
-                                                                       blockVar.getProperty ("input", {})));
-
-            // Thinking blocks are deliberately ignored rather than stored: display
-            // defaults to omitted on this model, so there is nothing to show, and
-            // echoing them back matters only when continuing on the same model
-            // mid-thought, which a one-shot turn never does.
-        }
-    }
-
-    // A refusal is HTTP 200 with an empty-ish content list, so stop_reason has to be
-    // checked before the content is trusted.
-    if (response.stopReason == "refusal")
-    {
-        response.errorMessage = "The model declined that request.";
-        return response;
-    }
-
-    response.ok = true;
-    return response;
 }
 
 } // namespace aa::agent

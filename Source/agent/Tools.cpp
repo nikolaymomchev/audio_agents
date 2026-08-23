@@ -316,7 +316,7 @@ juce::String describeCurrentSettings (const EqAccess& eq)
     }
 
     if (lines.isEmpty())
-        lines.add ("The EQ is flat — no bands are active.");
+        lines.add ("The EQ is flat - no bands are active.");
 
     if (eq.isBypassed())
         lines.add ("The plugin is currently bypassed.");
@@ -333,6 +333,148 @@ namespace
         result.content = message;
         result.isError = true;
         return result;
+    }
+
+    bool isNumber (const juce::var& value)
+    {
+        return value.isDouble() || value.isInt() || value.isInt64();
+    }
+
+    /*
+        Reads one move, or says exactly what is wrong with it.
+
+        The wording matters more than it looks: this text goes back to the model as
+        a tool_result, and a precise complaint ("gain_db must be a number, not the
+        string \"2 dB\"") gets a corrected retry, where "invalid input" gets the
+        same mistake again.
+
+        This is the only guard on the OpenAI-compatible wire, where we deliberately
+        do not send `strict` — which is exactly the wire the small local models use.
+    */
+    bool parseMove (const juce::var& moveVar, int number, MoveRequest& request, juce::String& error)
+    {
+        const auto label = "Move " + juce::String (number) + ": ";
+
+        if (! moveVar.isObject())
+        {
+            error = label + "expected an object with region, shape and gain_db.";
+            return false;
+        }
+
+        const auto shapeName = moveVar.getProperty ("shape", "").toString();
+
+        if (! shapeFromName (shapeName, request.shape))
+        {
+            error = label + "unknown shape \"" + shapeName
+                  + "\". Use bell, low_shelf, high_shelf, high_pass or low_pass.";
+            return false;
+        }
+
+        //--- frequency --------------------------------------------------------
+        const auto regionName = moveVar.getProperty ("region", "").toString();
+        const auto centreVar  = moveVar.getProperty ("center_hz", {});
+
+        if (! centreVar.isVoid() && ! isNumber (centreVar))
+        {
+            error = label + "center_hz must be a number in Hz, not " + centreVar.toString() + ".";
+            return false;
+        }
+
+        const auto centreHz = static_cast<float> (static_cast<double> (centreVar));
+
+        if (! centreVar.isVoid() && ! std::isfinite (centreHz))
+        {
+            error = label + "center_hz is not a finite number.";
+            return false;
+        }
+
+        if (centreHz > 0.0f)
+        {
+            // Clamping is reported rather than done quietly: silently moving a
+            // request to 20 kHz teaches the model nothing about why.
+            if (centreHz < 20.0f || centreHz > 20000.0f)
+            {
+                error = label + "center_hz " + formatHz (centreHz)
+                      + " is outside the 20 Hz to 20 kHz range this EQ covers.";
+                return false;
+            }
+
+            request.frequencyHz = centreHz;
+        }
+        else
+        {
+            request.frequencyHz = regionCentreHz (regionName);
+
+            if (request.frequencyHz <= 0.0f)
+            {
+                error = label + (regionName.isEmpty()
+                                     ? juce::String ("no region and no center_hz. Give one of them.")
+                                     : "unknown region \"" + regionName + "\".");
+                return false;
+            }
+        }
+
+        //--- gain -------------------------------------------------------------
+        const auto gainVar     = moveVar.getProperty ("gain_db", {});
+        const auto needsGain   = shapeUsesGain (request.shape);
+
+        if (needsGain)
+        {
+            if (gainVar.isVoid())
+            {
+                error = label + "gain_db is required for a " + shapeName + ".";
+                return false;
+            }
+
+            if (! isNumber (gainVar))
+            {
+                error = label + "gain_db must be a number of decibels, not "
+                      + (gainVar.isString() ? "the string \"" + gainVar.toString() + "\""
+                                            : gainVar.toString()) + ".";
+                return false;
+            }
+        }
+
+        request.gainDb = static_cast<float> (static_cast<double> (gainVar));
+
+        if (! std::isfinite (request.gainDb))
+        {
+            error = label + "gain_db is not a finite number.";
+            return false;
+        }
+
+        /*
+            A zero-gain move on a shape that has gain would claim a band, enable it
+            and change nothing — a no-op that reports success, which is worse than
+            an error because the model believes it worked.
+        */
+        if (needsGain && std::abs (request.gainDb) < 1.0e-4f)
+        {
+            error = label + "gain_db is 0, which would do nothing. "
+                            "Send a non-zero change, or undo_last_move to go back.";
+            return false;
+        }
+
+        //--- Q ----------------------------------------------------------------
+        const auto qVar = moveVar.getProperty ("q", {});
+
+        if (! qVar.isVoid() && ! isNumber (qVar))
+        {
+            error = label + "q must be a number, not " + qVar.toString() + ".";
+            return false;
+        }
+
+        const auto requestedQ = static_cast<float> (static_cast<double> (qVar));
+
+        if (! qVar.isVoid() && (! std::isfinite (requestedQ) || requestedQ <= 0.0f))
+        {
+            error = label + "q must be a positive number between 0.1 and 10.";
+            return false;
+        }
+
+        request.q = requestedQ > 0.0f ? std::clamp (requestedQ, 0.1f, 10.0f) : 0.707f;
+
+        return true;
     }
 
     ToolResult executeAdjustEq (const juce::var& input, EqAccess& eq)
@@ -356,37 +498,25 @@ namespace
         // every move was refused leaves no undo entry to press through.
         bool snapshotTaken = false;
 
+        int moveNumber = 0;
+        int rejected   = 0;
+
         for (const auto& moveVar : *moves)
         {
+            ++moveNumber;
+
+            MoveRequest  request;
+            juce::String error;
+
+            if (! parseMove (moveVar, moveNumber, request, error))
+            {
+                applied.add (error);
+                ++rejected;
+                continue;
+            }
+
             const auto regionName = moveVar.getProperty ("region", "").toString();
-            const auto shapeName  = moveVar.getProperty ("shape", "").toString();
-
-            dsp::BandType shape {};
-
-            if (! shapeFromName (shapeName, shape))
-            {
-                applied.add ("Unknown shape \"" + shapeName + "\" — skipped.");
-                continue;
-            }
-
-            MoveRequest request;
-            request.shape  = shape;
-            request.gainDb = static_cast<float> (static_cast<double> (moveVar.getProperty ("gain_db", 0.0)));
-
-            const auto centreHz = static_cast<float> (static_cast<double> (moveVar.getProperty ("center_hz", 0.0)));
-
-            request.frequencyHz = centreHz > 0.0f ? centreHz : regionCentreHz (regionName);
-
-            if (request.frequencyHz <= 0.0f)
-            {
-                applied.add ("Unknown region \"" + regionName + "\" — skipped.");
-                continue;
-            }
-
-            request.frequencyHz = std::clamp (request.frequencyHz, 20.0f, 20000.0f);
-
-            const auto requestedQ = static_cast<float> (static_cast<double> (moveVar.getProperty ("q", 0.0)));
-            request.q = requestedQ > 0.0f ? std::clamp (requestedQ, 0.1f, 10.0f) : 0.707f;
+            const auto shapeName  = juce::String (shapeSchemaName (request.shape));
 
             const auto allocation = BandAllocator::allocate (bands, request);
 
@@ -410,7 +540,7 @@ namespace
 
             juce::String chip = juce::String (regionName).replaceCharacter ('_', ' ')
                               + " " + formatDb (allocation.result.gainDb) + " "
-                              + juce::String (shapeSchemaName (shape)).replaceCharacter ('_', ' ')
+                              + shapeName.replaceCharacter ('_', ' ')
                               + " @ " + formatHz (allocation.result.frequencyHz);
 
             chips.add (chip);
@@ -424,8 +554,26 @@ namespace
         result.chipLabel         = chips.joinIntoString (", ");
         result.changedParameters = changed;
 
+        /*
+            is_error is set only when nothing landed at all.
+
+            A partial success must NOT be flagged as an error, because gains are
+            additive: a model that reads "error" after two of three moves applied
+            will retry the whole call and apply those two a second time. The text
+            names which moves failed, so it can retry just those.
+        */
         if (! changed)
-            result.isError = true;   // nothing landed; let the model try something else
+        {
+            result.isError = true;
+
+            if (rejected > 0)
+                result.content += "\nNothing was changed. Fix the above and call adjust_eq again.";
+        }
+        else if (rejected > 0)
+        {
+            result.content += "\nThe other moves were applied. Do not send them again — "
+                              "gains are additive and they would be applied twice.";
+        }
 
         return result;
     }

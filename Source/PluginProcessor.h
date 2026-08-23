@@ -3,7 +3,9 @@
 #include <array>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "ApvtsEqAccess.h"
 #include "Parameters.h"
+#include "agent/ChatAgent.h"
 #include "dsp/EqModule.h"
 #include "dsp/SpectrumAnalyser.h"
 
@@ -45,6 +47,16 @@ public:
     /** Measured after the EQ, so it shows what is actually leaving the plugin. */
     aa::dsp::SpectrumAnalyser& getAnalyser() noexcept { return analyser; }
 
+    /** The conversation. Lives here rather than in the editor so that closing the
+        plugin window does not abandon a turn in flight or lose the transcript.
+    */
+    aa::agent::ChatAgent& getAgent() noexcept { return agent; }
+
+    /** Exposed for the undo/A-B controls, which need to know whether there is
+        anything to undo.
+    */
+    aa::ApvtsEqAccess& getEqAccess() noexcept { return eqAccess; }
+
 private:
     /** Raw atomic pointers, cached once, so the audio thread never does a
         string lookup in the parameter tree.
@@ -64,6 +76,11 @@ private:
 
     aa::dsp::EqModule          eq;
     aa::dsp::SpectrumAnalyser  analyser;
+
+    /* Declared after apvts, which is what they are built on: members initialise in
+       declaration order, and both of these take a reference to it. */
+    aa::ApvtsEqAccess    eqAccess { apvts };
+    aa::agent::ChatAgent agent    { eqAccess };
 
     /** Untouched copy of the input, kept so bypass can crossfade instead of
         cutting. Sized in prepareToPlay so processBlock never allocates.

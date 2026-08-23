@@ -20,7 +20,7 @@ You cannot hear the audio. You know only what the user tells you and what the pl
 
 An EQ cannot isolate a sound source. On a full mix "fix the snare" is not satisfiable; "reduce the buildup around 250 Hz" is. If someone asks for something an EQ cannot do, say so in a sentence and offer the nearest thing that is possible.
 
-If you do not know what is on the track, ask — once, briefly. "More air" means something different on a kick than on a lead vocal.
+If you do not know what is on the track, ask - once, briefly. "More air" means something different on a kick than on a lead vocal.
 
 HOW MUCH IS HOW MUCH
 
@@ -49,9 +49,9 @@ The user can move any band by hand at any time, and often will. The settings you
 
 HOW TO REPLY
 
-One or two sentences. Say what you changed and why, in a mixer's language: "Pulled 250 Hz down 2 dB — that is usually where a guitar gets boxy." Not "Applied a -2 dB peaking filter with Q=1.4 at 250 Hz." The user can see the numbers on screen; what they cannot see is the reasoning.
+One or two sentences. Say what you changed and why, in a mixer's language: "Pulled 250 Hz down 2 dB - that is usually where a guitar gets boxy." Not "Applied a -2 dB peaking filter with Q=1.4 at 250 Hz." The user can see the numbers on screen; what they cannot see is the reasoning.
 
-Do not list the parameters back. Do not thank the user. Do not ask whether they like it — they will say.
+Do not list the parameters back. Do not thank the user. Do not ask whether they like it - they will say.
 
 If a request is ambiguous in a way that changes the move, ask instead of guessing. If it is ambiguous in a way that does not, pick the sensible reading and go.)";
 }
@@ -65,7 +65,7 @@ juce::String turnContext (const EqAccess& eq, const juce::String& trackDescripti
     if (trackDescription.isNotEmpty())
         context << "<track>" << trackDescription << "</track>\n";
     else
-        context << "<track>unknown — the user has not said what is on this track</track>\n";
+        context << "<track>unknown - the user has not said what is on this track</track>\n";
 
     return context;
 }

@@ -4,6 +4,10 @@ namespace
 {
     const juce::Colour chromeColour { 0xff14171c };
     const juce::Colour labelColour  { 0xff6e7787 };
+
+    /** Width the chat takes from the curve when it is open. */
+    constexpr int chatWidth    = 320;
+    constexpr int minimumWidth = 720;
 }
 
 //==============================================================================
@@ -11,10 +15,34 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     : juce::AudioProcessorEditor (&processorToUse),
       audioProcessor (processorToUse),
       curveDisplay (processorToUse.apvts, processorToUse, processorToUse.getAnalyser()),
-      bandStrip (processorToUse.apvts)
+      bandStrip (processorToUse.apvts),
+      chatPanel (processorToUse.getAgent(), processorToUse.getEqAccess()),
+      settingsPanel (processorToUse.getAgent())
 {
     addAndMakeVisible (curveDisplay);
     addAndMakeVisible (bandStrip);
+    addAndMakeVisible (chatPanel);
+
+    // Added last so it draws over the chat, and hidden until asked for.
+    addChildComponent (settingsPanel);
+
+    chatPanel.onSettingsRequested = [this]
+    {
+        settingsPanel.refreshFromAgent();
+        settingsPanel.setVisible (true);
+        resized();
+    };
+
+    settingsPanel.onClose = [this]
+    {
+        settingsPanel.setVisible (false);
+        chatPanel.refresh();
+    };
+
+    chatToggle.setClickingTogglesState (true);
+    chatToggle.setToggleState (true, juce::dontSendNotification);
+    chatToggle.onClick = [this] { setChatVisible (chatToggle.getToggleState()); };
+    addAndMakeVisible (chatToggle);
 
     curveDisplay.onBandSelected = [this] (int band) { bandStrip.setBand (band); };
     bandStrip.setBand (curveDisplay.getSelectedBand());
@@ -41,8 +69,30 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
                                                                outputTrimSlider);
 
     setResizable (true, true);
-    setResizeLimits (720, 400, 1800, 1000);
-    setSize (920, 520);
+    setResizeLimits (720, 400, 2200, 1200);
+    setSize (1240, 560);
+}
+
+//==============================================================================
+void AudioAgentsEditor::setChatVisible (bool shouldBeVisible)
+{
+    if (chatVisible == shouldBeVisible)
+        return;
+
+    chatVisible = shouldBeVisible;
+
+    chatPanel.setVisible (chatVisible);
+
+    if (! chatVisible)
+        settingsPanel.setVisible (false);
+
+    // Give the width back to the curve when the chat closes, and take it again
+    // when it opens, rather than leaving a gap where the panel was.
+    setSize (chatVisible ? getWidth() + chatWidth
+                         : juce::jmax (minimumWidth, getWidth() - chatWidth),
+             getHeight());
+
+    resized();
 }
 
 //==============================================================================
@@ -59,6 +109,17 @@ void AudioAgentsEditor::resized()
     bypassButton    .setBounds (top.removeFromRight (86).reduced (6, 5));
     outputTrimSlider.setBounds (top.removeFromRight (170).reduced (2, 5));
     outputTrimLabel .setBounds (top.removeFromRight (34).reduced (0, 5));
+    chatToggle      .setBounds (top.removeFromRight (70).reduced (6, 5));
+
+    if (chatVisible)
+    {
+        auto chatArea = area.removeFromRight (chatWidth);
+        chatPanel.setBounds (chatArea);
+
+        // The settings overlay sits on the chat rather than over the curve, so the
+        // curve stays visible while a provider is being set up.
+        settingsPanel.setBounds (chatArea.reduced (4));
+    }
 
     bandStrip   .setBounds (area.removeFromBottom (58));
     curveDisplay.setBounds (area);

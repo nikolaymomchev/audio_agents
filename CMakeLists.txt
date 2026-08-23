@@ -47,11 +47,26 @@ juce_add_plugin(AudioAgents
 target_sources(AudioAgents PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
+    Source/ApvtsEqAccess.cpp
     Source/Parameters.cpp
     Source/dsp/EqModule.cpp
     Source/dsp/SpectrumAnalyser.cpp
     Source/ui/BandStrip.cpp
-    Source/ui/CurveDisplay.cpp)
+    Source/ui/ChatPanel.cpp
+    Source/ui/CurveDisplay.cpp
+    Source/ui/SettingsPanel.cpp
+    # The agent layer. Compiled into the plugin as of the EqAccess bridge: before
+    # it, none of this was in the shipped binary at all.
+    Source/agent/AnthropicWire.cpp
+    Source/agent/ApiKeyStore.cpp
+    Source/agent/BandAllocator.cpp
+    Source/agent/ChatAgent.cpp
+    Source/agent/LlmClient.cpp
+    Source/agent/Message.cpp
+    Source/agent/OpenAiWire.cpp
+    Source/agent/Provider.cpp
+    Source/agent/SystemPrompt.cpp
+    Source/agent/Tools.cpp)
 
 target_include_directories(AudioAgents PRIVATE Source)
 
@@ -95,16 +110,58 @@ target_link_libraries(SpectrumTests
 juce_add_console_app(AgentTests PRODUCT_NAME "AgentTests")
 target_sources(AgentTests PRIVATE
     Tests/AgentTests.cpp
+    Source/agent/AnthropicWire.cpp
+    Source/agent/ApiKeyStore.cpp
     Source/agent/BandAllocator.cpp
+    Source/agent/ChatAgent.cpp
+    Source/agent/LlmClient.cpp
     Source/agent/Message.cpp
+    Source/agent/OpenAiWire.cpp
+    Source/agent/Provider.cpp
+    Source/agent/SystemPrompt.cpp
     Source/agent/Tools.cpp)
 target_include_directories(AgentTests PRIVATE Source)
 target_compile_definitions(AgentTests PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_STANDALONE_APPLICATION=1)
+# The loop pulls in the rest of the agent layer: juce_events for the message
+# thread the client delivers on, juce_data_structures for the key store's
+# properties file. Still no audio and no network in the tests themselves.
 target_link_libraries(AgentTests
     PRIVATE juce::juce_core
+            juce::juce_data_structures
+            juce::juce_events
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+# A chat turn without a DAW: real prompt, real tools, real HTTP, fake EQ. Not
+# registered with ctest — it talks to a provider, so it is run by hand.
+# JUCE_MODAL_LOOPS_PERMITTED lets a console app pump the message thread, which is
+# how the client's reply gets delivered without a host to do it for us.
+juce_add_console_app(ChatProbe PRODUCT_NAME "ChatProbe")
+target_sources(ChatProbe PRIVATE
+    Tests/ChatProbe.cpp
+    Source/agent/AnthropicWire.cpp
+    Source/agent/ApiKeyStore.cpp
+    Source/agent/BandAllocator.cpp
+    Source/agent/ChatAgent.cpp
+    Source/agent/LlmClient.cpp
+    Source/agent/Message.cpp
+    Source/agent/OpenAiWire.cpp
+    Source/agent/Provider.cpp
+    Source/agent/SystemPrompt.cpp
+    Source/agent/Tools.cpp)
+target_include_directories(ChatProbe PRIVATE Source)
+target_compile_definitions(ChatProbe PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1
+    JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(ChatProbe
+    PRIVATE juce::juce_core
+            juce::juce_data_structures
+            juce::juce_events
     PUBLIC  juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
 
