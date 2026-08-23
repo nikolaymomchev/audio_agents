@@ -10,7 +10,8 @@
 #include "dsp/SpectrumAnalyser.h"
 
 //==============================================================================
-class AudioAgentsProcessor final : public juce::AudioProcessor
+class AudioAgentsProcessor final : public juce::AudioProcessor,
+                                   private juce::Timer
 {
 public:
     AudioAgentsProcessor();
@@ -47,6 +48,11 @@ public:
     /** Measured after the EQ, so it shows what is actually leaving the plugin. */
     aa::dsp::SpectrumAnalyser& getAnalyser() noexcept { return analyser; }
 
+    /** Measured before the EQ. The pair is what lets the agent see what its last
+        move did, rather than only what the mix looks like now.
+    */
+    aa::dsp::SpectrumAnalyser& getInputAnalyser() noexcept { return inputAnalyser; }
+
     /** The conversation. Lives here rather than in the editor so that closing the
         plugin window does not abandon a turn in flight or lose the transcript.
     */
@@ -74,8 +80,14 @@ private:
     std::atomic<float>* outputTrimParameter = nullptr;
     std::atomic<float>* bypassParameter     = nullptr;
 
+    /** Drains both analysers on the message thread, thirty times a second, open
+        window or not. The audio thread only ever fills their FIFOs.
+    */
+    void timerCallback() override;
+
     aa::dsp::EqModule          eq;
     aa::dsp::SpectrumAnalyser  analyser;
+    aa::dsp::SpectrumAnalyser  inputAnalyser;
 
     /* Declared after apvts, which is what they are built on: members initialise in
        declaration order, and both of these take a reference to it. */

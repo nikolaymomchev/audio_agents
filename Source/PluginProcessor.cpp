@@ -22,6 +22,16 @@ AudioAgentsProcessor::AudioAgentsProcessor()
 
     outputTrimParameter = apvts.getRawParameterValue (aa::params::outputTrimId);
     bypassParameter     = apvts.getRawParameterValue (aa::params::bypassId);
+
+    // The analysers are drained here rather than by the editor, so the agent can
+    // be asked what the track sounds like with the window shut.
+    startTimerHz (30);
+}
+
+void AudioAgentsProcessor::timerCallback()
+{
+    analyser.update();
+    inputAnalyser.update();
 }
 
 //==============================================================================
@@ -29,6 +39,7 @@ void AudioAgentsProcessor::prepareToPlay (double sampleRate, int maximumExpected
 {
     eq.prepare (sampleRate, getTotalNumOutputChannels());
     analyser.prepare (sampleRate);
+    inputAnalyser.prepare (sampleRate);
 
     dryBuffer.setSize (juce::jmax (1, getTotalNumOutputChannels()),
                        juce::jmax (1, maximumExpectedSamplesPerBlock),
@@ -65,6 +76,10 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     const auto numSamples  = buffer.getNumSamples();
     const auto numChannels = buffer.getNumChannels();
+
+    // Before anything touches it: this is the "in" half of the pair the agent
+    // compares to see what its last move actually did.
+    inputAnalyser.pushBuffer (buffer);
 
     bypassMix.setTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
 

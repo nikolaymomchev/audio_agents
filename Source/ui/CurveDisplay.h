@@ -106,6 +106,11 @@ private:
     juce::Rectangle<float> plotArea;
     std::atomic<bool> parametersDirty { true };
 
+    /** The processor drains the analyser now, so the display watches its frame
+        count instead of doing the arithmetic itself.
+    */
+    int lastFrameCount = -1;
+
     int selectedBand = -1;
     int draggingBand = -1;
     int hoveredBand  = -1;

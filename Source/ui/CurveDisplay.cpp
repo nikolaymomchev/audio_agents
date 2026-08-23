@@ -72,9 +72,12 @@ void CurveDisplay::parameterChanged (const juce::String&, float)
 
 void CurveDisplay::timerCallback()
 {
-    // The analyser's arithmetic happens here, on the message thread — the audio
-    // thread only ever fills its FIFO.
-    const auto newAudio = analyser.update();
+    // The arithmetic happens on the processor's timer now — the display only asks
+    // whether anything new has been analysed since it last drew.
+    const auto frames   = analyser.getFrameCount();
+    const auto newAudio = frames != lastFrameCount;
+
+    lastFrameCount = frames;
 
     if (parametersDirty.exchange (false) || newAudio)
         repaint();

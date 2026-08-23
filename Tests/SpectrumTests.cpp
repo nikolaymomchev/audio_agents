@@ -100,6 +100,38 @@ namespace
         }
     }
 
+    /** A hit every interval: a short decaying burst, which is what a drum looks
+        like to an envelope follower.
+    */
+    void feedClicks (SpectrumAnalyser& analyser, double hitsPerSecond, double seconds)
+    {
+        juce::AudioBuffer<float> buffer (2, blockSize);
+
+        const auto totalBlocks = static_cast<int> (seconds * sampleRate / blockSize);
+        const auto period      = static_cast<long long> (sampleRate / hitsPerSecond);
+
+        long long sampleIndex = 0;
+
+        for (int block = 0; block < totalBlocks; ++block)
+        {
+            for (int i = 0; i < blockSize; ++i)
+            {
+                const auto sinceHit = static_cast<double> (sampleIndex % period) / sampleRate;
+                const auto envelope = std::exp (-sinceHit / 0.010);
+                const auto value    = static_cast<float> (0.7 * envelope
+                                        * std::sin (2.0 * pi * 200.0 * sampleIndex / sampleRate));
+
+                buffer.setSample (0, i, value);
+                buffer.setSample (1, i, value);
+
+                ++sampleIndex;
+            }
+
+            analyser.pushBuffer (buffer);
+            analyser.update();
+        }
+    }
+
     void feedSilence (SpectrumAnalyser& analyser, double seconds)
     {
         juce::AudioBuffer<float> buffer (2, blockSize);
@@ -119,6 +151,55 @@ namespace
 int main()
 {
     std::printf ("Spectrum analyser checks @ %.0f Hz\n", sampleRate);
+    // --- Loudness, crest and transients ------------------------------------
+    {
+        /*
+            These three numbers go into the prompt as sentences about the audio,
+            so they have to be true in the same way the band levels are: a sine at
+            a known level reads its level, and halving it drops the reading by the
+            6 dB it actually dropped by.
+        */
+        SpectrumAnalyser analyser;
+        analyser.prepare (sampleRate);
+        feedSine (analyser, 1000.0, 0.5, 4.0);
+
+        // 0.5 amplitude is -9.03 dBFS RMS, and K-weighting is near flat at 1 kHz.
+        checkClose (analyser.getShortTermLufs(), -9.03, 0.6, "a 1 kHz sine reads its own level in LUFS");
+        checkClose (analyser.getCrestDb(), 3.01, 0.4, "and a sine's crest factor is 3 dB");
+        check (analyser.getTransientsPerSecond() < 0.5, "a steady tone has no transients");
+
+        SpectrumAnalyser quieter;
+        quieter.prepare (sampleRate);
+        feedSine (quieter, 1000.0, 0.25, 4.0);
+
+        checkClose (analyser.getShortTermLufs() - quieter.getShortTermLufs(), 6.02, 0.3,
+                    "halving the amplitude drops the loudness by 6 dB");
+    }
+
+    // --- Silence is a fact, not a very quiet mix ---------------------------
+    {
+        SpectrumAnalyser analyser;
+        analyser.prepare (sampleRate);
+        feedSilence (analyser, 4.0);
+
+        checkClose (analyser.getShortTermLufs(), SpectrumAnalyser::silenceLufs, 0.01,
+                    "silence reads the loudness floor rather than a number");
+        check (analyser.getTransientsPerSecond() < 0.01, "and has nothing to count");
+    }
+
+    // --- Transient density separates a loop from a pad ---------------------
+    {
+        SpectrumAnalyser analyser;
+        analyser.prepare (sampleRate);
+        feedClicks (analyser, 4.0, 4.0);
+
+        checkClose (analyser.getTransientsPerSecond(), 4.0, 1.0,
+                    "four hits a second are counted as four a second");
+        // Sparse hits in a quiet gap: a real crest factor, not the difference of
+        // two meters that have both decayed since the last one.
+        check (analyser.getCrestDb() > 12.0, "and a hit-and-decay reads a wide crest");
+    }
+
 
     // --- Silence ----------------------------------------------------------
     {
