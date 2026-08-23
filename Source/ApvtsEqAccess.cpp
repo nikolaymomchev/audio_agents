@@ -123,6 +123,38 @@ void ApvtsEqAccess::clearUndoHistory()
 }
 
 //==============================================================================
+void ApvtsEqAccess::holdComparisonState()
+{
+    heldState = apvts.copyState();
+
+    // Holding always anchors "before" to what is playing now, so the button is
+    // back to comparing forwards even if the user was left listening to the old
+    // side of a previous comparison.
+    showingHeldState = false;
+}
+
+bool ApvtsEqAccess::toggleComparison()
+{
+    if (! heldState.isValid())
+        return false;
+
+    auto current = apvts.copyState();
+
+    apvts.replaceState (heldState);
+    heldState = current;
+
+    showingHeldState = ! showingHeldState;
+
+    return showingHeldState;
+}
+
+void ApvtsEqAccess::clearComparisonState()
+{
+    heldState = {};
+    showingHeldState = false;
+}
+
+//==============================================================================
 void ApvtsEqAccess::applyAutoGain()
 {
     /*

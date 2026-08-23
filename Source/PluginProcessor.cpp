@@ -191,6 +191,7 @@ void AudioAgentsProcessor::setStateInformation (const void* data, int sizeInByte
             // Keeping them would let "undo that" restore a curve from a different
             // project entirely.
             eqAccess.clearUndoHistory();
+            eqAccess.clearComparisonState();
 
             // Absent in projects saved before the transcript was part of state, and
             // in a host handing us a bare parameter tree. Both leave the agent as

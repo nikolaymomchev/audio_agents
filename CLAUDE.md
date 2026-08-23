@@ -115,7 +115,12 @@ track description, provider, model and usage - as JSON in an `AGENT` child of th
 tree, so a reloaded project reopens the conversation. Still no key in there, deliberately.
 Undo snapshots are dropped on load, since they describe whatever session was open before.
 
-Not done: A/B against a held "before" state. Per-chip revert only works on the most recent
-move, because undo is a LIFO stack of whole-tree snapshots.
+A/B is in: `Hold` in the header anchors the current curve as the "before", the agent anchors
+one itself before every move it makes, and `A/B` swaps the live tree with the held one - a
+swap rather than a restore, so flipping is lossless and either side can be kept. The button
+reads A or B to say which side is playing, and is disabled until something is held.
+
+Not done: per-chip revert only works on the most recent move, because undo is a LIFO stack
+of whole-tree snapshots.
 
 Stage 3 is analysis (spectrum into the request); stage 4 is a compressor module.

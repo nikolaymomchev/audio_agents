@@ -80,6 +80,8 @@ namespace
         bool                    bypassed      = false;
         std::vector<BandStates> undoStack;
         int                     autoGainCalls = 0;
+        BandStates              held {};
+        int                     holdCalls     = 0;
 
         BandStates readBands() const override                 { return bands; }
         void       writeBand (int i, const BandState& s) override { bands[static_cast<size_t> (i)] = s; }
@@ -98,6 +100,9 @@ namespace
             undoStack.pop_back();
             return true;
         }
+
+        /** The A/B reference: what the curve looked like before the last move. */
+        void holdComparisonState() override { held = bands; ++holdCalls; }
 
         void applyAutoGain() override { ++autoGainCalls; }
     };
@@ -285,6 +290,9 @@ int main()
         checkEqual (enabledBandCount (eq.bands), 2, "two moves in one call land on two bands");
         checkEqual (eq.autoGainCalls, 1, "auto gain runs once for the whole call");
         checkEqual (static_cast<int> (eq.undoStack.size()), 1, "and one undo snapshot covers it");
+        checkEqual (eq.holdCalls, 1, "and one A/B hold, taken at the same instant");
+        check (enabledBandCount (eq.held) == 0,
+               "the held curve is the one from before the call, not after it");
         check (result.chipLabel.contains ("air") && result.chipLabel.contains ("mud"),
                "the chip names both moves");
 

@@ -36,6 +36,7 @@ public:
 
     void snapshotForUndo() override;
     bool undoLastMove() override;
+    void holdComparisonState() override;
     void applyAutoGain() override;
 
     //--- for the UI -----------------------------------------------------------
@@ -45,6 +46,29 @@ public:
         session that is no longer open.
     */
     void clearUndoHistory();
+
+    //--- A/B ------------------------------------------------------------------
+    /** Swaps the live curve with the held one, and answers whether the held curve
+        is now the one being heard.
+
+        A swap rather than a restore: whatever is showing goes into the slot the
+        held state came out of, so flipping back and forth is lossless and edits
+        made on either side survive. That is how an A/B on a hardware EQ behaves,
+        and it is what makes "leave it on whichever sounds better" true.
+    */
+    bool toggleComparison();
+
+    bool hasComparisonState() const noexcept  { return heldState.isValid(); }
+
+    /** True when the held ("before") curve is the one currently in the tree, which
+        is the difference between the button reading A and reading B.
+    */
+    bool isShowingHeldState() const noexcept  { return showingHeldState; }
+
+    /** Drops the held curve — on session load, for the same reason the undo history
+        goes: it describes a session that is no longer open.
+    */
+    void clearComparisonState();
 
 private:
     void setParameter (const juce::String& id, float value);
@@ -61,6 +85,13 @@ private:
         undo it — see EQ_FILTER_RESEARCH.md section 9.
     */
     std::vector<juce::ValueTree> undoStack;
+
+    /** The other side of the A/B: invalid until something holds one. Kept out of
+        the undo stack because it is not a step in a history — it is one anchor the
+        user keeps coming back to, however many moves happen after it.
+    */
+    juce::ValueTree heldState;
+    bool            showingHeldState = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ApvtsEqAccess)
 };

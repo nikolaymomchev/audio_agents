@@ -40,6 +40,8 @@ namespace
         bool                    bypassed = false;
         std::vector<BandStates> undoStack;
         int                     autoGainCalls = 0;
+        BandStates              held {};
+        int                     holdCalls     = 0;
 
         BandStates readBands() const override                     { return bands; }
         void       writeBand (int i, const BandState& s) override  { bands[(size_t) i] = s; }
@@ -58,6 +60,8 @@ namespace
             undoStack.pop_back();
             return true;
         }
+
+        void holdComparisonState() override { held = bands; ++holdCalls; }
 
         void applyAutoGain() override { ++autoGainCalls; }
     };

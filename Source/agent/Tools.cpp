@@ -529,6 +529,11 @@ namespace
             if (! snapshotTaken)
             {
                 eq.snapshotForUndo();
+
+                // Same instant, different purpose: undo discards the move, the A/B
+                // hold keeps it and lets the user flip back to how it sounded before.
+                eq.holdComparisonState();
+
                 snapshotTaken = true;
             }
 

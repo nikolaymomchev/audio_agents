@@ -47,6 +47,23 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     curveDisplay.onBandSelected = [this] (int band) { bandStrip.setBand (band); };
     bandStrip.setBand (curveDisplay.getSelectedBand());
 
+    holdButton.onClick = [this]
+    {
+        audioProcessor.getEqAccess().holdComparisonState();
+        refreshComparisonButtons();
+    };
+    addAndMakeVisible (holdButton);
+
+    abButton.onClick = [this]
+    {
+        audioProcessor.getEqAccess().toggleComparison();
+        refreshComparisonButtons();
+    };
+    addAndMakeVisible (abButton);
+
+    audioProcessor.getAgent().addChangeListener (this);
+    refreshComparisonButtons();
+
     bypassButton.setColour (juce::ToggleButton::textColourId, labelColour);
     bypassButton.setColour (juce::ToggleButton::tickDisabledColourId, labelColour);
     addAndMakeVisible (bypassButton);
@@ -71,6 +88,33 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     setResizable (true, true);
     setResizeLimits (720, 400, 2200, 1200);
     setSize (1240, 560);
+}
+
+AudioAgentsEditor::~AudioAgentsEditor()
+{
+    audioProcessor.getAgent().removeChangeListener (this);
+}
+
+//==============================================================================
+void AudioAgentsEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    refreshComparisonButtons();
+}
+
+void AudioAgentsEditor::refreshComparisonButtons()
+{
+    const auto& eqAccess = audioProcessor.getEqAccess();
+    const auto  held     = eqAccess.hasComparisonState();
+
+    abButton.setEnabled (held);
+
+    /*
+        The label says which side is playing rather than what the click does: on a
+        hardware A/B you read the letter to know where you are, and "A" with nothing
+        held would promise a comparison that does not exist.
+    */
+    abButton.setButtonText (! held ? "A/B"
+                                   : (eqAccess.isShowingHeldState() ? "A" : "B"));
 }
 
 //==============================================================================
@@ -110,6 +154,8 @@ void AudioAgentsEditor::resized()
     outputTrimSlider.setBounds (top.removeFromRight (170).reduced (2, 5));
     outputTrimLabel .setBounds (top.removeFromRight (34).reduced (0, 5));
     chatToggle      .setBounds (top.removeFromRight (70).reduced (6, 5));
+    abButton        .setBounds (top.removeFromRight (52).reduced (6, 5));
+    holdButton      .setBounds (top.removeFromRight (58).reduced (6, 5));
 
     if (chatVisible)
     {

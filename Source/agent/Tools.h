@@ -54,6 +54,12 @@ public:
     /** False if there is nothing to undo. */
     virtual bool undoLastMove() = 0;
 
+    /** Called alongside the undo snapshot: anchors the A/B reference to the curve
+        as it stood before this call, so the user can flip between what they asked
+        for and what they had. Undo throws the move away; A/B keeps both.
+    */
+    virtual void holdComparisonState() = 0;
+
     /** Level-matches after a move: a boost always "sounds better" simply because it
         is louder, and without this the A/B is dishonest.
     */
