@@ -5,6 +5,7 @@
 
 #include "Parameters.h"
 #include "agent/Tools.h"
+#include "dsp/SpectrumAnalyser.h"
 
 namespace aa
 {
@@ -25,7 +26,13 @@ namespace aa
 class ApvtsEqAccess final : public agent::EqAccess
 {
 public:
-    explicit ApvtsEqAccess (juce::AudioProcessorValueTreeState&);
+    /** The two analysers are the plugin's ears: one on what arrives, one on what
+        leaves. Both are kept fresh by the processor's timer, so measuring here is
+        a read rather than a computation.
+    */
+    ApvtsEqAccess (juce::AudioProcessorValueTreeState&,
+                   const dsp::SpectrumAnalyser& inputAnalyser,
+                   const dsp::SpectrumAnalyser& outputAnalyser);
 
     //--- agent::EqAccess ------------------------------------------------------
     agent::BandStates readBands() const override;
@@ -38,6 +45,7 @@ public:
     bool undoLastMove() override;
     void holdComparisonState() override;
     void applyAutoGain() override;
+    agent::AnalysisSnapshot measureAnalysis (bool preChain) const override;
 
     //--- for the UI -----------------------------------------------------------
     bool canUndo() const noexcept { return ! undoStack.empty(); }
@@ -78,7 +86,9 @@ private:
     */
     static constexpr size_t maximumUndoDepth = 64;
 
-    juce::AudioProcessorValueTreeState& apvts;
+    juce::AudioProcessorValueTreeState&  apvts;
+    const dsp::SpectrumAnalyser&         inputAnalyser;
+    const dsp::SpectrumAnalyser&         outputAnalyser;
 
     /** Whole-tree snapshots rather than inverted moves. The matched bell's
         boost/cut reciprocity is not exact, so inverting a move does not reliably

@@ -64,6 +64,29 @@ namespace
         void holdComparisonState() override { held = bands; ++holdCalls; }
 
         void applyAutoGain() override { ++autoGainCalls; }
+
+        /** Stands in for the meters. The numbers are arbitrary but distinct, so a
+            test can tell the pre-EQ measurement from the post-EQ one.
+        */
+        bool  signalPresent = true;
+        float postLevelDb   = -20.0f;
+        float preLevelDb    = -14.0f;
+
+        AnalysisSnapshot measureAnalysis (bool preChain) const override
+        {
+            AnalysisSnapshot snapshot;
+            snapshot.hasSignal = signalPresent;
+
+            if (! signalPresent)
+                return snapshot;
+
+            snapshot.bandLevelsDb.fill (preChain ? preLevelDb : postLevelDb);
+            snapshot.crestDb             = 12.0f;
+            snapshot.shortTermLufs       = -14.0f;
+            snapshot.transientsPerSecond = 4.0f;
+
+            return snapshot;
+        }
     };
 
     //==========================================================================

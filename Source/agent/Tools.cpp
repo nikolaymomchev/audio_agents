@@ -256,6 +256,30 @@ juce::var toolDefinitions()
             makeSchemaObject (properties, {})));
     }
 
+    //--- get_analysis ---------------------------------------------------------
+    {
+        juce::var properties;
+        auto* propertiesObject = newObject (properties);
+
+        juce::var where;
+        auto* whereObject = newObject (where);
+        whereObject->setProperty ("type", "string");
+        whereObject->setProperty ("enum", juce::var (juce::Array<juce::var> { "output", "input" }));
+        whereObject->setProperty ("description",
+            "\"output\" for the signal leaving the plugin, which is what the user hears. "
+            "\"input\" for the signal arriving, before this EQ touches it.");
+
+        propertiesObject->setProperty ("where", where);
+
+        tools.add (makeTool ("get_analysis",
+            "Measure the audio playing right now: a ten-band spectrum, crest factor, "
+            "short-term loudness and transient density. The output measurement is already "
+            "included at the start of each turn, so call this to re-measure after a move, "
+            "or with \"input\" to compare what arrived against what is leaving. Returns "
+            "nothing useful when the track is not playing - ask the user to play it.",
+            makeSchemaObject (properties, {})));
+    }
+
     //--- undo_last_move -------------------------------------------------------
     {
         juce::var properties;
@@ -593,6 +617,20 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, EqAcce
     {
         ToolResult result;
         result.content = describeCurrentSettings (eq);
+        return result;
+    }
+
+    if (name == "get_analysis")
+    {
+        const auto where    = input.getProperty ("where", "output").toString();
+        const auto preChain = where == "input";
+
+        ToolResult result;
+
+        // Read-only: no chip, no undo snapshot, nothing to revert. Measuring is
+        // not a move, and a chip for one would be noise in the transcript.
+        result.content = describeAnalysis (eq.measureAnalysis (preChain),
+                                           preChain ? "pre-EQ" : "post-EQ");
         return result;
     }
 

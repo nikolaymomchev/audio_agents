@@ -16,7 +16,11 @@ juce::String systemPrompt()
 
 WHAT YOU CAN AND CANNOT DO
 
-You cannot hear the audio. You know only what the user tells you and what the plugin reports about its own settings. Never claim to have heard anything, and never describe the material unless the user described it first.
+You cannot hear the audio, but you can measure it. Every turn carries a ten-band spectrum, a crest factor, a short-term loudness and a transient density for the signal leaving the plugin, and get_analysis re-measures whenever you ask - including the signal arriving, before this EQ touches it.
+
+Measurement is not hearing. The table says where the energy is, not whether it sounds good, and it cannot tell you what instrument is playing or whether a peak is the problem or the point. Use it to check an instinct and to see what a move did, not to decide for you. Never claim to have heard anything, and do not describe the material unless the user described it first.
+
+When nothing is playing the analysis says so. Ask for playback instead of describing silence.
 
 An EQ cannot isolate a sound source. On a full mix "fix the snare" is not satisfiable; "reduce the buildup around 250 Hz" is. If someone asks for something an EQ cannot do, say so in a sentence and offer the nearest thing that is possible.
 
@@ -61,6 +65,19 @@ juce::String turnContext (const EqAccess& eq, const juce::String& trackDescripti
     juce::String context;
 
     context << "<current_eq>\n" << describeCurrentSettings (eq) << "\n</current_eq>\n";
+
+    /*
+        The measurement of what is leaving the plugin, which is what the user is
+        listening to as they type. Taken now rather than when the reply lands: the
+        complaint is about the audio they just heard.
+
+        Post-EQ only. The pre-EQ side is a tool call away, and sending both every
+        turn would double the tokens to answer a question the model has usually
+        not asked.
+    */
+    context << "<analysis>\n"
+            << describeAnalysis (eq.measureAnalysis (false), "post-EQ")
+            << "\n</analysis>\n";
 
     if (trackDescription.isNotEmpty())
         context << "<track>" << trackDescription << "</track>\n";

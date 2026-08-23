@@ -91,7 +91,7 @@ private:
 
     /* Declared after apvts, which is what they are built on: members initialise in
        declaration order, and both of these take a reference to it. */
-    aa::ApvtsEqAccess    eqAccess { apvts };
+    aa::ApvtsEqAccess    eqAccess { apvts, inputAnalyser, analyser };
     aa::agent::ChatAgent agent    { eqAccess };
 
     /** Untouched copy of the input, kept so bypass can crossfade instead of

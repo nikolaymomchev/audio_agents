@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include "Analysis.h"
 #include "BandAllocator.h"
 
 namespace aa::agent
@@ -64,6 +65,12 @@ public:
         is louder, and without this the A/B is dishonest.
     */
     virtual void applyAutoGain() = 0;
+
+    /** The meters as they read now. `preChain` asks for the signal arriving at the
+        plugin rather than the one leaving it, which is how the agent sees what its
+        own move did rather than only what the mix looks like.
+    */
+    virtual AnalysisSnapshot measureAnalysis (bool preChain) const = 0;
 };
 
 //==============================================================================

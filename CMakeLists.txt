@@ -57,6 +57,7 @@ target_sources(AudioAgents PRIVATE
     Source/ui/SettingsPanel.cpp
     # The agent layer. Compiled into the plugin as of the EqAccess bridge: before
     # it, none of this was in the shipped binary at all.
+    Source/agent/Analysis.cpp
     Source/agent/AnthropicWire.cpp
     Source/agent/ApiKeyStore.cpp
     Source/agent/BandAllocator.cpp
@@ -110,6 +111,7 @@ target_link_libraries(SpectrumTests
 juce_add_console_app(AgentTests PRODUCT_NAME "AgentTests")
 target_sources(AgentTests PRIVATE
     Tests/AgentTests.cpp
+    Source/agent/Analysis.cpp
     Source/agent/AnthropicWire.cpp
     Source/agent/ApiKeyStore.cpp
     Source/agent/BandAllocator.cpp
@@ -142,6 +144,7 @@ target_link_libraries(AgentTests
 juce_add_console_app(ChatProbe PRODUCT_NAME "ChatProbe")
 target_sources(ChatProbe PRIVATE
     Tests/ChatProbe.cpp
+    Source/agent/Analysis.cpp
     Source/agent/AnthropicWire.cpp
     Source/agent/ApiKeyStore.cpp
     Source/agent/BandAllocator.cpp

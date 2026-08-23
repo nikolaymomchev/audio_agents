@@ -8,6 +8,8 @@
 */
 
 #include "agent/BandAllocator.h"
+#include "agent/Analysis.h"
+#include "agent/SystemPrompt.h"
 #include "agent/ChatAgent.h"
 #include "agent/LlmClient.h"
 #include "agent/OpenAiWire.h"
@@ -15,6 +17,8 @@
 #include "agent/Message.h"
 #include "agent/Tools.h"
 
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -105,6 +109,29 @@ namespace
         void holdComparisonState() override { held = bands; ++holdCalls; }
 
         void applyAutoGain() override { ++autoGainCalls; }
+
+        /** Stands in for the meters. The numbers are arbitrary but distinct, so a
+            test can tell the pre-EQ measurement from the post-EQ one.
+        */
+        bool  signalPresent = true;
+        float postLevelDb   = -20.0f;
+        float preLevelDb    = -14.0f;
+
+        AnalysisSnapshot measureAnalysis (bool preChain) const override
+        {
+            AnalysisSnapshot snapshot;
+            snapshot.hasSignal = signalPresent;
+
+            if (! signalPresent)
+                return snapshot;
+
+            snapshot.bandLevelsDb.fill (preChain ? preLevelDb : postLevelDb);
+            snapshot.crestDb             = 12.0f;
+            snapshot.shortTermLufs       = -14.0f;
+            snapshot.transientsPerSecond = 4.0f;
+
+            return snapshot;
+        }
     };
 
     juce::var parseInput (const juce::String& json)
@@ -337,12 +364,114 @@ int main()
         check (describeCurrentSettings (eq).contains ("bypassed"), "and the settings summary says so");
     }
 
+    //--- Analysis: the fold, the table, the tool ------------------------------
+    {
+        /*
+            These numbers become sentences the model reasons from - "8 kHz is
+            sitting 9 dB below your 4 kHz" - so the fold has to put energy in the
+            band it actually belongs to. A shift of one band here is the model
+            confidently cutting the wrong region.
+        */
+        constexpr int   displayBands = 48;
+        constexpr float lowestHz     = 20.0f;
+        constexpr float highestHz    = 20000.0f;
+
+        auto displayCentre = [=] (int index)
+        {
+            const auto proportion = (static_cast<float> (index) + 0.5f) / static_cast<float> (displayBands);
+            return lowestHz * std::pow (highestHz / lowestHz, proportion);
+        };
+
+        std::array<float, displayBands> levels {};
+        levels.fill (-60.0f);
+
+        // A peak at 1 kHz, which is report band 5.
+        for (int i = 0; i < displayBands; ++i)
+            if (std::abs (std::log2 (displayCentre (i) / 1000.0f)) < 0.25f)
+                levels[static_cast<size_t> (i)] = -20.0f;
+
+        const auto folded = foldToReportBands (levels.data(), displayBands, lowestHz, highestHz);
+
+        checkClose (AnalysisSnapshot::bandCentreHz (5), 1000.0, 1.0, "report band 5 is the 1 kHz octave");
+        check (folded[5] > folded[4] + 15.0f && folded[5] > folded[6] + 15.0f,
+               "a peak at 1 kHz lands in the 1 kHz band and not in its neighbours");
+        check (folded[0] < -50.0f && folded[9] < -50.0f, "and the rest stay where they were");
+
+        levels.fill (-30.0f);
+
+        const auto flat = foldToReportBands (levels.data(), displayBands, lowestHz, highestHz);
+
+        for (int band = 0; band < AnalysisSnapshot::numBands; ++band)
+            checkClose (flat[static_cast<size_t> (band)], -30.0, 0.01,
+                        "a flat spectrum folds to a flat table");
+
+        // Labels: the unit is said once, and the top of the range is short.
+        check (AnalysisSnapshot::bandLabel (0) == "31Hz", "the first band carries the unit");
+        check (AnalysisSnapshot::bandLabel (1) == "63", "and the nominal band names are used, not rounded centres");
+        check (AnalysisSnapshot::bandLabel (5) == "1k", "with kilohertz abbreviated");
+        check (AnalysisSnapshot::bandLabel (9) == "16k", "up to 16k");
+    }
+
+    {
+        AnalysisSnapshot snapshot;
+        snapshot.hasSignal           = true;
+        snapshot.bandLevelsDb.fill (-22.0f);
+        snapshot.crestDb             = 12.4f;
+        snapshot.shortTermLufs       = -14.2f;
+        snapshot.transientsPerSecond = 4.2f;
+
+        const auto table = describeAnalysis (snapshot, "post-EQ");
+
+        check (table.contains ("31Hz -22") && table.contains ("16k -22"), "every band is in the table");
+        check (table.contains ("Crest 12.4 dB") && table.contains ("-14.2 LUFS")
+                   && table.contains ("Transients 4.2/s"),
+               "and the three summary numbers with it");
+
+        // Silence is the case that decides whether the feature embarrasses itself.
+        const auto silent = describeAnalysis (AnalysisSnapshot(), "post-EQ");
+
+        check (silent.contains ("no audio is playing"), "silence is stated rather than measured");
+        check (! silent.contains ("-100"), "and no floor is quoted as if it were a level");
+    }
+
+    {
+        FakeEq eq;
+
+        const auto output = executeTool ("get_analysis", juce::var(), eq);
+
+        check (! output.isError, "get_analysis succeeds with no arguments");
+        check (output.content.contains ("post-EQ"), "and defaults to what is leaving the plugin");
+        check (output.content.contains ("-20"), "reading the output meters");
+        check (output.chipLabel.isEmpty() && ! output.changedParameters,
+               "measuring is not a move, so it leaves no chip");
+
+        const auto input = executeTool ("get_analysis", parseInput (R"({"where": "input"})"), eq);
+
+        check (input.content.contains ("pre-EQ") && input.content.contains ("-14"),
+               "and \"input\" reads the other side of the EQ");
+
+        eq.signalPresent = false;
+
+        check (executeTool ("get_analysis", juce::var(), eq).content.contains ("no audio"),
+               "a silent track is reported as silent rather than as a dark mix");
+    }
+
+    // The measurement rides in the volatile half of the prompt, never the cached one.
+    {
+        FakeEq eq;
+
+        check (turnContext (eq, "male vocal").contains ("<analysis>"),
+               "the turn context carries the analysis");
+        check (! systemPrompt().contains ("Spectrum (dB FS"),
+               "and the cached prefix carries none of it");
+    }
+
     //--- Tool schemas ---------------------------------------------------------
     {
         const auto tools = toolDefinitions();
         const auto* array = tools.getArray();
 
-        check (array != nullptr && array->size() == 4, "four tools are defined");
+        check (array != nullptr && array->size() == 5, "five tools are defined");
 
         bool sawAdjust = false;
 

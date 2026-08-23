@@ -18,9 +18,38 @@ namespace
 }
 
 //==============================================================================
-ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state)
-    : apvts (state)
+ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state,
+                              const dsp::SpectrumAnalyser& input,
+                              const dsp::SpectrumAnalyser& output)
+    : apvts (state),
+      inputAnalyser (input),
+      outputAnalyser (output)
 {
+}
+
+//==============================================================================
+agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (bool preChain) const
+{
+    const auto& source = preChain ? inputAnalyser : outputAnalyser;
+
+    agent::AnalysisSnapshot snapshot;
+
+    // Nothing playing: leave every number at its default and say so. A floor of
+    // -100 dB in ten bands reads to a model like a very dark mix.
+    snapshot.hasSignal = source.hasSignal();
+
+    if (! snapshot.hasSignal)
+        return snapshot;
+
+    snapshot.bandLevelsDb       = agent::foldToReportBands (source.getBandLevelsDb().data(),
+                                                            dsp::SpectrumAnalyser::numBands,
+                                                            dsp::SpectrumAnalyser::minFrequency,
+                                                            dsp::SpectrumAnalyser::maxFrequency);
+    snapshot.crestDb            = source.getCrestDb();
+    snapshot.shortTermLufs      = source.getShortTermLufs();
+    snapshot.transientsPerSecond = source.getTransientsPerSecond();
+
+    return snapshot;
 }
 
 //==============================================================================
