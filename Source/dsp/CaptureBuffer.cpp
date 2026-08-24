@@ -36,6 +36,11 @@ void CaptureBuffer::setCapturing (bool shouldCapture) noexcept
 
 void CaptureBuffer::write (const juce::AudioBuffer<float>& source) noexcept
 {
+    // Noted before the gate, so a silent input and a stopped transport are
+    // distinguishable from the outside.
+    if (source.getNumSamples() > 0 && source.getNumChannels() > 0)
+        lastInputMagnitude.store (source.getMagnitude (0, source.getNumSamples()));
+
     if (! capturing.load() || capacity <= 0)
         return;
 

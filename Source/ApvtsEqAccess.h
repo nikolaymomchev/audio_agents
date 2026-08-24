@@ -48,6 +48,7 @@ public:
     agent::AnalysisSnapshot measureAnalysis (bool preChain) const override;
 
     bool  isCapturing() const noexcept        { return capture.isCapturing(); }
+    float getInputMagnitude() const noexcept  { return capture.getLastInputMagnitude(); }
     float getCapturedSeconds() const noexcept;
     float getSecondsSinceCapture() const noexcept { return capture.getSecondsSinceLastWrite(); }
 

@@ -52,8 +52,10 @@ public:
     void clear();
 
     //--- audio thread ---------------------------------------------------------
-    /** Appends a block. Does nothing while capture is off, which is what keeps a
-        stopped transport from overwriting the take with silence.
+    /** Appends a block. Stores nothing while capture is off - which is what keeps
+        a stopped transport from overwriting the take with silence - but always
+        notes how loud the block was, so the UI can tell "no audio is reaching this
+        plugin" apart from "audio is arriving but the transport says stopped".
     */
     void write (const juce::AudioBuffer<float>&) noexcept;
 
@@ -64,6 +66,9 @@ public:
     void setCapturing (bool shouldCapture) noexcept;
 
     bool isCapturing() const noexcept { return capturing.load(); }
+
+    /** Peak magnitude of the most recent block, captured or not. */
+    float getLastInputMagnitude() const noexcept { return lastInputMagnitude.load(); }
 
     //--- message thread -------------------------------------------------------
     /** Copies out everything held, oldest sample first. Returns the number of
@@ -104,6 +109,7 @@ private:
     */
     std::atomic<juce::uint32> lastWriteMs { 0 };
     std::atomic<bool>    clearRequested { false };
+    std::atomic<float>   lastInputMagnitude { 0.0f };
 };
 
 } // namespace aa::dsp

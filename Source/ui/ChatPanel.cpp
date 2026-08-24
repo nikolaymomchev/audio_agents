@@ -319,7 +319,19 @@ void ChatPanel::refreshHearingLine()
 
     if (! lastHeard.hasAudio)
     {
-        hearingLabel.setText ("hearing: nothing yet - play the track", juce::dontSendNotification);
+        /*
+            Which of the three ways this can be empty matters. "Play the track" is
+            useless advice to someone who is already playing it into a plugin that
+            is not receiving anything, or whose host says the transport is parked.
+        */
+        constexpr float silenceThreshold = 0.001f;   // -60 dBFS
+
+        const auto arriving = eqAccess.getInputMagnitude() > silenceThreshold;
+
+        hearingLabel.setText (! arriving  ? "hearing: nothing - no audio is reaching this plugin"
+                              : ! capturing ? "hearing: nothing - audio is arriving, but the host says the transport is stopped"
+                                            : "hearing: listening...",
+                              juce::dontSendNotification);
         return;
     }
 
