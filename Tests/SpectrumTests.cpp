@@ -12,9 +12,12 @@
 #include "dsp/OfflineAnalysis.h"
 #include "dsp/SpectrumAnalyser.h"
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 using namespace aa::dsp;
 
@@ -279,6 +282,50 @@ int main()
 
         checkEqual (capture.read (out), 4800, "starting again drops what came before the gap");
         checkClose (out.getSample (0, 0), 0.75, 0.001, "leaving only the new take");
+    }
+
+    // --- Reading while the audio thread writes ------------------------------
+    {
+        /*
+            The bug this exists to catch: a reader that asks for the whole ring can
+            never win, because the oldest sample it copies is the next one the
+            writer overwrites. Single-threaded tests all passed while the plugin
+            reported "nothing captured" on every machine with audio playing.
+        */
+        CaptureBuffer capture;
+        capture.prepare (sampleRate, 1.0);
+        capture.setCapturing (true);
+
+        std::atomic<bool> running { true };
+
+        std::thread writer ([&capture, &running]
+        {
+            juce::AudioBuffer<float> block (2, 512);
+
+            for (int channel = 0; channel < block.getNumChannels(); ++channel)
+                juce::FloatVectorOperations::fill (block.getWritePointer (channel), 0.5f, block.getNumSamples());
+
+            while (running.load())
+            {
+                capture.write (block);
+                std::this_thread::sleep_for (std::chrono::microseconds (200));
+            }
+        });
+
+        // Long enough to fill the ring and start lapping it.
+        std::this_thread::sleep_for (std::chrono::milliseconds (200));
+
+        juce::AudioBuffer<float> out;
+        int reads = 0;
+
+        for (int attempt = 0; attempt < 20; ++attempt)
+            if (capture.read (out) > 0)
+                ++reads;
+
+        running.store (false);
+        writer.join();
+
+        checkEqual (reads, 20, "a full ring can still be read while the audio thread writes");
     }
 
     // --- The offline pass: what the agent is actually told ------------------

@@ -105,5 +105,10 @@ private:
 
     float currentOutputGain = 1.0f;
 
+    /** Standalone only: how long the input has been quiet, which stands in for a
+        transport that does not exist.
+    */
+    int silentSamples = 0;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioAgentsProcessor)
 };

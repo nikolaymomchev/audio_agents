@@ -91,9 +91,33 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     */
     auto shouldCapture = true;
 
-    if (auto* playHead = getPlayHead())
+    if (wrapperType == wrapperType_Standalone)
+    {
+        /*
+            The standalone has no transport to ask. JUCE's AudioProcessorPlayer
+            does install a playhead, but it only fills in host time and sample
+            count - isPlaying is never set, so asking it would mean never
+            capturing anything at all.
+
+            Here the input is the take, so signal is the only available answer.
+            The hold-off matters: without it a gap between phrases would stop
+            capture, and starting again clears the buffer, so a rest in the music
+            would throw the take away.
+        */
+        constexpr float silenceThreshold = 0.001f;   // -60 dBFS
+
+        if (buffer.getMagnitude (0, numSamples) > silenceThreshold)
+            silentSamples = 0;
+        else
+            silentSamples += numSamples;
+
+        shouldCapture = static_cast<double> (silentSamples) < getSampleRate();
+    }
+    else if (auto* playHead = getPlayHead())
+    {
         if (const auto position = playHead->getPosition())
             shouldCapture = position->getIsPlaying();
+    }
 
     capture.setCapturing (shouldCapture);
 

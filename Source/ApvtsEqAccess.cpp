@@ -28,10 +28,36 @@ ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state,
 //==============================================================================
 agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (bool preChain) const
 {
+    return measure (preChain, 0);
+}
+
+agent::AnalysisSnapshot ApvtsEqAccess::measurePreview() const
+{
+    /*
+        The UI's copy of the question, asked several times a minute rather than
+        once a turn. A ten second window costs a quarter of a second to measure in
+        a Debug build, which is far too much to spend on a status line - and the
+        line only reports level, bandwidth and texture, which the last few seconds
+        answer just as well.
+    */
+    constexpr double previewSeconds = 3.0;
+
+    return measure (true, static_cast<int> (capture.getSampleRate() * previewSeconds));
+}
+
+float ApvtsEqAccess::getCapturedSeconds() const noexcept
+{
+    const auto rate = capture.getSampleRate();
+
+    return rate > 0.0 ? static_cast<float> (capture.getNumSamplesHeld() / rate) : 0.0f;
+}
+
+agent::AnalysisSnapshot ApvtsEqAccess::measure (bool preChain, int maxSamples) const
+{
     agent::AnalysisSnapshot snapshot;
 
     const auto sampleRate = capture.getSampleRate();
-    const auto held       = capture.read (capturedAudio);
+    const auto held       = capture.read (capturedAudio, maxSamples);
 
     // Nothing has played yet. Saying so is the whole point: a floor of -100 dB in
     // ten bands reads to a model like a very dark mix.
@@ -40,7 +66,16 @@ agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (bool preChain) const
 
     const auto* toAnalyse = &capturedAudio;
 
-    if (! preChain)
+    const auto bands = readBands();
+
+    auto curveIsFlat = true;
+
+    for (const auto& band : bands)
+        curveIsFlat = curveIsFlat && ! band.enabled;
+
+    // A flat curve leaves the audio exactly as it arrived, so filtering it would
+    // be several million multiply-adds to arrive back where we started.
+    if (! preChain && ! curveIsFlat)
     {
         /*
             The buffer holds what arrived, so "what is leaving" is derived rather
@@ -53,8 +88,6 @@ agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (bool preChain) const
 
         offlineEq.prepare (sampleRate, filteredAudio.getNumChannels());
         offlineEq.reset();
-
-        const auto bands = readBands();
 
         for (int band = 0; band < dsp::EqModule::numBands; ++band)
         {

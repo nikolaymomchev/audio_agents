@@ -222,7 +222,10 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
 
         int frames = 0;
 
-        for (int start = 0; start + fftSize <= numSamples; start += SpectrumAnalyser::hopSize)
+        // No overlap here, unlike the display: fifty percent overlap buys smoothness
+        // frame to frame, which matters when drawing and not at all when averaging a
+        // ten second window - and it doubles the cost of a pass the UI waits on.
+        for (int start = 0; start + fftSize <= numSamples; start += fftSize)
         {
             std::copy (mono.begin() + start, mono.begin() + start + fftSize, fftData.begin());
             std::fill (fftData.begin() + fftSize, fftData.end(), 0.0f);

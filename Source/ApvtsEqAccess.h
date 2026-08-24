@@ -47,6 +47,16 @@ public:
     void applyAutoGain() override;
     agent::AnalysisSnapshot measureAnalysis (bool preChain) const override;
 
+    bool  isCapturing() const noexcept        { return capture.isCapturing(); }
+    float getCapturedSeconds() const noexcept;
+    float getSecondsSinceCapture() const noexcept { return capture.getSecondsSinceLastWrite(); }
+
+    /** A cheaper look at the same thing for the UI: the newest few seconds,
+        pre-EQ. The status line needs level and texture, not a full pass over ten
+        seconds of audio several times a minute.
+    */
+    agent::AnalysisSnapshot measurePreview() const;
+
     //--- for the UI -----------------------------------------------------------
     bool canUndo() const noexcept { return ! undoStack.empty(); }
 
@@ -80,6 +90,8 @@ public:
 
 private:
     void setParameter (const juce::String& id, float value);
+
+    agent::AnalysisSnapshot measure (bool preChain, int maxSamples) const;
 
     /** Deep enough for a long conversation, bounded so a very long one does not
         grow without limit. Snapshots are a few hundred bytes each.

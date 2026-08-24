@@ -8,7 +8,8 @@ namespace aa::dsp
 void CaptureBuffer::prepare (double newSampleRate, double seconds)
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
-    capacity   = juce::jmax (1, static_cast<int> (sampleRate * seconds));
+    readable   = juce::jmax (1, static_cast<int> (sampleRate * seconds));
+    capacity   = readable + juce::jmax (1, static_cast<int> (sampleRate * guardSeconds));
 
     ring.setSize (numChannels, capacity, false, true, true);
 
@@ -96,24 +97,27 @@ float CaptureBuffer::getSecondsSinceLastWrite() const noexcept
 
 int CaptureBuffer::getNumSamplesHeld() const noexcept
 {
-    return static_cast<int> (std::min<int64_t> (samplesWritten.load(), capacity));
+    return static_cast<int> (std::min<int64_t> (samplesWritten.load(), readable));
 }
 
-int CaptureBuffer::read (juce::AudioBuffer<float>& destination) const
+int CaptureBuffer::read (juce::AudioBuffer<float>& destination, int maxSamples) const
 {
     if (capacity <= 0)
         return 0;
 
     /*
-        Two attempts, then give up and report nothing. The writer is only ever a
-        few hundred samples ahead of where it was, so losing twice means the host
-        is running a buffer size close to the whole ring - at which point there is
-        no coherent window to analyse anyway.
+        Two attempts, then give up and report nothing. The reader never asks for
+        the whole ring - guardSeconds of it is held back precisely so the writer
+        can advance during the copy - so losing twice means half a second of audio
+        went past while copying ten, which is not a machine this plugin can help.
     */
     for (int attempt = 0; attempt < 2; ++attempt)
     {
         const auto before = samplesWritten.load();
-        const auto held   = static_cast<int> (std::min<int64_t> (before, capacity));
+        auto held = static_cast<int> (std::min<int64_t> (before, readable));
+
+        if (maxSamples > 0)
+            held = std::min (held, maxSamples);
 
         if (held <= 0)
             return 0;

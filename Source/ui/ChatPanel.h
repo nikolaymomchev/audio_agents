@@ -71,6 +71,11 @@ private:
     */
     juce::Label hearingLabel;
 
+    /** The last description measured. Kept so a stopped transport costs nothing:
+        the audio cannot change, only its age.
+    */
+    aa::agent::AnalysisSnapshot lastHeard;
+
     /** Drives the "Thinking…" animation, which is the only sign a non-streaming
         turn is still alive.
     */

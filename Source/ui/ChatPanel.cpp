@@ -270,7 +270,7 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
 
     // Slow, and always running: the capture line has to keep telling the truth
     // while the transport rolls, not only while a turn is in flight.
-    startTimer (500);
+    startTimer (1000);
 
     agent.addChangeListener (this);
     refresh();
@@ -305,23 +305,32 @@ void ChatPanel::refreshHearingLine()
     /*
         Measured here rather than only at send time so the line is live: the user
         can watch it fill while the transport rolls, and watch it go stale after
-        they stop. Ten seconds of audio is a few milliseconds of work, twice a
-        second, on the message thread.
-    */
-    const auto snapshot = eqAccess.measureAnalysis (false);
+        they stop.
 
-    if (! snapshot.hasAudio)
+        The description is only re-measured while audio is actually being captured.
+        Once the transport stops the audio cannot change, so re-analysing it every
+        second would burn a Debug build's message thread to print the same sentence
+        with a bigger number on the front.
+    */
+    const auto capturing = eqAccess.isCapturing();
+
+    if (capturing || ! lastHeard.hasAudio)
+        lastHeard = eqAccess.measurePreview();
+
+    if (! lastHeard.hasAudio)
     {
         hearingLabel.setText ("hearing: nothing yet - play the track", juce::dontSendNotification);
         return;
     }
 
-    const auto age = snapshot.isLive
-                       ? juce::String ("live")
-                       : juce::String (juce::roundToInt (snapshot.secondsSinceCapture)) + " s ago";
+    const auto held = juce::String (juce::roundToInt (eqAccess.getCapturedSeconds()));
 
-    hearingLabel.setText ("hearing: " + juce::String (juce::roundToInt (snapshot.capturedSeconds))
-                              + " s, " + age + " - " + aa::agent::describeCharacter (snapshot),
+    const auto when = capturing
+                        ? juce::String ("live")
+                        : juce::String (juce::roundToInt (eqAccess.getSecondsSinceCapture())) + " s ago";
+
+    hearingLabel.setText ("hearing: " + held + " s, " + when + " - "
+                              + aa::agent::describeCharacter (lastHeard),
                           juce::dontSendNotification);
 }
 

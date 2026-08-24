@@ -35,6 +35,15 @@ public:
     /** Ten seconds is a long musical phrase and 3.8 MB at 48 kHz. */
     static constexpr double defaultSeconds = 10.0;
 
+    /** Slack at the end of the ring that is written but never handed out.
+
+        A reader that asks for the whole ring cannot win: the oldest sample it
+        copies is the next one the writer will overwrite, so any concurrent write
+        invalidates the copy. Keeping half a second in reserve gives the copy room
+        to finish while the audio thread carries on.
+    */
+    static constexpr double guardSeconds = 0.5;
+
     void prepare (double sampleRate, double seconds = defaultSeconds);
 
     /** Throws away what is held. Used when capture restarts after a gap, so two
@@ -60,8 +69,11 @@ public:
     /** Copies out everything held, oldest sample first. Returns the number of
         samples per channel written into the destination, which is zero when
         nothing has been captured yet.
+
+        maxSamples asks for only the newest part of the window - the UI wants a
+        cheap look at what is playing, not the whole ten seconds.
     */
-    int read (juce::AudioBuffer<float>& destination) const;
+    int read (juce::AudioBuffer<float>& destination, int maxSamples = 0) const;
 
     /** How much audio is held, in samples per channel. */
     int getNumSamplesHeld() const noexcept;
@@ -78,7 +90,8 @@ private:
     juce::AudioBuffer<float> ring;
 
     double sampleRate = 44100.0;
-    int    capacity   = 0;
+    int    capacity   = 0;   // what is allocated
+    int    readable   = 0;   // what a reader may ask for
 
     /** Total samples ever written; the ring position is this modulo capacity.
         Monotonic so a reader can tell whether it was overtaken mid-copy.
