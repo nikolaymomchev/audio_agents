@@ -105,8 +105,8 @@ private:
 
     float currentOutputGain = 1.0f;
 
-    /** Standalone only: how long the input has been quiet, which stands in for a
-        transport that does not exist.
+    /** How long the input has been quiet. Capture continues for a second past
+        that, so a rest in the music does not end the take.
     */
     int silentSamples = 0;
 

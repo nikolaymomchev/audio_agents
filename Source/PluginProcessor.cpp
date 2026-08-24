@@ -89,35 +89,37 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         No playhead means the standalone build, where there is no transport and
         whatever arrives at the input is the take.
     */
-    auto shouldCapture = true;
+    /*
+        Signal, or the transport - either one opens the gate.
 
-    if (wrapperType == wrapperType_Standalone)
-    {
-        /*
-            The standalone has no transport to ask. JUCE's AudioProcessorPlayer
-            does install a playhead, but it only fills in host time and sample
-            count - isPlaying is never set, so asking it would mean never
-            capturing anything at all.
+        The transport alone is not enough. JUCE's standalone player installs a
+        playhead that never sets isPlaying, and hosts report a parked transport in
+        plenty of situations where audio is genuinely flowing through the plugin:
+        a monitored input, a previewed clip, an audition path that does not move
+        the play cursor. Gating on it alone meant the plugin sat deaf while the
+        user listened to their track.
 
-            Here the input is the take, so signal is the only available answer.
-            The hold-off matters: without it a gap between phrases would stop
-            capture, and starting again clears the buffer, so a rest in the music
-            would throw the take away.
-        */
-        constexpr float silenceThreshold = 0.001f;   // -60 dBFS
+        Signal alone is not enough either. It cannot distinguish a buffer of zeros
+        from a fade-in, so a quiet passage with the transport rolling would stop
+        the capture and throw the take away.
 
-        if (buffer.getMagnitude (0, numSamples) > silenceThreshold)
-            silentSamples = 0;
-        else
-            silentSamples += numSamples;
+        The hold-off is what keeps a rest in the music from counting as the end:
+        capture continues for a second after the input goes quiet, and starting
+        again after that clears the ring, because audio either side of a real gap
+        is not one continuous take.
+    */
+    constexpr float silenceThreshold = 0.001f;   // -60 dBFS
 
-        shouldCapture = static_cast<double> (silentSamples) < getSampleRate();
-    }
-    else if (auto* playHead = getPlayHead())
-    {
+    if (buffer.getMagnitude (0, numSamples) > silenceThreshold)
+        silentSamples = 0;
+    else
+        silentSamples += numSamples;
+
+    auto shouldCapture = static_cast<double> (silentSamples) < getSampleRate();
+
+    if (auto* playHead = getPlayHead())
         if (const auto position = playHead->getPosition())
-            shouldCapture = position->getIsPlaying();
-    }
+            shouldCapture = shouldCapture || position->getIsPlaying();
 
     capture.setCapturing (shouldCapture);
 

@@ -328,9 +328,8 @@ void ChatPanel::refreshHearingLine()
 
         const auto arriving = eqAccess.getInputMagnitude() > silenceThreshold;
 
-        hearingLabel.setText (! arriving  ? "hearing: nothing - no audio is reaching this plugin"
-                              : ! capturing ? "hearing: nothing - audio is arriving, but the host says the transport is stopped"
-                                            : "hearing: listening...",
+        hearingLabel.setText (arriving ? "hearing: listening..."
+                                       : "hearing: nothing - no audio is reaching this plugin",
                               juce::dontSendNotification);
         return;
     }
