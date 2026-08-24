@@ -19,35 +19,84 @@ namespace
 
 //==============================================================================
 ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state,
-                              const dsp::SpectrumAnalyser& input,
-                              const dsp::SpectrumAnalyser& output)
+                              const dsp::CaptureBuffer& captureToUse)
     : apvts (state),
-      inputAnalyser (input),
-      outputAnalyser (output)
+      capture (captureToUse)
 {
 }
 
 //==============================================================================
 agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (bool preChain) const
 {
-    const auto& source = preChain ? inputAnalyser : outputAnalyser;
-
     agent::AnalysisSnapshot snapshot;
 
-    // Nothing playing: leave every number at its default and say so. A floor of
-    // -100 dB in ten bands reads to a model like a very dark mix.
-    snapshot.hasSignal = source.hasSignal();
+    const auto sampleRate = capture.getSampleRate();
+    const auto held       = capture.read (capturedAudio);
 
-    if (! snapshot.hasSignal)
+    // Nothing has played yet. Saying so is the whole point: a floor of -100 dB in
+    // ten bands reads to a model like a very dark mix.
+    if (held <= 0)
         return snapshot;
 
-    snapshot.bandLevelsDb       = agent::foldToReportBands (source.getBandLevelsDb().data(),
-                                                            dsp::SpectrumAnalyser::numBands,
-                                                            dsp::SpectrumAnalyser::minFrequency,
-                                                            dsp::SpectrumAnalyser::maxFrequency);
-    snapshot.crestDb            = source.getCrestDb();
-    snapshot.shortTermLufs      = source.getShortTermLufs();
-    snapshot.transientsPerSecond = source.getTransientsPerSecond();
+    const auto* toAnalyse = &capturedAudio;
+
+    if (! preChain)
+    {
+        /*
+            The buffer holds what arrived, so "what is leaving" is derived rather
+            than stored: run the current curve over the captured audio. That is
+            what makes "did that move help?" answerable without the user playing
+            the part again - and a stored post-EQ copy would be stale the moment
+            the curve changed.
+        */
+        filteredAudio.makeCopyOf (capturedAudio, true);
+
+        offlineEq.prepare (sampleRate, filteredAudio.getNumChannels());
+        offlineEq.reset();
+
+        const auto bands = readBands();
+
+        for (int band = 0; band < dsp::EqModule::numBands; ++band)
+        {
+            const auto& state = bands[static_cast<size_t> (band)];
+
+            dsp::BandSettings settings;
+            settings.enabled     = state.enabled;
+            settings.type        = state.type;
+            settings.frequencyHz = state.frequencyHz;
+            settings.gainDb      = state.gainDb;
+            settings.q           = state.q;
+
+            offlineEq.setBand (band, settings);
+        }
+
+        offlineEq.process (filteredAudio);
+
+        toAnalyse = &filteredAudio;
+    }
+
+    const auto analysis = dsp::analyseWindow (*toAnalyse, sampleRate);
+
+    if (! analysis.valid)
+        return snapshot;
+
+    snapshot.hasAudio            = true;
+    snapshot.isLive              = capture.isCapturing();
+    snapshot.capturedSeconds     = analysis.seconds;
+    snapshot.secondsSinceCapture = snapshot.isLive ? 0.0f : capture.getSecondsSinceLastWrite();
+
+    snapshot.averageDb = agent::foldToReportBands (analysis.averageDb.data(),
+                                                   dsp::WindowAnalysis::numBands,
+                                                   dsp::SpectrumAnalyser::minFrequency,
+                                                   dsp::SpectrumAnalyser::maxFrequency);
+    snapshot.peakDb    = agent::foldToReportBands (analysis.peakDb.data(),
+                                                   dsp::WindowAnalysis::numBands,
+                                                   dsp::SpectrumAnalyser::minFrequency,
+                                                   dsp::SpectrumAnalyser::maxFrequency);
+
+    snapshot.crestDb             = analysis.crestDb;
+    snapshot.loudnessLufs        = analysis.loudnessLufs;
+    snapshot.transientsPerSecond = analysis.transientsPerSecond;
 
     return snapshot;
 }

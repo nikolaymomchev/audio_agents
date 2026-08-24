@@ -266,17 +266,19 @@ juce::var toolDefinitions()
         whereObject->setProperty ("type", "string");
         whereObject->setProperty ("enum", juce::var (juce::Array<juce::var> { "output", "input" }));
         whereObject->setProperty ("description",
-            "\"output\" for the signal leaving the plugin, which is what the user hears. "
-            "\"input\" for the signal arriving, before this EQ touches it.");
+            "\"output\" for the signal leaving the plugin, which is what the user hears - "
+            "the captured audio run through the curve as it stands now. \"input\" for the "
+            "signal as it arrived, before this EQ touched it.");
 
         propertiesObject->setProperty ("where", where);
 
         tools.add (makeTool ("get_analysis",
-            "Measure the audio playing right now: a ten-band spectrum, crest factor, "
-            "short-term loudness and transient density. The output measurement is already "
-            "included at the start of each turn, so call this to re-measure after a move, "
-            "or with \"input\" to compare what arrived against what is leaving. Returns "
-            "nothing useful when the track is not playing - ask the user to play it.",
+            "Measure the last audio that played: a ten-band spectrum with an average and a "
+            "peak level per band, crest factor, loudness and transient density. The output "
+            "measurement is already included at the start of each turn, so call this to see "
+            "what a move you just made did, or with \"input\" to compare what arrived against "
+            "what is leaving. The measurement carries its own age - if it is old, allow for "
+            "the track having moved on rather than describing it as the present.",
             makeSchemaObject (properties, {})));
     }
 

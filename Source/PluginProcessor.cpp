@@ -31,7 +31,6 @@ AudioAgentsProcessor::AudioAgentsProcessor()
 void AudioAgentsProcessor::timerCallback()
 {
     analyser.update();
-    inputAnalyser.update();
 }
 
 //==============================================================================
@@ -39,7 +38,7 @@ void AudioAgentsProcessor::prepareToPlay (double sampleRate, int maximumExpected
 {
     eq.prepare (sampleRate, getTotalNumOutputChannels());
     analyser.prepare (sampleRate);
-    inputAnalyser.prepare (sampleRate);
+    capture.prepare (sampleRate);
 
     dryBuffer.setSize (juce::jmax (1, getTotalNumOutputChannels()),
                        juce::jmax (1, maximumExpectedSamplesPerBlock),
@@ -77,9 +76,31 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const auto numSamples  = buffer.getNumSamples();
     const auto numChannels = buffer.getNumChannels();
 
-    // Before anything touches it: this is the "in" half of the pair the agent
-    // compares to see what its last move actually did.
-    inputAnalyser.pushBuffer (buffer);
+    /*
+        Capture is gated on the host transport, not on the level of the signal.
+
+        The callback keeps running whether or not the transport is rolling: some
+        hosts hand us buffers of zeros, some suspend after a while, and Cubase
+        waits twelve seconds before it does - by which time a ten second buffer
+        has already eaten itself. A level gate cannot tell zeros from the room
+        tone of a monitored input, so the only reliable answer is the one the host
+        already knows.
+
+        No playhead means the standalone build, where there is no transport and
+        whatever arrives at the input is the take.
+    */
+    auto shouldCapture = true;
+
+    if (auto* playHead = getPlayHead())
+        if (const auto position = playHead->getPosition())
+            shouldCapture = position->getIsPlaying();
+
+    capture.setCapturing (shouldCapture);
+
+    // Pre-EQ, before anything touches it. What leaves the plugin is derived from
+    // this by running the curve over it; a stored copy of the output would be
+    // stale the moment a band moved.
+    capture.write (buffer);
 
     bypassMix.setTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
 

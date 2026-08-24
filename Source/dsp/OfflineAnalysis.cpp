@@ -1,0 +1,282 @@
+#include "OfflineAnalysis.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include <juce_dsp/juce_dsp.h>
+
+#include "Biquad.h"
+
+namespace aa::dsp
+{
+
+namespace
+{
+    /*
+        BS.1770-4's K-weighting, as a shelf and a high-pass rather than as the
+        standard's tabulated 48 kHz coefficients: the table is only correct at one
+        sample rate, and a host running at 96 kHz would quietly get the wrong
+        weighting. These are the frequencies and Qs the table was designed from.
+    */
+    constexpr double kShelfHz     = 1681.97;
+    constexpr double kShelfQ      = 0.7071752;
+    constexpr double kShelfGainDb = 3.99984;
+    constexpr double kHighPassHz  = 38.13;
+    constexpr double kHighPassQ   = 0.5003271;
+
+    /** The standard's offset, which puts a -23 LUFS programme at -23. */
+    constexpr double loudnessOffsetDb = -0.691;
+
+    /** A hit has to stand this far clear of the running level to count, and fall
+        back this far before another one can. Without the gap a sustained note
+        chatters across the threshold and reads as a drum loop.
+    */
+    constexpr float transientThreshold = 2.0f;    // +6 dB over the slow envelope
+    constexpr float transientRelease   = 1.25f;   // +2 dB, where it re-arms
+
+    constexpr double fastEnvelopeSeconds = 0.020;
+    constexpr double slowEnvelopeSeconds = 0.250;
+
+    float envelopeCoefficient (double seconds, double sampleRate)
+    {
+        return static_cast<float> (std::exp (-1.0 / (std::max (1.0e-6, seconds) * sampleRate)));
+    }
+
+    float toDecibels (double linear, float floorDb)
+    {
+        return linear > 1.0e-12 ? std::max (floorDb, static_cast<float> (10.0 * std::log10 (linear)))
+                                : floorDb;
+    }
+
+    /** Sums to mono the same way the display's analyser does, so the two are
+        describing the same signal.
+    */
+    std::vector<float> toMono (const juce::AudioBuffer<float>& buffer)
+    {
+        const auto numSamples  = buffer.getNumSamples();
+        const auto numChannels = std::max (1, buffer.getNumChannels());
+
+        std::vector<float> mono (static_cast<size_t> (numSamples), 0.0f);
+
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            const auto* source = buffer.getReadPointer (channel);
+
+            for (int i = 0; i < numSamples; ++i)
+                mono[static_cast<size_t> (i)] += source[i];
+        }
+
+        const auto scale = 1.0f / static_cast<float> (numChannels);
+
+        for (auto& sample : mono)
+            sample *= scale;
+
+        return mono;
+    }
+
+    /** Mean square of one channel after K-weighting. The standard sums these
+        across channels with unit weights for L and R.
+    */
+    double weightedMeanSquare (const float* samples, int numSamples, double sampleRate)
+    {
+        Biquad shelf, highPass;
+
+        shelf   .setCoefficients (BiquadCoefficients::highShelfRbj (sampleRate, kShelfHz, kShelfQ, kShelfGainDb));
+        highPass.setCoefficients (BiquadCoefficients::highPass     (sampleRate, kHighPassHz, kHighPassQ));
+
+        double sumOfSquares = 0.0;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const auto weighted = highPass.processSample (shelf.processSample (samples[i]));
+
+            sumOfSquares += static_cast<double> (weighted) * weighted;
+        }
+
+        return numSamples > 0 ? sumOfSquares / numSamples : 0.0;
+    }
+}
+
+//==============================================================================
+WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sampleRate)
+{
+    WindowAnalysis analysis;
+
+    analysis.averageDb.fill (SpectrumAnalyser::floorDb);
+    analysis.peakDb   .fill (SpectrumAnalyser::floorDb);
+
+    const auto numSamples = buffer.getNumSamples();
+
+    if (numSamples < SpectrumAnalyser::fftSize || sampleRate <= 0.0 || buffer.getNumChannels() <= 0)
+        return analysis;
+
+    analysis.seconds = static_cast<float> (numSamples / sampleRate);
+
+    const auto mono = toMono (buffer);
+
+    //--- level, crest ---------------------------------------------------------
+    double sumOfSquares = 0.0;
+    float  peak         = 0.0f;
+
+    for (const auto sample : mono)
+    {
+        sumOfSquares += static_cast<double> (sample) * sample;
+        peak = std::max (peak, std::abs (sample));
+    }
+
+    const auto meanSquare = sumOfSquares / numSamples;
+
+    if (meanSquare <= 1.0e-12 || peak <= 1.0e-6f)
+        return analysis;    // silence: nothing here is worth describing
+
+    analysis.crestDb = 20.0f * std::log10 (peak) - toDecibels (meanSquare, -200.0f);
+
+    //--- loudness -------------------------------------------------------------
+    double weightedPower = 0.0;
+
+    for (int channel = 0; channel < std::min (2, buffer.getNumChannels()); ++channel)
+        weightedPower += weightedMeanSquare (buffer.getReadPointer (channel), numSamples, sampleRate);
+
+    analysis.loudnessLufs = weightedPower > 1.0e-12
+                              ? static_cast<float> (loudnessOffsetDb + 10.0 * std::log10 (weightedPower))
+                              : WindowAnalysis::silenceLufs;
+
+    analysis.loudnessLufs = std::max (analysis.loudnessLufs, WindowAnalysis::silenceLufs);
+
+    //--- transients -----------------------------------------------------------
+    {
+        const auto fastCoefficient = envelopeCoefficient (fastEnvelopeSeconds, sampleRate);
+        const auto slowCoefficient = envelopeCoefficient (slowEnvelopeSeconds, sampleRate);
+
+        float fastEnvelope   = 0.0f;
+        float slowEnvelope   = 0.0f;
+        bool  aboveThreshold = false;
+        int   transients     = 0;
+
+        for (const auto sample : mono)
+        {
+            const auto magnitude = std::abs (sample);
+
+            // The fast envelope has instant attack so a hit is never missed. The
+            // slow one deliberately does not: it is the running level a hit has to
+            // stand out from, and if it jumped to the hit as well the two would be
+            // equal at exactly the moment that matters.
+            fastEnvelope = std::max (magnitude, fastEnvelope * fastCoefficient);
+            slowEnvelope = slowEnvelope + (1.0f - slowCoefficient) * (magnitude - slowEnvelope);
+
+            if (! aboveThreshold)
+            {
+                if (fastEnvelope > std::max (1.0e-4f, slowEnvelope * transientThreshold))
+                {
+                    ++transients;
+                    aboveThreshold = true;
+                }
+            }
+            else if (fastEnvelope < slowEnvelope * transientRelease)
+            {
+                aboveThreshold = false;
+            }
+        }
+
+        analysis.transientsPerSecond = static_cast<float> (transients) / std::max (0.001f, analysis.seconds);
+    }
+
+    //--- spectrum -------------------------------------------------------------
+    {
+        juce::dsp::FFT fft { SpectrumAnalyser::fftOrder };
+        juce::dsp::WindowingFunction<float> window { SpectrumAnalyser::fftSize,
+                                                     juce::dsp::WindowingFunction<float>::hann };
+
+        constexpr int fftSize = SpectrumAnalyser::fftSize;
+        constexpr int numBins = fftSize / 2 + 1;
+
+        // Same geometric bin-to-band map the display builds, so a level measured
+        // here and a level drawn there mean the same thing.
+        std::vector<int> binToBand (static_cast<size_t> (numBins), -1);
+
+        const auto logMin = std::log (SpectrumAnalyser::minFrequency);
+        const auto logMax = std::log (SpectrumAnalyser::maxFrequency);
+
+        for (int bin = 1; bin < numBins; ++bin)
+        {
+            const auto frequency = static_cast<float> (bin * sampleRate / fftSize);
+
+            if (frequency < SpectrumAnalyser::minFrequency || frequency > SpectrumAnalyser::maxFrequency)
+                continue;
+
+            const auto proportion = (std::log (frequency) - logMin) / (logMax - logMin);
+
+            binToBand[static_cast<size_t> (bin)] =
+                juce::jlimit (0, WindowAnalysis::numBands - 1,
+                              static_cast<int> (proportion * WindowAnalysis::numBands));
+        }
+
+        std::vector<float> fftData (static_cast<size_t> (fftSize) * 2, 0.0f);
+
+        std::array<double, WindowAnalysis::numBands> bandPower {};
+        std::array<float,  WindowAnalysis::numBands> bandPeak  {};
+
+        bandPower.fill (0.0);
+        bandPeak .fill (0.0f);
+
+        int frames = 0;
+
+        for (int start = 0; start + fftSize <= numSamples; start += SpectrumAnalyser::hopSize)
+        {
+            std::copy (mono.begin() + start, mono.begin() + start + fftSize, fftData.begin());
+            std::fill (fftData.begin() + fftSize, fftData.end(), 0.0f);
+
+            window.multiplyWithWindowingTable (fftData.data(), static_cast<size_t> (fftSize));
+            fft.performFrequencyOnlyForwardTransform (fftData.data());
+
+            std::array<float, WindowAnalysis::numBands> peakMagnitude {};
+
+            for (int bin = 1; bin < numBins; ++bin)
+            {
+                const auto band = binToBand[static_cast<size_t> (bin)];
+
+                if (band < 0)
+                    continue;
+
+                peakMagnitude[static_cast<size_t> (band)] =
+                    std::max (peakMagnitude[static_cast<size_t> (band)], fftData[static_cast<size_t> (bin)]);
+            }
+
+            // The same scaling the streaming analyser uses, and for the same
+            // reason: a sine of amplitude A peaks at A * fftSize / 2.
+            constexpr float magnitudeScale = 2.0f;
+
+            for (int band = 0; band < WindowAnalysis::numBands; ++band)
+            {
+                const auto magnitude = peakMagnitude[static_cast<size_t> (band)]
+                                         * magnitudeScale / static_cast<float> (fftSize);
+
+                bandPower[static_cast<size_t> (band)] += static_cast<double> (magnitude) * magnitude;
+                bandPeak [static_cast<size_t> (band)] = std::max (bandPeak[static_cast<size_t> (band)], magnitude);
+            }
+
+            ++frames;
+        }
+
+        if (frames == 0)
+            return analysis;
+
+        for (int band = 0; band < WindowAnalysis::numBands; ++band)
+        {
+            analysis.averageDb[static_cast<size_t> (band)] =
+                toDecibels (bandPower[static_cast<size_t> (band)] / frames, SpectrumAnalyser::floorDb);
+
+            analysis.peakDb[static_cast<size_t> (band)] =
+                toDecibels (static_cast<double> (bandPeak[static_cast<size_t> (band)])
+                                * bandPeak[static_cast<size_t> (band)],
+                            SpectrumAnalyser::floorDb);
+        }
+    }
+
+    analysis.valid = true;
+
+    return analysis;
+}
+
+} // namespace aa::dsp

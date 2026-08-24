@@ -49,7 +49,9 @@ target_sources(AudioAgents PRIVATE
     Source/PluginEditor.cpp
     Source/ApvtsEqAccess.cpp
     Source/Parameters.cpp
+    Source/dsp/CaptureBuffer.cpp
     Source/dsp/EqModule.cpp
+    Source/dsp/OfflineAnalysis.cpp
     Source/dsp/SpectrumAnalyser.cpp
     Source/ui/BandStrip.cpp
     Source/ui/ChatPanel.cpp
@@ -95,6 +97,8 @@ target_include_directories(BiquadTests PRIVATE Source)
 juce_add_console_app(SpectrumTests PRODUCT_NAME "SpectrumTests")
 target_sources(SpectrumTests PRIVATE
     Tests/SpectrumTests.cpp
+    Source/dsp/CaptureBuffer.cpp
+    Source/dsp/OfflineAnalysis.cpp
     Source/dsp/SpectrumAnalyser.cpp)
 target_include_directories(SpectrumTests PRIVATE Source)
 target_compile_definitions(SpectrumTests PUBLIC

@@ -8,6 +8,8 @@
     catch it.
 */
 
+#include "dsp/CaptureBuffer.h"
+#include "dsp/OfflineAnalysis.h"
 #include "dsp/SpectrumAnalyser.h"
 
 #include <cmath>
@@ -33,6 +35,17 @@ namespace
         {
             ++checksFailed;
             std::printf ("  FAIL  %s\n", what.c_str());
+        }
+    }
+
+    void checkEqual (int actual, int expected, const std::string& what)
+    {
+        ++checksRun;
+
+        if (actual != expected)
+        {
+            ++checksFailed;
+            std::printf ("  FAIL  %s: expected %d, got %d\n", what.c_str(), expected, actual);
         }
     }
 
@@ -72,6 +85,66 @@ namespace
         }
 
         return analyser.getBandLevelsDb()[static_cast<size_t> (nearest)];
+    }
+
+    //--- Buffer builders, for the offline pass ------------------------------
+    juce::AudioBuffer<float> makeSine (double frequency, double amplitude, double seconds)
+    {
+        juce::AudioBuffer<float> buffer (2, static_cast<int> (seconds * sampleRate));
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const auto value = static_cast<float> (amplitude
+                                 * std::sin (2.0 * pi * frequency * i / sampleRate));
+
+            buffer.setSample (0, i, value);
+            buffer.setSample (1, i, value);
+        }
+
+        return buffer;
+    }
+
+    /** A hit every interval: a short decaying burst, which is what a drum looks
+        like to an envelope follower.
+    */
+    juce::AudioBuffer<float> makeClicks (double hitsPerSecond, double seconds)
+    {
+        juce::AudioBuffer<float> buffer (2, static_cast<int> (seconds * sampleRate));
+
+        const auto period = static_cast<int> (sampleRate / hitsPerSecond);
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const auto sinceHit = static_cast<double> (i % period) / sampleRate;
+            const auto envelope = std::exp (-sinceHit / 0.010);
+            const auto value    = static_cast<float> (0.7 * envelope
+                                    * std::sin (2.0 * pi * 200.0 * i / sampleRate));
+
+            buffer.setSample (0, i, value);
+            buffer.setSample (1, i, value);
+        }
+
+        return buffer;
+    }
+
+    /** The display band whose centre is closest to a frequency. */
+    int nearestBand (float frequency)
+    {
+        int   nearest   = 0;
+        float bestError = 1.0e9f;
+
+        for (int band = 0; band < SpectrumAnalyser::numBands; ++band)
+        {
+            const auto error = std::abs (std::log2 (SpectrumAnalyser::getBandCentreHz (band) / frequency));
+
+            if (error < bestError)
+            {
+                bestError = error;
+                nearest   = band;
+            }
+        }
+
+        return nearest;
     }
 
     /** Feed a steady sine and let the smoothing settle. */
@@ -151,56 +224,128 @@ namespace
 int main()
 {
     std::printf ("Spectrum analyser checks @ %.0f Hz\n", sampleRate);
-    // --- Loudness, crest and transients ------------------------------------
+    // --- The capture buffer -------------------------------------------------
     {
         /*
-            These three numbers go into the prompt as sentences about the audio,
-            so they have to be true in the same way the band levels are: a sine at
-            a known level reads its level, and halving it drops the reading by the
-            6 dB it actually dropped by.
+            The ring is the reason the plugin can be asked about a part that has
+            stopped. Its failure modes are quiet ones - a window that is actually
+            two takes spliced together, or ten seconds of the silence a stopped
+            transport keeps delivering - so they are worth pinning down.
         */
-        SpectrumAnalyser analyser;
-        analyser.prepare (sampleRate);
-        feedSine (analyser, 1000.0, 0.5, 4.0);
+        CaptureBuffer capture;
+        capture.prepare (sampleRate, 1.0);
 
-        // 0.5 amplitude is -9.03 dBFS RMS, and K-weighting is near flat at 1 kHz.
-        checkClose (analyser.getShortTermLufs(), -9.03, 0.6, "a 1 kHz sine reads its own level in LUFS");
-        checkClose (analyser.getCrestDb(), 3.01, 0.4, "and a sine's crest factor is 3 dB");
-        check (analyser.getTransientsPerSecond() < 0.5, "a steady tone has no transients");
+        juce::AudioBuffer<float> block (2, 4800);   // 100 ms
+        juce::AudioBuffer<float> out;
 
-        SpectrumAnalyser quieter;
-        quieter.prepare (sampleRate);
-        feedSine (quieter, 1000.0, 0.25, 4.0);
+        auto fillWith = [&block] (float value)
+        {
+            for (int channel = 0; channel < block.getNumChannels(); ++channel)
+                juce::FloatVectorOperations::fill (block.getWritePointer (channel),
+                                                   value, block.getNumSamples());
+        };
 
-        checkClose (analyser.getShortTermLufs() - quieter.getShortTermLufs(), 6.02, 0.3,
+        fillWith (0.5f);
+        capture.write (block);
+
+        checkEqual (capture.read (out), 0, "nothing is captured while the transport is stopped");
+
+        capture.setCapturing (true);
+
+        for (int i = 0; i < 5; ++i)
+            capture.write (block);
+
+        checkEqual (capture.read (out), 24000, "half a second of playback is half a second of audio");
+        checkClose (out.getSample (0, 0), 0.5, 0.001, "and it is the audio that was played");
+
+        // Overrun: the ring holds one second, so the oldest half goes.
+        fillWith (0.25f);
+
+        for (int i = 0; i < 10; ++i)
+            capture.write (block);
+
+        checkEqual (capture.read (out), 48000, "the window never grows past its length");
+        checkClose (out.getSample (0, 0), 0.25, 0.001, "and holds the most recent audio, oldest first");
+
+        // A stop and a restart is two different takes, not one longer one.
+        capture.setCapturing (false);
+        fillWith (0.75f);
+        capture.write (block);
+
+        checkEqual (capture.read (out), 48000, "a stopped transport cannot overwrite the take");
+
+        capture.setCapturing (true);
+        capture.write (block);
+
+        checkEqual (capture.read (out), 4800, "starting again drops what came before the gap");
+        checkClose (out.getSample (0, 0), 0.75, 0.001, "leaving only the new take");
+    }
+
+    // --- The offline pass: what the agent is actually told ------------------
+    {
+        /*
+            These numbers go into the prompt as sentences about the audio, so they
+            have to be true in the same way the band levels are: a sine at a known
+            level reads its level, and halving it drops the reading by the 6 dB it
+            actually dropped by.
+
+            Measured over a captured window rather than off a meter - which is the
+            whole point, since the meter would have decayed to nothing by the time
+            anyone finished typing a question about it.
+        */
+        const auto tone     = makeSine (1000.0, 0.5, 4.0);
+        const auto analysis = analyseWindow (tone, sampleRate);
+
+        check (analysis.valid, "a four second window is measurable");
+        checkClose (analysis.seconds, 4.0, 0.05, "and knows how long it is");
+
+        // Dual mono at 0.5 amplitude: -9.03 dBFS per channel, and BS.1770 sums the
+        // channel powers, which is 3 dB more. K-weighting is near flat at 1 kHz.
+        checkClose (analysis.loudnessLufs, -6.0, 0.8, "a 1 kHz sine reads its own level in LUFS");
+        checkClose (analysis.crestDb, 3.01, 0.4, "and a sine's crest factor is 3 dB");
+        check (analysis.transientsPerSecond < 0.5, "a steady tone has no transients");
+
+        const auto quieter = analyseWindow (makeSine (1000.0, 0.25, 4.0), sampleRate);
+
+        checkClose (analysis.loudnessLufs - quieter.loudnessLufs, 6.02, 0.3,
                     "halving the amplitude drops the loudness by 6 dB");
+
+        // The band pair: a steady tone's average and peak are the same thing.
+        const auto band = nearestBand (1000.0f);
+
+        checkClose (analysis.peakDb[band] - analysis.averageDb[band], 0.0, 1.0,
+                    "a steady tone's peak and average agree");
     }
 
     // --- Silence is a fact, not a very quiet mix ---------------------------
     {
-        SpectrumAnalyser analyser;
-        analyser.prepare (sampleRate);
-        feedSilence (analyser, 4.0);
+        juce::AudioBuffer<float> silence (2, static_cast<int> (sampleRate * 4.0));
+        silence.clear();
 
-        checkClose (analyser.getShortTermLufs(), SpectrumAnalyser::silenceLufs, 0.01,
-                    "silence reads the loudness floor rather than a number");
-        check (analyser.getTransientsPerSecond() < 0.01, "and has nothing to count");
+        check (! analyseWindow (silence, sampleRate).valid,
+               "silence is not a measurement, and says so rather than reporting a floor");
+
+        juce::AudioBuffer<float> tooShort (2, 512);
+        tooShort.clear();
+
+        check (! analyseWindow (tooShort, sampleRate).valid,
+               "and neither is a window shorter than one FFT frame");
     }
 
     // --- Transient density separates a loop from a pad ---------------------
     {
-        SpectrumAnalyser analyser;
-        analyser.prepare (sampleRate);
-        feedClicks (analyser, 4.0, 4.0);
+        const auto analysis = analyseWindow (makeClicks (4.0, 4.0), sampleRate);
 
-        checkClose (analyser.getTransientsPerSecond(), 4.0, 1.0,
+        checkClose (analysis.transientsPerSecond, 4.0, 1.0,
                     "four hits a second are counted as four a second");
-        // Sparse hits in a quiet gap: a real crest factor, not the difference of
-        // two meters that have both decayed since the last one.
-        check (analyser.getCrestDb() > 12.0, "and a hit-and-decay reads a wide crest");
+        check (analysis.crestDb > 12.0, "and a hit-and-decay reads a wide crest");
+
+        // Bursts are exactly the case one number per band cannot describe.
+        const auto band = nearestBand (200.0f);
+
+        check (analysis.peakDb[band] > analysis.averageDb[band] + 4.0f,
+               "a band that only sounds in bursts peaks well above its average");
     }
-
-
     // --- Silence ----------------------------------------------------------
     {
         SpectrumAnalyser analyser;
@@ -281,14 +426,17 @@ int main()
         }
     }
 
-    // --- Crest factor ------------------------------------------------------
+    // --- The display's meters ----------------------------------------------
     {
         SpectrumAnalyser analyser;
         analyser.prepare (sampleRate);
         feedSine (analyser, 1000.0, 0.5, 2.0);
 
-        // A sine's peak sits 3.01 dB above its RMS, by definition.
-        checkClose (analyser.getCrestDb(), 3.01, 0.5, "a sine has a 3 dB crest factor");
+        // Ballistic, and only ever about the present: a sine of amplitude 0.5 sits
+        // at -6 dBFS peak and 3 dB below that in RMS.
+        checkClose (analyser.getPeakDb(), -6.02, 0.5, "the peak meter reads the tone's peak");
+        checkClose (analyser.getPeakDb() - analyser.getRmsDb(), 3.01, 0.5,
+                    "and sits 3 dB above the RMS meter, as a sine does");
     }
 
     std::printf ("\n%d checks, %d failed\n", checksRun, checksFailed);

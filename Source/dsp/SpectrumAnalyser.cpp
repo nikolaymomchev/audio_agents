@@ -24,39 +24,6 @@ namespace
     {
         return linear > 1.0e-9f ? std::max (floorDb, 20.0f * std::log10 (linear)) : floorDb;
     }
-
-    /*
-        BS.1770-4's K-weighting, as a shelf and a high-pass rather than as the
-        standard's tabulated 48 kHz coefficients: the table is only correct at one
-        sample rate, and a host running at 96 kHz would quietly get the wrong
-        weighting. These are the frequencies and Qs the table was designed from.
-    */
-    constexpr double kShelfHz      = 1681.97;
-    constexpr double kShelfQ       = 0.7071752;
-    constexpr double kShelfGainDb  = 3.99984;
-    constexpr double kHighPassHz   = 38.13;
-    constexpr double kHighPassQ    = 0.5003271;
-
-    /** The standard's offset, which puts a -23 LUFS programme at -23. */
-    constexpr double loudnessOffsetDb = -0.691;
-
-    /** A hit has to stand this far clear of the running level to count, and fall
-        back this far before another one can. Without the gap a sustained note
-        chatters across the threshold and reads as a drum loop.
-    */
-    constexpr float transientThreshold = 2.0f;    // +6 dB over the slow envelope
-    constexpr float transientRelease   = 1.25f;   // +2 dB, where it re-arms
-
-    /** Envelope time constants, in seconds: the fast one follows a hit, the slow
-        one follows what the hit stands out from.
-    */
-    constexpr double fastEnvelopeSeconds = 0.020;
-    constexpr double slowEnvelopeSeconds = 0.250;
-
-    float envelopeCoefficient (double seconds, double sampleRate)
-    {
-        return static_cast<float> (std::exp (-1.0 / (std::max (1.0e-6, seconds) * sampleRate)));
-    }
 }
 
 //==============================================================================
@@ -80,11 +47,6 @@ void SpectrumAnalyser::prepare (double newSampleRate)
     frame     .assign (static_cast<size_t> (fftSize), 0.0f);
     fftData   .assign (static_cast<size_t> (fftSize) * 2, 0.0f);
 
-    kWeightingShelf   .setCoefficients (BiquadCoefficients::highShelfRbj (sampleRate, kShelfHz, kShelfQ, kShelfGainDb));
-    kWeightingHighPass.setCoefficients (BiquadCoefficients::highPass     (sampleRate, kHighPassHz, kHighPassQ));
-
-    blockLength = std::max (1, static_cast<int> (std::lround (sampleRate * loudnessBlockSeconds)));
-
     rebuildBandMap();
     reset();
 }
@@ -96,29 +58,6 @@ void SpectrumAnalyser::reset()
 
     smoothedRmsDb  = floorDb;
     smoothedPeakDb = floorDb;
-
-    kWeightingShelf   .reset();
-    kWeightingHighPass.reset();
-
-    blockMeanSquares   .fill (0.0);
-    blockRawMeanSquares.fill (0.0);
-    blockPeaks         .fill (0.0f);
-    blockTransients    .fill (0);
-
-    blockIndex           = 0;
-    samplesInBlock       = 0;
-    blocksFilled         = 0;
-    blockSumOfSquares    = 0.0;
-    blockRawSumOfSquares = 0.0;
-    blockPeak            = 0.0f;
-    transientsInBlock    = 0;
-
-    fastEnvelope        = 0.0f;
-    slowEnvelope        = 0.0f;
-    aboveTransient      = false;
-    shortTermLufs       = silenceLufs;
-    transientsPerSecond = 0.0f;
-    windowedCrestDb     = 0.0f;
 
     fifo.reset();
 }
@@ -207,112 +146,11 @@ bool SpectrumAnalyser::update()
 
         fifo.finishedRead (size1 + size2);
 
-        // Only the new hop: the FFT window overlaps by half, and loudness measured
-        // on overlapping windows would count the same audio twice.
-        measureLoudnessAndTransients (tail, size1 + size2);
-
         analyseFrame();
         analysed = true;
     }
 
     return analysed;
-}
-
-void SpectrumAnalyser::measureLoudnessAndTransients (const float* samples, int numSamples)
-{
-    const auto fastCoefficient = envelopeCoefficient (fastEnvelopeSeconds, sampleRate);
-    const auto slowCoefficient = envelopeCoefficient (slowEnvelopeSeconds, sampleRate);
-
-    for (int i = 0; i < numSamples; ++i)
-    {
-        const auto input = samples[i];
-
-        //--- loudness ---------------------------------------------------------
-        const auto weighted = kWeightingHighPass.processSample (kWeightingShelf.processSample (input));
-
-        blockSumOfSquares += static_cast<double> (weighted) * weighted;
-
-        //--- crest ------------------------------------------------------------
-        blockRawSumOfSquares += static_cast<double> (input) * input;
-
-        //--- transients -------------------------------------------------------
-        const auto magnitude = std::abs (input);
-
-        blockPeak = std::max (blockPeak, magnitude);
-
-        /*
-            The fast envelope has instant attack so a hit is never missed. The slow
-            one deliberately does not: it is the running level a hit has to stand
-            out from, and if it jumped to the hit as well the two would be equal at
-            exactly the moment that matters and nothing would ever count.
-        */
-        fastEnvelope = std::max (magnitude, fastEnvelope * fastCoefficient);
-        slowEnvelope = slowEnvelope + (1.0f - slowCoefficient) * (magnitude - slowEnvelope);
-
-        if (! aboveTransient)
-        {
-            // The slow envelope is the level to beat, and a floor keeps dither and
-            // room tone from registering as a snare.
-            if (fastEnvelope > std::max (1.0e-4f, slowEnvelope * transientThreshold))
-            {
-                ++transientsInBlock;
-                aboveTransient = true;
-            }
-        }
-        else if (fastEnvelope < slowEnvelope * transientRelease)
-        {
-            aboveTransient = false;
-        }
-
-        if (++samplesInBlock >= blockLength)
-        {
-            blockMeanSquares   [static_cast<size_t> (blockIndex)] = blockSumOfSquares / blockLength;
-            blockRawMeanSquares[static_cast<size_t> (blockIndex)] = blockRawSumOfSquares / blockLength;
-            blockPeaks         [static_cast<size_t> (blockIndex)] = blockPeak;
-            blockTransients    [static_cast<size_t> (blockIndex)] = transientsInBlock;
-
-            blockIndex           = (blockIndex + 1) % loudnessBlocks;
-            blocksFilled         = std::min (blocksFilled + 1, loudnessBlocks);
-            samplesInBlock       = 0;
-            blockSumOfSquares    = 0.0;
-            blockRawSumOfSquares = 0.0;
-            blockPeak            = 0.0f;
-            transientsInBlock    = 0;
-
-            double meanSquare    = 0.0;
-            double rawMeanSquare = 0.0;
-            float  peak          = 0.0f;
-            int    transients    = 0;
-
-            for (int block = 0; block < blocksFilled; ++block)
-            {
-                meanSquare    += blockMeanSquares   [static_cast<size_t> (block)];
-                rawMeanSquare += blockRawMeanSquares[static_cast<size_t> (block)];
-                peak           = std::max (peak, blockPeaks[static_cast<size_t> (block)]);
-                transients    += blockTransients    [static_cast<size_t> (block)];
-            }
-
-            meanSquare    /= blocksFilled;
-            rawMeanSquare /= blocksFilled;
-
-            // Peak of the window against the RMS of the window: on a drum loop
-            // that is the hit against the room it sits in, which is what the
-            // number is supposed to mean.
-            windowedCrestDb = rawMeanSquare > 1.0e-12 && peak > 1.0e-6f
-                                ? static_cast<float> (20.0 * std::log10 (peak)
-                                                        - 10.0 * std::log10 (rawMeanSquare))
-                                : 0.0f;
-
-            shortTermLufs = meanSquare > 1.0e-12
-                              ? static_cast<float> (loudnessOffsetDb + 10.0 * std::log10 (meanSquare))
-                              : silenceLufs;
-
-            shortTermLufs = std::max (shortTermLufs, silenceLufs);
-
-            transientsPerSecond = static_cast<float> (transients)
-                                    / static_cast<float> (blocksFilled * loudnessBlockSeconds);
-        }
-    }
 }
 
 void SpectrumAnalyser::analyseFrame()

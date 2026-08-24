@@ -43,6 +43,7 @@ private:
 
     void sendCurrentInput();
     juce::String renderUsage() const;
+    void refreshHearingLine();
 
     aa::agent::ChatAgent& agent;
     aa::ApvtsEqAccess&    eqAccess;
@@ -63,6 +64,12 @@ private:
 
     juce::Label statusLabel;
     juce::Label usageLabel;
+
+    /** What the agent can currently hear, in one line. Without it the user is
+        typing into a box with no way of knowing whether the plugin is looking at
+        their chorus, at four seconds of silence, or at nothing at all.
+    */
+    juce::Label hearingLabel;
 
     /** Drives the "Thinking…" animation, which is the only sign a non-streaming
         turn is still alive.

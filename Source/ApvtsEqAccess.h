@@ -5,7 +5,9 @@
 
 #include "Parameters.h"
 #include "agent/Tools.h"
-#include "dsp/SpectrumAnalyser.h"
+#include "dsp/CaptureBuffer.h"
+#include "dsp/EqModule.h"
+#include "dsp/OfflineAnalysis.h"
 
 namespace aa
 {
@@ -26,13 +28,11 @@ namespace aa
 class ApvtsEqAccess final : public agent::EqAccess
 {
 public:
-    /** The two analysers are the plugin's ears: one on what arrives, one on what
-        leaves. Both are kept fresh by the processor's timer, so measuring here is
-        a read rather than a computation.
+    /** The capture buffer is the plugin.s memory of what played: measuring reads
+        it rather than watching a meter, so the agent can be asked about a part
+        that has already stopped.
     */
-    ApvtsEqAccess (juce::AudioProcessorValueTreeState&,
-                   const dsp::SpectrumAnalyser& inputAnalyser,
-                   const dsp::SpectrumAnalyser& outputAnalyser);
+    ApvtsEqAccess (juce::AudioProcessorValueTreeState&, const dsp::CaptureBuffer&);
 
     //--- agent::EqAccess ------------------------------------------------------
     agent::BandStates readBands() const override;
@@ -86,9 +86,16 @@ private:
     */
     static constexpr size_t maximumUndoDepth = 64;
 
-    juce::AudioProcessorValueTreeState&  apvts;
-    const dsp::SpectrumAnalyser&         inputAnalyser;
-    const dsp::SpectrumAnalyser&         outputAnalyser;
+    juce::AudioProcessorValueTreeState& apvts;
+    const dsp::CaptureBuffer&           capture;
+
+    /** Scratch for the offline pass: the captured audio, and a copy of it run
+        through the current curve. Members rather than locals because a measurement
+        happens once per turn and there is no reason to allocate megabytes each time.
+    */
+    mutable juce::AudioBuffer<float> capturedAudio;
+    mutable juce::AudioBuffer<float> filteredAudio;
+    mutable dsp::EqModule            offlineEq;
 
     /** Whole-tree snapshots rather than inverted moves. The matched bell's
         boost/cut reciprocity is not exact, so inverting a move does not reliably

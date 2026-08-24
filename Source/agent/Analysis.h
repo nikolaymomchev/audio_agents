@@ -14,9 +14,12 @@ namespace aa::agent
     in ten because it is being asked whether there is too much at 250 Hz. Folding
     happens here, on numbers, so it can be tested without an audio device.
 
-    Nothing in this file knows what a request looks like. Turning a snapshot into
-    prompt text is the last function in it; turning that text into a message is
-    SystemPrompt's job.
+    Every band carries two levels - the average across the captured window and the
+    loudest single frame in it. One number cannot tell a steady pad from a bass
+    line that only lands on beats, and four separate tables cost four times the
+    tokens to say what a pair of numbers says.
+
+    Nothing in this file knows what a request looks like.
 */
 struct AnalysisSnapshot
 {
@@ -25,16 +28,25 @@ struct AnalysisSnapshot
     */
     static constexpr int numBands = 10;
 
-    std::array<float, numBands> bandLevelsDb {};
+    std::array<float, numBands> averageDb {};
+    std::array<float, numBands> peakDb    {};
 
     float crestDb             = 0.0f;
-    float shortTermLufs       = -70.0f;
+    float loudnessLufs        = -70.0f;
     float transientsPerSecond = 0.0f;
 
-    /** False when the host is not passing audio. Everything above is meaningless
-        then, and the model has to be told that rather than shown a floor.
+    /** How much audio the measurement covers, and how long ago it stopped. While
+        the transport is rolling the age is zero and `isLive` is true.
     */
-    bool hasSignal = false;
+    float capturedSeconds     = 0.0f;
+    float secondsSinceCapture = 0.0f;
+    bool  isLive              = false;
+
+    /** False when nothing has been captured - no transport has rolled since the
+        plugin was loaded. Everything above is meaningless then, and the model has
+        to be told that rather than shown a floor.
+    */
+    bool hasAudio = false;
 
     /** Centre of a report band: 31, 63, 125 ... 16k. */
     static float bandCentreHz (int index);
@@ -47,26 +59,35 @@ struct AnalysisSnapshot
 /** Folds a geometrically spaced set of display bands into the ten report bands.
 
     `levelsDb` is the analyser's own array, `count` long, spanning `lowestHz` to
-    `highestHz` with centres at the midpoint of each geometric step - the layout
-    `dsp::SpectrumAnalyser::getBandCentreHz` produces. Levels are averaged as
-    power rather than as decibels, so a band that straddles a peak and a null
-    reports what it holds instead of the average of two logarithms.
+    `highestHz` with centres at the midpoint of each geometric step. Levels are
+    averaged as power rather than as decibels, so a band that straddles a peak and
+    a null reports what it holds instead of the average of two logarithms.
 */
 std::array<float, AnalysisSnapshot::numBands> foldToReportBands (const float* levelsDb,
                                                                  int   count,
                                                                  float lowestHz,
                                                                  float highestHz);
 
-/** The table that goes in the request, roughly a hundred tokens:
+/** The table that goes in the request, roughly a hundred and fifty tokens:
 
     ```
-    Spectrum (dB FS, 3 s avg, post-EQ): 31Hz -34 | 63 -28 | ... | 16k -38
-    Crest 12.4 dB | Short-term -14.2 LUFS | Transients 4.2/s
+    Analysis (post-EQ, 10 s captured 4 s ago)
+    Spectrum dB FS, avg/peak: 31Hz -34/-28 | 63 -28/-22 | ... | 16k -38/-33
+    Crest 12.4 dB | Loudness -14.2 LUFS | Transients 4.2/s
     ```
 
-    When nothing is playing it says so in one line instead, because a model shown
-    a floor of -100 dB will describe a silent track as a dark mix.
+    When nothing has been captured it says so in one line instead, because a model
+    shown a floor of -100 dB will describe a silent track as a dark mix.
 */
 juce::String describeAnalysis (const AnalysisSnapshot&, const juce::String& whereLabel);
+
+/** One line for the plugin's own UI, so the user can see what the agent can see.
+
+    Strictly what the numbers support - bandwidth, tilt, level, texture - and
+    never what is playing. The measurements cannot tell a guitar from a synth, and
+    a line that guessed would be wrong often enough to destroy trust in the rest
+    of it.
+*/
+juce::String describeCharacter (const AnalysisSnapshot&);
 
 } // namespace aa::agent

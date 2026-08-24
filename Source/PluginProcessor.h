@@ -7,6 +7,7 @@
 #include "Parameters.h"
 #include "agent/ChatAgent.h"
 #include "dsp/EqModule.h"
+#include "dsp/CaptureBuffer.h"
 #include "dsp/SpectrumAnalyser.h"
 
 //==============================================================================
@@ -48,11 +49,6 @@ public:
     /** Measured after the EQ, so it shows what is actually leaving the plugin. */
     aa::dsp::SpectrumAnalyser& getAnalyser() noexcept { return analyser; }
 
-    /** Measured before the EQ. The pair is what lets the agent see what its last
-        move did, rather than only what the mix looks like now.
-    */
-    aa::dsp::SpectrumAnalyser& getInputAnalyser() noexcept { return inputAnalyser; }
-
     /** The conversation. Lives here rather than in the editor so that closing the
         plugin window does not abandon a turn in flight or lose the transcript.
     */
@@ -80,18 +76,23 @@ private:
     std::atomic<float>* outputTrimParameter = nullptr;
     std::atomic<float>* bypassParameter     = nullptr;
 
-    /** Drains both analysers on the message thread, thirty times a second, open
-        window or not. The audio thread only ever fills their FIFOs.
+    /** Drains the display's analyser on the message thread, thirty times a second,
+        open window or not. The audio thread only ever fills its FIFO.
     */
     void timerCallback() override;
 
     aa::dsp::EqModule          eq;
     aa::dsp::SpectrumAnalyser  analyser;
-    aa::dsp::SpectrumAnalyser  inputAnalyser;
+
+    /** The last ten seconds of audio that actually played, pre-EQ. Everything the
+        agent is told is measured from this rather than from the meter above, so a
+        stopped transport does not make the plugin deaf.
+    */
+    aa::dsp::CaptureBuffer     capture;
 
     /* Declared after apvts, which is what they are built on: members initialise in
        declaration order, and both of these take a reference to it. */
-    aa::ApvtsEqAccess    eqAccess { apvts, inputAnalyser, analyser };
+    aa::ApvtsEqAccess    eqAccess { apvts, capture };
     aa::agent::ChatAgent agent    { eqAccess };
 
     /** Untouched copy of the input, kept so bypass can crossfade instead of

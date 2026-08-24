@@ -46,8 +46,10 @@ Source/
   ApvtsEqAccess.{h,cpp}       bridges agent::EqAccess to the parameter tree
   Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q) + trim + bypass
   dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
-  dsp/EqModule, SpectrumAnalyser  two analysers: one pre-EQ, one post, drained by the
-                              processors timer rather than by the display
+  dsp/EqModule, SpectrumAnalyser  the display.s live meter, drained by the processors timer
+  dsp/CaptureBuffer           10 s of pre-EQ audio, written only while the transport rolls
+  dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
+                              transients - everything the agent is told
   ui/CurveDisplay, BandStrip, ChatPanel, SettingsPanel
   agent/
     Message.{h,cpp}           provider-neutral transcript types + state JSON
@@ -127,10 +129,23 @@ reads A or B to say which side is playing, and is disabled until something is he
 be reverted, because undo is a LIFO stack of whole-tree snapshots. The user was told what
 it would take and said to move on - do not raise it again.
 
-Stage 3 (analysis) is through step 5 of six. The model is measured rather than deaf: a
-pre-EQ and a post-EQ analyser, K-weighted short-term loudness, a windowed crest factor and
-a rough transient density, folded into ten octave bands and injected post-cache-breakpoint
-as a table. `get_analysis` re-measures on demand and can read either side of the EQ.
+Stage 3 (analysis) is through step 5 of six, and now works off a **capture buffer** rather
+than a meter: ten seconds of pre-EQ audio, stereo, written only while the host transport is
+rolling. Everything the agent is told is measured from that window on demand
+(`dsp/OfflineAnalysis`), so the plugin can be asked about a part that stopped playing a
+minute ago. What is leaving the plugin is derived by running the current curve over the same
+audio, which is why there is no second live analyser and why "did that move help?" is
+answerable without replaying anything.
+
+Each band carries an average and a peak across the window; the measurement carries its own
+age, and the chat panel shows a `hearing:` line so the user can see what the agent can see.
+The line describes only what the numbers support - bandwidth, tilt, level, texture - and
+never guesses at instruments.
+
+Capture is gated on `AudioPlayHead::getIsPlaying`, not on signal level: hosts keep calling
+processBlock with the transport stopped (Cubase suspends only after 12 s, by which time a
+10 s ring has eaten itself), and a level gate cannot tell zeros from a monitored input's
+room tone.
 
 Step 6 is calibration, which needs ears rather than tests: does the model reach for the
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run

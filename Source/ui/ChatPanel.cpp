@@ -263,6 +263,15 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
     usageLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (usageLabel);
 
+    hearingLabel.setColour (juce::Label::textColourId, labelColour);
+    hearingLabel.setJustificationType (juce::Justification::centredLeft);
+    hearingLabel.setFont (juce::FontOptions (12.0f));
+    addAndMakeVisible (hearingLabel);
+
+    // Slow, and always running: the capture line has to keep telling the truth
+    // while the transport rolls, not only while a turn is in flight.
+    startTimer (500);
+
     agent.addChangeListener (this);
     refresh();
 }
@@ -280,10 +289,40 @@ void ChatPanel::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void ChatPanel::timerCallback()
 {
+    refreshHearingLine();
+
+    if (agent.getStatus() != ChatAgent::Status::waiting)
+        return;
+
     spinnerFrame = (spinnerFrame + 1) % 4;
 
     statusLabel.setText ("Thinking" + juce::String::repeatedString (".", spinnerFrame),
                          juce::dontSendNotification);
+}
+
+void ChatPanel::refreshHearingLine()
+{
+    /*
+        Measured here rather than only at send time so the line is live: the user
+        can watch it fill while the transport rolls, and watch it go stale after
+        they stop. Ten seconds of audio is a few milliseconds of work, twice a
+        second, on the message thread.
+    */
+    const auto snapshot = eqAccess.measureAnalysis (false);
+
+    if (! snapshot.hasAudio)
+    {
+        hearingLabel.setText ("hearing: nothing yet - play the track", juce::dontSendNotification);
+        return;
+    }
+
+    const auto age = snapshot.isLive
+                       ? juce::String ("live")
+                       : juce::String (juce::roundToInt (snapshot.secondsSinceCapture)) + " s ago";
+
+    hearingLabel.setText ("hearing: " + juce::String (juce::roundToInt (snapshot.capturedSeconds))
+                              + " s, " + age + " - " + aa::agent::describeCharacter (snapshot),
+                          juce::dontSendNotification);
 }
 
 //==============================================================================
@@ -324,19 +363,13 @@ void ChatPanel::refresh()
 
     if (waiting)
     {
-        if (! isTimerRunning())
-        {
-            spinnerFrame = 0;
-            startTimer (400);
-        }
+        spinnerFrame = 0;
 
         statusLabel.setColour (juce::Label::textColourId, labelColour);
         statusLabel.setText ("Thinking", juce::dontSendNotification);
     }
     else
     {
-        stopTimer();
-
         if (status == ChatAgent::Status::failed)
         {
             statusLabel.setColour (juce::Label::textColourId, errorColour);
@@ -418,6 +451,9 @@ void ChatPanel::resized()
 
     auto statusRow = area.removeFromBottom (18);
     statusLabel.setBounds (statusRow);
+
+    // Directly above the input box, where it is read on the way to typing.
+    hearingLabel.setBounds (area.removeFromBottom (16));
 
     auto inputRow = area.removeFromBottom (28);
     sendButton.setBounds (inputRow.removeFromRight (62));

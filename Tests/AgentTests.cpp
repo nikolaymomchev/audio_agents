@@ -110,25 +110,33 @@ namespace
 
         void applyAutoGain() override { ++autoGainCalls; }
 
-        /** Stands in for the meters. The numbers are arbitrary but distinct, so a
-            test can tell the pre-EQ measurement from the post-EQ one.
+        /** Stands in for the capture buffer. The numbers are arbitrary but
+            distinct, so a test can tell the pre-EQ measurement from the post-EQ
+            one, and the age can be moved to check what gets said about it.
         */
-        bool  signalPresent = true;
+        bool  audioCaptured = true;
+        bool  live          = true;
+        float ageSeconds    = 0.0f;
         float postLevelDb   = -20.0f;
         float preLevelDb    = -14.0f;
 
         AnalysisSnapshot measureAnalysis (bool preChain) const override
         {
             AnalysisSnapshot snapshot;
-            snapshot.hasSignal = signalPresent;
+            snapshot.hasAudio = audioCaptured;
 
-            if (! signalPresent)
+            if (! audioCaptured)
                 return snapshot;
 
-            snapshot.bandLevelsDb.fill (preChain ? preLevelDb : postLevelDb);
+            snapshot.averageDb.fill (preChain ? preLevelDb : postLevelDb);
+            snapshot.peakDb  .fill ((preChain ? preLevelDb : postLevelDb) + 6.0f);
+
             snapshot.crestDb             = 12.0f;
-            snapshot.shortTermLufs       = -14.0f;
+            snapshot.loudnessLufs        = -14.0f;
             snapshot.transientsPerSecond = 4.0f;
+            snapshot.capturedSeconds     = 10.0f;
+            snapshot.isLive              = live;
+            snapshot.secondsSinceCapture = ageSeconds;
 
             return snapshot;
         }
@@ -414,24 +422,72 @@ int main()
 
     {
         AnalysisSnapshot snapshot;
-        snapshot.hasSignal           = true;
-        snapshot.bandLevelsDb.fill (-22.0f);
+        snapshot.hasAudio            = true;
+        snapshot.isLive              = true;
+        snapshot.capturedSeconds     = 10.0f;
+        snapshot.averageDb.fill (-22.0f);
+        snapshot.peakDb  .fill (-16.0f);
         snapshot.crestDb             = 12.4f;
-        snapshot.shortTermLufs       = -14.2f;
+        snapshot.loudnessLufs        = -14.2f;
         snapshot.transientsPerSecond = 4.2f;
 
         const auto table = describeAnalysis (snapshot, "post-EQ");
 
-        check (table.contains ("31Hz -22") && table.contains ("16k -22"), "every band is in the table");
+        check (table.contains ("31Hz -22/-16") && table.contains ("16k -22/-16"),
+               "every band is in the table, average and peak");
         check (table.contains ("Crest 12.4 dB") && table.contains ("-14.2 LUFS")
                    && table.contains ("Transients 4.2/s"),
                "and the three summary numbers with it");
+        check (table.contains ("playing now"), "a live measurement says so");
 
-        // Silence is the case that decides whether the feature embarrasses itself.
+        // The age is what stops a stale measurement being read as the present.
+        snapshot.isLive              = false;
+        snapshot.secondsSinceCapture = 45.0f;
+
+        check (describeAnalysis (snapshot, "post-EQ").contains ("45 s ago"),
+               "and a stale one carries how stale it is");
+
+        // Nothing captured is the case that decides whether this embarrasses itself.
         const auto silent = describeAnalysis (AnalysisSnapshot(), "post-EQ");
 
-        check (silent.contains ("no audio is playing"), "silence is stated rather than measured");
+        check (silent.contains ("nothing has been captured"), "silence is stated rather than measured");
         check (! silent.contains ("-100"), "and no floor is quoted as if it were a level");
+    }
+
+    //--- The line the user reads, which must never guess -----------------------
+    {
+        AnalysisSnapshot snapshot;
+        snapshot.hasAudio        = true;
+        snapshot.capturedSeconds = 10.0f;
+        snapshot.averageDb.fill (-25.0f);
+        snapshot.peakDb  .fill (-19.0f);
+        snapshot.loudnessLufs        = -8.0f;
+        snapshot.crestDb             = 14.0f;
+        snapshot.transientsPerSecond = 4.0f;
+
+        const auto line = describeCharacter (snapshot);
+
+        check (line.contains ("wideband"), "a flat spectrum is described as wideband");
+        check (line.contains ("very loud") && line.contains ("-8.0 LUFS"),
+               "the level is named and quoted");
+        check (line.contains ("percussive"), "and dense hits are called percussive");
+
+        // Narrow material, quiet, sustained.
+        snapshot.averageDb.fill (-90.0f);
+        snapshot.averageDb[3] = -30.0f;
+        snapshot.loudnessLufs        = -40.0f;
+        snapshot.crestDb             = 9.0f;
+        snapshot.transientsPerSecond = 0.1f;
+
+        const auto narrow = describeCharacter (snapshot);
+
+        check (narrow.contains ("narrow") && narrow.contains ("250"),
+               "a single occupied octave is described as narrow, and located");
+        check (narrow.contains ("very quiet"), "a quiet take is called quiet");
+        check (narrow.contains ("sustained"), "and one with no hits is called sustained");
+
+        check (describeCharacter (AnalysisSnapshot()) == "nothing captured yet - play the track",
+               "with nothing captured it says so rather than describing a floor");
     }
 
     {
@@ -441,7 +497,7 @@ int main()
 
         check (! output.isError, "get_analysis succeeds with no arguments");
         check (output.content.contains ("post-EQ"), "and defaults to what is leaving the plugin");
-        check (output.content.contains ("-20"), "reading the output meters");
+        check (output.content.contains ("-20"), "reading the captured audio through the curve");
         check (output.chipLabel.isEmpty() && ! output.changedParameters,
                "measuring is not a move, so it leaves no chip");
 
@@ -450,10 +506,10 @@ int main()
         check (input.content.contains ("pre-EQ") && input.content.contains ("-14"),
                "and \"input\" reads the other side of the EQ");
 
-        eq.signalPresent = false;
+        eq.audioCaptured = false;
 
-        check (executeTool ("get_analysis", juce::var(), eq).content.contains ("no audio"),
-               "a silent track is reported as silent rather than as a dark mix");
+        check (executeTool ("get_analysis", juce::var(), eq).content.contains ("nothing has been captured"),
+               "a track that has never played is reported as such, not as a dark mix");
     }
 
     // The measurement rides in the volatile half of the prompt, never the cached one.

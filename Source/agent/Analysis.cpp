@@ -26,6 +26,32 @@ namespace
     {
         return juce::String (value, 1);
     }
+
+    juce::String formatSeconds (float seconds)
+    {
+        if (seconds < 1.0f)
+            return "under a second";
+
+        if (seconds < 90.0f)
+            return juce::String (juce::roundToInt (seconds)) + " s";
+
+        return juce::String (juce::roundToInt (seconds / 60.0f)) + " min";
+    }
+
+    /** Mean of a range of bands, in power rather than in decibels. */
+    float meanDb (const std::array<float, AnalysisSnapshot::numBands>& bands, int first, int last)
+    {
+        float power = 0.0f;
+        int   count = 0;
+
+        for (int band = first; band <= last && band < AnalysisSnapshot::numBands; ++band)
+        {
+            power += decibelsToPower (bands[static_cast<size_t> (band)]);
+            ++count;
+        }
+
+        return count > 0 ? 10.0f * std::log10 (power / static_cast<float> (count)) : -100.0f;
+    }
 }
 
 //==============================================================================
@@ -84,7 +110,7 @@ std::array<float, AnalysisSnapshot::numBands> foldToReportBands (const float* le
 
         for (int index = 0; index < count; ++index)
         {
-            const auto proportion   = (static_cast<float> (index) + 0.5f) / static_cast<float> (count);
+            const auto proportion    = (static_cast<float> (index) + 0.5f) / static_cast<float> (count);
             const auto displayCentre = lowestHz * std::exp (proportion * logRange);
 
             if (displayCentre < lower || displayCentre >= upper)
@@ -104,20 +130,106 @@ std::array<float, AnalysisSnapshot::numBands> foldToReportBands (const float* le
 //==============================================================================
 juce::String describeAnalysis (const AnalysisSnapshot& snapshot, const juce::String& whereLabel)
 {
-    if (! snapshot.hasSignal)
-        return "Analysis (" + whereLabel + "): no audio is playing, so there is nothing to measure. "
-               "Ask the user to play the track rather than guessing at what it sounds like.";
+    if (! snapshot.hasAudio)
+        return "Analysis (" + whereLabel + "): nothing has been captured - no audio has played since "
+               "this plugin was loaded. Ask the user to play the track rather than guessing at what "
+               "it sounds like.";
+
+    /*
+        The age is not decoration. A measurement of a part that played two minutes
+        ago may describe a different section of the song entirely, and the model
+        can only allow for that if it is told.
+    */
+    const auto when = snapshot.isLive
+                        ? formatSeconds (snapshot.capturedSeconds) + ", playing now"
+                        : formatSeconds (snapshot.capturedSeconds) + " captured "
+                              + formatSeconds (snapshot.secondsSinceCapture) + " ago";
 
     juce::StringArray bands;
 
     for (int band = 0; band < AnalysisSnapshot::numBands; ++band)
         bands.add (AnalysisSnapshot::bandLabel (band) + " "
-                     + formatDecibels (snapshot.bandLevelsDb[static_cast<size_t> (band)]));
+                     + formatDecibels (snapshot.averageDb[static_cast<size_t> (band)]) + "/"
+                     + formatDecibels (snapshot.peakDb[static_cast<size_t> (band)]));
 
-    return "Spectrum (dB FS, 3 s avg, " + whereLabel + "): " + bands.joinIntoString (" | ") + "\n"
+    return "Analysis (" + whereLabel + ", " + when + ")\n"
+           + "Spectrum dB FS, avg/peak: " + bands.joinIntoString (" | ") + "\n"
            + "Crest " + formatOneDecimal (snapshot.crestDb) + " dB"
-           + " | Short-term " + formatOneDecimal (snapshot.shortTermLufs) + " LUFS"
+           + " | Loudness " + formatOneDecimal (snapshot.loudnessLufs) + " LUFS"
            + " | Transients " + formatOneDecimal (snapshot.transientsPerSecond) + "/s";
+}
+
+//==============================================================================
+juce::String describeCharacter (const AnalysisSnapshot& snapshot)
+{
+    if (! snapshot.hasAudio)
+        return "nothing captured yet - play the track";
+
+    juce::StringArray parts;
+
+    //--- how much of the spectrum is occupied ---------------------------------
+    {
+        auto loudest = -200.0f;
+
+        for (const auto level : snapshot.averageDb)
+            loudest = std::max (loudest, level);
+
+        int occupied = 0;
+        int lowest   = AnalysisSnapshot::numBands;
+        int highest  = 0;
+
+        for (int band = 0; band < AnalysisSnapshot::numBands; ++band)
+        {
+            if (snapshot.averageDb[static_cast<size_t> (band)] < loudest - 15.0f)
+                continue;
+
+            ++occupied;
+            lowest  = std::min (lowest, band);
+            highest = std::max (highest, band);
+        }
+
+        if (occupied >= 8)
+            parts.add ("wideband");
+        else if (occupied <= 3)
+            parts.add ("narrow, around " + AnalysisSnapshot::bandLabel (lowest == highest ? lowest
+                                                                                          : (lowest + highest) / 2));
+        else
+            parts.add ("limited band, " + AnalysisSnapshot::bandLabel (lowest) + " to "
+                         + AnalysisSnapshot::bandLabel (highest));
+
+        // Tilt, from the bottom three octaves against the top three.
+        const auto tilt = meanDb (snapshot.averageDb, 0, 2) - meanDb (snapshot.averageDb, 7, 9);
+
+        if (tilt > 10.0f)
+            parts.add ("low-heavy");
+        else if (tilt < -10.0f)
+            parts.add ("top-heavy");
+    }
+
+    //--- how loud -------------------------------------------------------------
+    {
+        const auto lufs = snapshot.loudnessLufs;
+
+        const auto level = lufs > -9.0f  ? "very loud"
+                         : lufs > -16.0f ? "loud"
+                         : lufs > -24.0f ? "moderate"
+                         : lufs > -35.0f ? "quiet"
+                                         : "very quiet";
+
+        parts.add (juce::String (level) + " (" + formatOneDecimal (lufs) + " LUFS)");
+    }
+
+    //--- what the level is doing over time ------------------------------------
+    {
+        if (snapshot.transientsPerSecond > 2.0f && snapshot.crestDb > 10.0f)
+            parts.add ("percussive, " + formatOneDecimal (snapshot.transientsPerSecond) + " hits/s");
+        else if (snapshot.crestDb < 6.0f)
+            parts.add ("dense, little dynamic range");
+        else if (snapshot.transientsPerSecond < 0.5f)
+            parts.add ("sustained");
+    }
+
+    return parts.joinIntoString (", ");
 }
 
 } // namespace aa::agent

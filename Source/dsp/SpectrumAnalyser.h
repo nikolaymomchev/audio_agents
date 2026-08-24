@@ -6,8 +6,6 @@
 
 #include <juce_dsp/juce_dsp.h>
 
-#include "Biquad.h"
-
 namespace aa::dsp
 {
 
@@ -65,43 +63,11 @@ public:
     /** Level in dB at an arbitrary frequency, interpolated between band centres. */
     float getLevelDbAt (float frequencyHz) const noexcept;
 
-    /** Ballistic meters, for drawing: fast attack, slow release. */
+    /** Ballistic meters, for drawing: fast attack, slow release. Everything the
+        agent is told comes from OfflineAnalysis instead - see the note there.
+    */
     float getRmsDb()  const noexcept { return smoothedRmsDb; }
     float getPeakDb() const noexcept { return smoothedPeakDb; }
-
-    /** Peak-to-RMS over the same 3 s window the loudness uses, unweighted.
-
-        Not the difference of the two meters above: those are ballistic, so on
-        sparse material they both decay between hits and the difference says more
-        about the release time than about the audio. A crest factor that goes into
-        the prompt has to be a measurement of a window, not of a moment.
-
-        Zero when nothing is playing.
-    */
-    float getCrestDb() const noexcept { return windowedCrestDb; }
-
-    /** Short-term loudness over the last ~3 s, K-weighted per BS.1770-4.
-
-        Measured on the mono average of the channels rather than on the standard's
-        channel-weighted sum, which reads the same for centred material and up to
-        3 dB low for wide stereo. Named LUFS anyway because the weighting and the
-        window are the standard's — the user can compare it to their meter and be
-        within a dB on the material this plugin is pointed at.
-
-        Returns silenceLufs when nothing is playing.
-    */
-    float getShortTermLufs() const noexcept { return shortTermLufs; }
-
-    /** Rough transient density: how often a fast envelope jumps clear of a slow
-        one, per second, over the same 3 s window. It separates a vocal from a
-        drum loop, which is all it is claimed to do.
-    */
-    float getTransientsPerSecond() const noexcept { return transientsPerSecond; }
-
-    /** Below the standard's absolute gate, which is as close to "nothing" as a
-        loudness meter gets.
-    */
-    static constexpr float silenceLufs = -70.0f;
 
     /** False when the host is not passing audio — the plugin is deaf, and the
         UI (and later the agent) must say so rather than invent an answer.
@@ -111,17 +77,6 @@ public:
 private:
     void analyseFrame();
     void rebuildBandMap();
-
-    /** Runs on the hop of new samples only, so nothing is counted twice by the
-        overlapping FFT windows.
-    */
-    void measureLoudnessAndTransients (const float* samples, int numSamples);
-
-    /** 100 ms blocks, thirty of them: the standard's short-term window, and fine
-        enough that the number moves while someone is listening.
-    */
-    static constexpr int loudnessBlocks    = 30;
-    static constexpr double loudnessBlockSeconds = 0.1;
 
     juce::dsp::FFT                      fft { fftOrder };
     juce::dsp::WindowingFunction<float> window { fftSize, juce::dsp::WindowingFunction<float>::hann };
@@ -138,36 +93,6 @@ private:
     float  smoothedRmsDb  = floorDb;
     float  smoothedPeakDb = floorDb;
     int    framesAnalysed = 0;
-
-    /** The K-weighting pair: a high shelf at 1.7 kHz for the head, a high-pass at
-        38 Hz for the fact that nobody hears infrasound as loudness.
-    */
-    Biquad kWeightingShelf, kWeightingHighPass;
-
-    std::array<double, loudnessBlocks> blockMeanSquares {};   // K-weighted, for loudness
-    std::array<double, loudnessBlocks> blockRawMeanSquares {};// unweighted, for crest
-    std::array<float,  loudnessBlocks> blockPeaks       {};
-    std::array<int,    loudnessBlocks> blockTransients  {};
-
-    int    blockLength       = 4410;
-    int    blockIndex        = 0;
-    int    samplesInBlock    = 0;
-    int    blocksFilled      = 0;
-    double blockSumOfSquares    = 0.0;
-    double blockRawSumOfSquares = 0.0;
-    float  blockPeak            = 0.0f;
-    int    transientsInBlock    = 0;
-
-    /** Two envelopes on the same signal: the fast one follows hits, the slow one
-        follows the level they stand out from.
-    */
-    float fastEnvelope     = 0.0f;
-    float slowEnvelope     = 0.0f;
-    bool  aboveTransient   = false;
-
-    float shortTermLufs       = silenceLufs;
-    float transientsPerSecond = 0.0f;
-    float windowedCrestDb     = 0.0f;
 
     std::atomic<bool> needsReset { false };
 };
