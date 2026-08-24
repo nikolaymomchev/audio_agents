@@ -82,6 +82,19 @@ characters, or `juce::String::fromUTF8`. Comments are fine.
 `is_error` — a model that retries the whole call would apply the successful moves twice.
 `Tools.cpp` reports which moves failed and tells the model not to resend the rest.
 
+**Never gate capture on the transport alone.** `processBlock` keeps being called with the
+transport stopped in most hosts (Cubase suspends only after 12 s; Logic stops entirely), and
+hosts report a parked transport in plenty of situations where audio really is flowing -
+monitored input, previewed clip, audition paths. JUCE's own standalone player installs a
+playhead that never sets `isPlaying` at all. The gate in `processBlock` is therefore signal
+above -60 dBFS with a one second hold-off **or** `getIsPlaying()`. This was found the hard
+way: the plugin sat deaf while the user was listening to their track.
+
+**A lock-free reader cannot ask for the whole ring.** The oldest sample it copies is the
+next one the writer overwrites, so `CaptureBuffer` allocates half a second more than it ever
+hands out. Single-threaded tests all passed while the feature was completely broken on a
+real machine; `SpectrumTests` now runs a writer thread against a reader.
+
 **Keys never enter `getStateInformation`.** Plugin state goes into the DAW project file and
 project files get mailed to collaborators. Keys live in
 `%APPDATA%\audio_agents\audio_agents.settings`, one property per provider. Two processes
