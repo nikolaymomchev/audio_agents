@@ -1,5 +1,6 @@
 #include "Parameters.h"
 
+#include "dsp/CompressorModule.h"
 #include "dsp/EqModule.h"
 
 namespace aa::params
@@ -45,6 +46,40 @@ namespace
     {
         juce::NormalisableRange<float> range { 0.1f, 10.0f };
         range.setSkewForCentre (1.0f);
+
+        return range;
+    }
+
+    //--- the compressor -------------------------------------------------------
+    juce::String ratioToString (float value, int)
+    {
+        return juce::String (value, value < 10.0f ? 1 : 0) + ":1";
+    }
+
+    juce::String sidechainToString (float valueHz, int)
+    {
+        return valueHz < 20.0f ? juce::String ("Off")
+                               : juce::String (juce::roundToInt (valueHz)) + " Hz";
+    }
+
+    juce::NormalisableRange<float> ratioRange()
+    {
+        // Skewed so the useful half of the range - 1.5:1 to 6:1 - occupies the
+        // useful half of the control, rather than being squeezed into its first
+        // quarter by the 20:1 top end.
+        juce::NormalisableRange<float> range { 1.0f, 20.0f, 0.1f };
+        range.setSkewForCentre (4.0f);
+
+        return range;
+    }
+
+    /** Attack and release both want a logarithmic feel: the difference between
+        1 ms and 5 ms matters as much as the one between 100 ms and 500 ms.
+    */
+    juce::NormalisableRange<float> timeRange (float lowest, float highest, float centre)
+    {
+        juce::NormalisableRange<float> range { lowest, highest, 0.1f };
+        range.setSkewForCentre (centre);
 
         return range;
     }
@@ -94,6 +129,70 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             displayName + "Q",
             qRange(),
             preset.q));
+    }
+
+    //--- the compressor -------------------------------------------------------
+    {
+        const auto compDefaults = aa::dsp::CompressorSettings();
+
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { compEnabledId, versionHint },
+            "Comp On",
+            compDefaults.enabled));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compThresholdId, versionHint },
+            "Comp Threshold",
+            juce::NormalisableRange<float> { -60.0f, 0.0f, 0.1f },
+            compDefaults.thresholdDb,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compRatioId, versionHint },
+            "Comp Ratio",
+            ratioRange(),
+            compDefaults.ratio,
+            juce::AudioParameterFloatAttributes()
+                .withStringFromValueFunction (ratioToString)));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compAttackId, versionHint },
+            "Comp Attack",
+            timeRange (0.1f, 200.0f, 10.0f),
+            compDefaults.attackMs,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compReleaseId, versionHint },
+            "Comp Release",
+            timeRange (5.0f, 2000.0f, 150.0f),
+            compDefaults.releaseMs,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compKneeId, versionHint },
+            "Comp Knee",
+            juce::NormalisableRange<float> { 0.0f, 24.0f, 0.1f },
+            compDefaults.kneeDb,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compMakeupId, versionHint },
+            "Comp Makeup",
+            juce::NormalisableRange<float> { -12.0f, 24.0f, 0.1f },
+            compDefaults.makeupDb,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+        // Zero is off rather than 20 Hz, so the parameter's bottom end is a state
+        // and not a very low filter the user has to recognise as inaudible.
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compSidechainHpId, versionHint },
+            "Comp Sidechain HP",
+            juce::NormalisableRange<float> { 0.0f, 500.0f, 1.0f },
+            compDefaults.sidechainHpHz,
+            juce::AudioParameterFloatAttributes()
+                .withLabel ("Hz")
+                .withStringFromValueFunction (sidechainToString)));
     }
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (

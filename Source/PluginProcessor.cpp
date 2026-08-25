@@ -20,6 +20,15 @@ AudioAgentsProcessor::AudioAgentsProcessor()
         cached.q         = apvts.getRawParameterValue (aa::params::bandId (band, "q"));
     }
 
+    compressorParameters.enabled     = apvts.getRawParameterValue (aa::params::compEnabledId);
+    compressorParameters.threshold   = apvts.getRawParameterValue (aa::params::compThresholdId);
+    compressorParameters.ratio       = apvts.getRawParameterValue (aa::params::compRatioId);
+    compressorParameters.attack      = apvts.getRawParameterValue (aa::params::compAttackId);
+    compressorParameters.release     = apvts.getRawParameterValue (aa::params::compReleaseId);
+    compressorParameters.knee        = apvts.getRawParameterValue (aa::params::compKneeId);
+    compressorParameters.makeup      = apvts.getRawParameterValue (aa::params::compMakeupId);
+    compressorParameters.sidechainHp = apvts.getRawParameterValue (aa::params::compSidechainHpId);
+
     outputTrimParameter = apvts.getRawParameterValue (aa::params::outputTrimId);
     bypassParameter     = apvts.getRawParameterValue (aa::params::bypassId);
 
@@ -37,6 +46,7 @@ void AudioAgentsProcessor::timerCallback()
 void AudioAgentsProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
 {
     eq.prepare (sampleRate, getTotalNumOutputChannels());
+    compressor.prepare (sampleRate, getTotalNumOutputChannels());
     analyser.prepare (sampleRate);
     capture.prepare (sampleRate);
 
@@ -53,6 +63,7 @@ void AudioAgentsProcessor::prepareToPlay (double sampleRate, int maximumExpected
 void AudioAgentsProcessor::releaseResources()
 {
     eq.reset();
+    compressor.reset();
 }
 
 bool AudioAgentsProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -76,19 +87,6 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const auto numSamples  = buffer.getNumSamples();
     const auto numChannels = buffer.getNumChannels();
 
-    /*
-        Capture is gated on the host transport, not on the level of the signal.
-
-        The callback keeps running whether or not the transport is rolling: some
-        hosts hand us buffers of zeros, some suspend after a while, and Cubase
-        waits twelve seconds before it does - by which time a ten second buffer
-        has already eaten itself. A level gate cannot tell zeros from the room
-        tone of a monitored input, so the only reliable answer is the one the host
-        already knows.
-
-        No playhead means the standalone build, where there is no transport and
-        whatever arrives at the input is the take.
-    */
     /*
         Signal, or the transport - either one opens the gate.
 
@@ -164,6 +162,30 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
 
     eq.process (buffer);
+
+    /*
+        EQ then compressor, always in that order and never reorderable.
+
+        It is the order a channel strip uses, and it is the one that makes the
+        agent's job describable: the compressor reacts to what the EQ has already
+        done, so "I cut the mud and backed the threshold off" is a sentence about
+        two things in a known sequence. The sidechain high-pass covers the usual
+        reason anyone reaches for the other order.
+    */
+    {
+        aa::dsp::CompressorSettings settings;
+        settings.enabled       = compressorParameters.enabled->load() > 0.5f;
+        settings.thresholdDb   = compressorParameters.threshold->load();
+        settings.ratio         = compressorParameters.ratio->load();
+        settings.attackMs      = compressorParameters.attack->load();
+        settings.releaseMs     = compressorParameters.release->load();
+        settings.kneeDb        = compressorParameters.knee->load();
+        settings.makeupDb      = compressorParameters.makeup->load();
+        settings.sidechainHpHz = compressorParameters.sidechainHp->load();
+
+        compressor.setSettings (settings);
+        compressor.process (buffer);
+    }
 
     const auto startGain  = currentOutputGain;
     const auto targetGain = juce::Decibels::decibelsToGain (outputTrimParameter->load());

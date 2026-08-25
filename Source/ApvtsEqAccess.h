@@ -25,7 +25,9 @@ namespace aa
     Message thread only. The agent runs its loop there and parameter writes belong
     there; nothing here is safe to call from processBlock.
 */
-class ApvtsEqAccess final : public agent::EqAccess
+class ApvtsEqAccess final : public agent::EqAccess,
+                            public agent::DynamicsAccess,
+                            public agent::PluginAccess
 {
 public:
     /** The capture buffer is the plugin.s memory of what played: measuring reads
@@ -34,10 +36,21 @@ public:
     */
     ApvtsEqAccess (juce::AudioProcessorValueTreeState&, const dsp::CaptureBuffer&);
 
+    /** The three interfaces bundled for the tools and the agent loop. One object
+        implements all of them, so this is a convenience rather than a wiring
+        decision - but the tools only ever see the three seams, not this class.
+    */
+    agent::ToolContext toolContext() noexcept { return { *this, *this, *this }; }
+
     //--- agent::EqAccess ------------------------------------------------------
     agent::BandStates readBands() const override;
     void              writeBand (int index, const agent::BandState&) override;
 
+    //--- agent::DynamicsAccess ------------------------------------------------
+    agent::DynamicsState readDynamics() const override;
+    void                 writeDynamics (const agent::DynamicsState&) override;
+
+    //--- agent::PluginAccess --------------------------------------------------
     bool isBypassed() const override;
     void setBypassed (bool) override;
 

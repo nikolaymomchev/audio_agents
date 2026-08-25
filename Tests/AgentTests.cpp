@@ -78,8 +78,20 @@ namespace
     /** Stands in for the parameter tree, so the tools can be driven without an
         AudioProcessor.
     */
-    struct FakeEq final : EqAccess
+    struct FakeEq final : EqAccess,
+                          DynamicsAccess,
+                          PluginAccess
     {
+        /** What a tool call is run against. One fake implements all three seams,
+            the same way the parameter tree does on the plugin side.
+        */
+        ToolContext context() noexcept { return { *this, *this, *this }; }
+
+        DynamicsState dynamics {};
+
+        DynamicsState readDynamics() const override                   { return dynamics; }
+        void          writeDynamics (const DynamicsState& d) override { dynamics = d; }
+
         BandStates              bands {};
         bool                    bypassed      = false;
         std::vector<BandStates> undoStack;
@@ -318,7 +330,7 @@ int main()
                 { "region": "mud", "shape": "bell", "gain_db": -2.5, "q": 1.4 }
             ],
             "rationale": "Lift the top, clear the middle."
-        })"), eq);
+        })"), eq.context());
 
         check (! result.isError, "a two-move call succeeds");
         check (result.changedParameters, "and reports that it changed something");
@@ -339,25 +351,25 @@ int main()
     {
         FakeEq eq;
 
-        check (executeTool ("adjust_eq", parseInput (R"({"moves": [], "rationale": "x"})"), eq).isError,
+        check (executeTool ("adjust_eq", parseInput (R"({"moves": [], "rationale": "x"})"), eq.context()).isError,
                "an empty move list is an error");
 
         check (executeTool ("adjust_eq", parseInput (
-                   R"({"moves":[{"region":"nowhere","shape":"bell","gain_db":3}],"rationale":"x"})"), eq).isError,
+                   R"({"moves":[{"region":"nowhere","shape":"bell","gain_db":3}],"rationale":"x"})"), eq.context()).isError,
                "an unknown region is an error rather than a crash");
 
         check (executeTool ("adjust_eq", parseInput (
-                   R"({"moves":[{"region":"air","shape":"comb","gain_db":3}],"rationale":"x"})"), eq).isError,
+                   R"({"moves":[{"region":"air","shape":"comb","gain_db":3}],"rationale":"x"})"), eq.context()).isError,
                "an unknown shape is an error rather than a crash");
 
-        check (executeTool ("undo_last_move", juce::var(), eq).isError,
+        check (executeTool ("undo_last_move", juce::var(), eq.context()).isError,
                "undo with nothing to undo is an error the model can read");
 
-        check (executeTool ("no_such_tool", juce::var(), eq).isError, "an unknown tool is an error");
+        check (executeTool ("no_such_tool", juce::var(), eq.context()).isError, "an unknown tool is an error");
 
         // center_hz overrides the region, which is what "cut at 3 kHz exactly" needs.
         executeTool ("adjust_eq", parseInput (
-            R"({"moves":[{"region":"mid","center_hz":3000,"shape":"bell","gain_db":-3}],"rationale":"x"})"), eq);
+            R"({"moves":[{"region":"mid","center_hz":3000,"shape":"bell","gain_db":-3}],"rationale":"x"})"), eq.context());
 
         bool found = false;
 
@@ -367,9 +379,97 @@ int main()
 
         check (found, "center_hz overrides the region's centre");
 
-        executeTool ("set_bypass", parseInput (R"({"bypassed": true})"), eq);
+        executeTool ("set_bypass", parseInput (R"({"bypassed": true})"), eq.context());
         check (eq.bypassed, "set_bypass works");
-        check (describeCurrentSettings (eq).contains ("bypassed"), "and the settings summary says so");
+        check (describeCurrentSettings (eq.context()).contains ("bypassed"), "and the settings summary says so");
+    }
+
+    //--- adjust_dynamics ------------------------------------------------------
+    {
+        /*
+            The compressor's tool is absolute where the EQ's is additive, which is
+            the single most consequential difference between the two and the one a
+            model is most likely to get wrong. These checks are about that: values
+            replace, omissions are left alone, and a call that changes nothing is
+            an error rather than a quiet success.
+        */
+        FakeEq eq;
+
+        check (describeCurrentSettings (eq.context()).contains ("Compressor: off"),
+               "the compressor starts off, and the settings say so");
+
+        const auto first = executeTool ("adjust_dynamics", parseInput (
+            R"({"threshold_db": -24, "ratio": 3, "rationale": "levelling the vocal"})"), eq.context());
+
+        check (! first.isError, "a dynamics move succeeds");
+        checkClose (eq.dynamics.thresholdDb, -24.0, 0.01, "the threshold is set");
+        checkClose (eq.dynamics.ratio, 3.0, 0.01, "and the ratio");
+        check (eq.dynamics.enabled, "and setting anything switches the compressor on");
+        check (first.content.contains ("switched on"), "which the model is told about");
+        check (first.chipLabel.isNotEmpty(), "a dynamics move leaves a chip");
+
+        checkEqual (static_cast<int> (eq.undoStack.size()), 1, "and takes one undo snapshot");
+        checkEqual (eq.holdCalls, 1, "and anchors one A/B hold");
+
+        // Absolute, and only what was named: the second call must not disturb the
+        // threshold the first one set.
+        const auto second = executeTool ("adjust_dynamics", parseInput (
+            R"({"attack_ms": 30, "rationale": "letting the transient through"})"), eq.context());
+
+        check (! second.isError, "a second move succeeds");
+        checkClose (eq.dynamics.attackMs, 30.0, 0.01, "the attack is set");
+        checkClose (eq.dynamics.thresholdDb, -24.0, 0.01,
+                    "and the threshold it did not mention is left where it was");
+        checkClose (eq.dynamics.ratio, 3.0, 0.01, "as is the ratio");
+
+        // Out of range is clamped and reported, not refused: the intent is clear
+        // even when the number is not reachable.
+        const auto clamped = executeTool ("adjust_dynamics", parseInput (
+            R"({"ratio": 100, "rationale": "squash it"})"), eq.context());
+
+        check (! clamped.isError, "an out-of-range value is not an error");
+        checkClose (eq.dynamics.ratio, 20.0, 0.01, "it is clamped to the range");
+        check (clamped.content.contains ("outside the range"), "and the clamp is reported");
+
+        // A tool call that would change nothing is worse than an error, because
+        // the model believes it worked.
+        check (executeTool ("adjust_dynamics", parseInput (R"({"rationale": "x"})"), eq.context()).isError,
+               "a call with no parameters is an error");
+
+        check (executeTool ("adjust_dynamics", parseInput (
+                   R"({"threshold_db": "quite low", "rationale": "x"})"), eq.context()).isError,
+               "and so is a threshold that is not a number");
+
+        checkClose (eq.dynamics.ratio, 20.0, 0.01,
+                    "a rejected call leaves the settings alone");
+
+        // Switching off must not need every other parameter resent.
+        const auto off = executeTool ("adjust_dynamics", parseInput (
+            R"({"enabled": false, "rationale": "back to flat"})"), eq.context());
+
+        check (! off.isError && ! eq.dynamics.enabled, "enabled false switches it off");
+        checkClose (eq.dynamics.ratio, 20.0, 0.01, "without disturbing its settings");
+
+        check (describeCurrentSettings (eq.context()).contains ("Compressor: off"),
+               "and the settings say so again");
+
+        // Zero is the one out-of-range value that means something.
+        executeTool ("adjust_dynamics", parseInput (
+            R"({"sidechain_hp_hz": 0, "rationale": "no need"})"), eq.context());
+
+        checkClose (eq.dynamics.sidechainHpHz, 0.0, 0.01, "a sidechain of 0 means off");
+
+        executeTool ("adjust_dynamics", parseInput (
+            R"({"sidechain_hp_hz": 80, "rationale": "keep the kick out of it"})"), eq.context());
+
+        checkClose (eq.dynamics.sidechainHpHz, 80.0, 0.01, "and a real frequency is kept");
+
+        check (describeCurrentSettings (eq.context()).contains ("sidechain high-pass"),
+               "which the settings summary mentions");
+
+        // No auto-gain on a dynamics move: the trim it computes is derived from the
+        // EQ curve alone, so calling it here would be a no-op dressed as one.
+        checkEqual (eq.autoGainCalls, 0, "a dynamics move does not touch the auto gain");
     }
 
     //--- Analysis: the fold, the table, the tool ------------------------------
@@ -493,7 +593,7 @@ int main()
     {
         FakeEq eq;
 
-        const auto output = executeTool ("get_analysis", juce::var(), eq);
+        const auto output = executeTool ("get_analysis", juce::var(), eq.context());
 
         check (! output.isError, "get_analysis succeeds with no arguments");
         check (output.content.contains ("post-EQ"), "and defaults to what is leaving the plugin");
@@ -501,14 +601,14 @@ int main()
         check (output.chipLabel.isEmpty() && ! output.changedParameters,
                "measuring is not a move, so it leaves no chip");
 
-        const auto input = executeTool ("get_analysis", parseInput (R"({"where": "input"})"), eq);
+        const auto input = executeTool ("get_analysis", parseInput (R"({"where": "input"})"), eq.context());
 
         check (input.content.contains ("pre-EQ") && input.content.contains ("-14"),
                "and \"input\" reads the other side of the EQ");
 
         eq.audioCaptured = false;
 
-        check (executeTool ("get_analysis", juce::var(), eq).content.contains ("nothing has been captured"),
+        check (executeTool ("get_analysis", juce::var(), eq.context()).content.contains ("nothing has been captured"),
                "a track that has never played is reported as such, not as a dark mix");
     }
 
@@ -516,7 +616,7 @@ int main()
     {
         FakeEq eq;
 
-        check (turnContext (eq, "male vocal").contains ("<analysis>"),
+        check (turnContext (eq.context(), "male vocal").contains ("<analysis>"),
                "the turn context carries the analysis");
         check (! systemPrompt().contains ("Spectrum (dB FS"),
                "and the cached prefix carries none of it");
@@ -527,9 +627,10 @@ int main()
         const auto tools = toolDefinitions();
         const auto* array = tools.getArray();
 
-        check (array != nullptr && array->size() == 5, "five tools are defined");
+        check (array != nullptr && array->size() == 6, "six tools are defined");
 
-        bool sawAdjust = false;
+        bool sawAdjust    = false;
+        bool sawDynamics  = false;
 
         for (const auto& tool : *array)
         {
@@ -566,9 +667,35 @@ int main()
                 check (gain.getProperty ("description", "").toString().contains ("-12"),
                        "the range is stated in the description instead");
             }
+
+            if (name == "adjust_dynamics")
+            {
+                sawDynamics = true;
+
+                const auto required = schema.getProperty ("required", {});
+
+                // Everything except the rationale is optional, because the tool
+                // sets only what it is given and leaves the rest alone.
+                check (required.isArray() && required.size() == 1,
+                       "adjust_dynamics requires only a rationale");
+
+                const auto properties = schema.getProperty ("properties", {});
+
+                for (const auto* key : { "threshold_db", "ratio", "attack_ms", "release_ms",
+                                         "knee_db", "makeup_db", "sidechain_hp_hz" })
+                    check (properties.hasProperty (key),
+                           (juce::String ("adjust_dynamics takes ") + key).toStdString());
+
+                // The additive/absolute split is the one thing a model can get
+                // catastrophically wrong across the two tools, so both descriptions
+                // have to say which they are.
+                check (tool.getProperty ("description", "").toString().contains ("ABSOLUTE"),
+                       "and says out loud that its values are absolute");
+            }
         }
 
         check (sawAdjust, "adjust_eq is among them");
+        check (sawDynamics, "and so is adjust_dynamics");
 
         // Whatever we build has to survive a round trip through JSON.
         check (juce::JSON::parse (juce::JSON::toString (tools)).isArray(),
@@ -621,7 +748,7 @@ int main()
             never going to need.
         */
         FakeEq fakeEq;
-        ChatAgent saved { fakeEq };
+        ChatAgent saved { fakeEq.context() };
 
         saved.fromState (juce::JSON::parse (R"({
             "transcript": [
@@ -646,7 +773,7 @@ int main()
         check (saved.getModel() == "llama3.1", "and the model is not reset to the provider default");
 
         // What reopening a project does: state out of one instance and into another.
-        ChatAgent reloaded { fakeEq };
+        ChatAgent reloaded { fakeEq.context() };
         reloaded.fromState (saved.toState());
 
         checkEqual (static_cast<int> (reloaded.getTranscript().size()), 3, "a second trip changes nothing");
@@ -884,7 +1011,7 @@ int main()
         const auto rejects = [] (const char* json, const char* mustMention)
         {
             FakeEq eq;
-            const auto result = executeTool ("adjust_eq", parseInput (json), eq);
+            const auto result = executeTool ("adjust_eq", parseInput (json), eq.context());
 
             check (result.isError, std::string ("rejected: ") + mustMention);
             check (result.content.containsIgnoreCase (mustMention),
@@ -906,7 +1033,7 @@ int main()
         {
             FakeEq eq;
             const auto ok = executeTool ("adjust_eq",
-                parseInput (R"({"moves":[{"region":"sub","shape":"high_pass"}],"rationale":"x"})"), eq);
+                parseInput (R"({"moves":[{"region":"sub","shape":"high_pass"}],"rationale":"x"})"), eq.context());
 
             check (! ok.isError, "a high_pass needs no gain_db");
             checkEqual (enabledBandCount (eq.bands), 1, "and still lands");
@@ -918,7 +1045,7 @@ int main()
             FakeEq eq;
             const auto partial = executeTool ("adjust_eq", parseInput (
                 R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":2},
-                             {"region":"nowhere","shape":"bell","gain_db":2}],"rationale":"x"})"), eq);
+                             {"region":"nowhere","shape":"bell","gain_db":2}],"rationale":"x"})"), eq.context());
 
             check (! partial.isError, "a partial success is not flagged as an error");
             checkEqual (enabledBandCount (eq.bands), 1, "the good move landed");

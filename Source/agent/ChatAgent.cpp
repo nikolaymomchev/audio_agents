@@ -75,8 +75,8 @@ namespace
 }
 
 //==============================================================================
-ChatAgent::ChatAgent (EqAccess& eqAccess)
-    : eq (eqAccess)
+ChatAgent::ChatAgent (ToolContext toolContext)
+    : tools (toolContext)
 {
 }
 
@@ -234,7 +234,7 @@ Transcript ChatAgent::buildMessages() const
 
         if (! isToolResultTurn (*turn))
         {
-            const auto context = turnContext (eq, trackDescription);
+            const auto context = turnContext (tools, trackDescription);
 
             if (context.isNotEmpty())
                 turn->content.insert (turn->content.begin(), ContentBlock::makeText (context));
@@ -300,7 +300,7 @@ void ChatAgent::handleResponse (Response response)
         if (block.type != ContentBlock::Type::toolUse)
             continue;
 
-        const auto result = executeTool (block.toolName, block.input, eq);
+        const auto result = executeTool (block.toolName, block.input, tools);
 
         results.content.push_back (ContentBlock::makeToolResult (block.toolUseId,
                                                                  result.content,

@@ -180,6 +180,40 @@ void ApvtsEqAccess::writeBand (int index, const agent::BandState& state)
     setParameter (params::bandId (index, "enabled"), state.enabled ? 1.0f : 0.0f);
 }
 
+//==============================================================================
+agent::DynamicsState ApvtsEqAccess::readDynamics() const
+{
+    agent::DynamicsState state;
+
+    state.enabled       = readParameter (apvts, params::compEnabledId) > 0.5f;
+    state.thresholdDb   = readParameter (apvts, params::compThresholdId);
+    state.ratio         = readParameter (apvts, params::compRatioId);
+    state.attackMs      = readParameter (apvts, params::compAttackId);
+    state.releaseMs     = readParameter (apvts, params::compReleaseId);
+    state.kneeDb        = readParameter (apvts, params::compKneeId);
+    state.makeupDb      = readParameter (apvts, params::compMakeupId);
+    state.sidechainHpHz = readParameter (apvts, params::compSidechainHpId);
+
+    return state;
+}
+
+void ApvtsEqAccess::writeDynamics (const agent::DynamicsState& state)
+{
+    setParameter (params::compThresholdId,   state.thresholdDb);
+    setParameter (params::compRatioId,       state.ratio);
+    setParameter (params::compAttackId,      state.attackMs);
+    setParameter (params::compReleaseId,     state.releaseMs);
+    setParameter (params::compKneeId,        state.kneeDb);
+    setParameter (params::compMakeupId,      state.makeupDb);
+    setParameter (params::compSidechainHpId, state.sidechainHpHz);
+
+    // Enabled last, for the same reason a band is: the compressor comes on
+    // already set the way it was asked for, rather than switching on at its old
+    // settings and audibly moving to the new ones.
+    setParameter (params::compEnabledId, state.enabled ? 1.0f : 0.0f);
+}
+
+//==============================================================================
 void ApvtsEqAccess::setParameter (const juce::String& id, float value)
 {
     auto* parameter = apvts.getParameter (id);

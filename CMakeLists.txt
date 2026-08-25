@@ -50,6 +50,7 @@ target_sources(AudioAgents PRIVATE
     Source/ApvtsEqAccess.cpp
     Source/Parameters.cpp
     Source/dsp/CaptureBuffer.cpp
+    Source/dsp/CompressorModule.cpp
     Source/dsp/EqModule.cpp
     Source/dsp/OfflineAnalysis.cpp
     Source/dsp/SpectrumAnalyser.cpp
@@ -91,6 +92,23 @@ target_link_libraries(AudioAgents
 # a couple of seconds without an audio device or a host.
 add_executable(BiquadTests Tests/BiquadTests.cpp)
 target_include_directories(BiquadTests PRIVATE Source)
+
+# The compressor needs juce_audio_basics for AudioBuffer and SmoothedValue, so it
+# is a JUCE console app rather than a bare executable like BiquadTests. No FFT, no
+# audio device, no host.
+juce_add_console_app(CompressorTests PRODUCT_NAME "CompressorTests")
+target_sources(CompressorTests PRIVATE
+    Tests/CompressorTests.cpp
+    Source/dsp/CompressorModule.cpp)
+target_include_directories(CompressorTests PRIVATE Source)
+target_compile_definitions(CompressorTests PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(CompressorTests
+    PRIVATE juce::juce_audio_basics
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
 
 # The analyser needs juce_dsp for the FFT, so it is a JUCE console app rather
 # than a bare executable.
@@ -173,6 +191,7 @@ target_link_libraries(ChatProbe
             juce::juce_recommended_warning_flags)
 
 enable_testing()
-add_test(NAME biquad   COMMAND BiquadTests)
-add_test(NAME spectrum COMMAND SpectrumTests)
-add_test(NAME agent    COMMAND AgentTests)
+add_test(NAME biquad     COMMAND BiquadTests)
+add_test(NAME spectrum   COMMAND SpectrumTests)
+add_test(NAME agent      COMMAND AgentTests)
+add_test(NAME compressor COMMAND CompressorTests)

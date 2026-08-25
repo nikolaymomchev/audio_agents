@@ -14,7 +14,7 @@ cmake --build build --config Debug --target AudioAgents_All
 ctest --test-dir build -C Debug
 ```
 
-Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `SpectrumTests`,
+Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `SpectrumTests`, `CompressorTests`,
 `AgentTests`, `ChatProbe`. The VST3 auto-installs to
 `%LOCALAPPDATA%\Programs\Common\VST3` on build — the JUCE default is `Program Files` and
 needs elevation, so `CMakeLists.txt` overrides it.
@@ -43,10 +43,13 @@ ChatProbe --provider anthropic --prompt "..." --track "male vocal"
 ```
 Source/
   PluginProcessor/Editor      the shell; owns apvts, ApvtsEqAccess and ChatAgent
-  ApvtsEqAccess.{h,cpp}       bridges agent::EqAccess to the parameter tree
-  Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q) + trim + bypass
+  ApvtsEqAccess.{h,cpp}       implements all three agent access seams over the tree
+  Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q), 8 comp
+                              params, trim, bypass
   dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
   dsp/EqModule, SpectrumAnalyser  the display.s live meter, drained by the processors timer
+  dsp/CompressorModule        feedforward, soft knee, stereo-linked, program-dependent
+                              release; computeReductionDb is the shared gain law
   dsp/CaptureBuffer           10 s of pre-EQ audio, written while signal or transport says
                               audio is flowing
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
@@ -61,11 +64,12 @@ Source/
     OpenAiWire.{h,cpp}        OpenAI /v1/chat/completions format
     LlmClient.{h,cpp}         one thread, retries, dispatches to a wire by provider
     ChatAgent.{h,cpp}         the loop: send -> tool_use -> execute -> tool_result -> repeat
-    Tools.{h,cpp}             tool schemas, validation, executors, EqAccess interface
+    Tools.{h,cpp}             tool schemas, validation, executors; the EqAccess /
+                              DynamicsAccess / PluginAccess seams and ToolContext
     BandAllocator.{h,cpp}     region -> band slot; folds repeats into one band
     SystemPrompt.{h,cpp}      fixed prompt + volatile per-turn context
     ApiKeyStore.{h,cpp}       per-provider keys in user app-data
-Tests/                        BiquadTests, SpectrumTests, AgentTests, ChatProbe
+Tests/                        BiquadTests, SpectrumTests, AgentTests, CompressorTests, ChatProbe
 ```
 
 ## Things that will bite you
@@ -82,6 +86,22 @@ characters, or `juce::String::fromUTF8`. Comments are fine.
 **Gains are additive**, so a partially-failed `adjust_eq` must NOT come back as
 `is_error` — a model that retries the whole call would apply the successful moves twice.
 `Tools.cpp` reports which moves failed and tells the model not to resend the rest.
+
+**`adjust_dynamics` is the opposite: absolute.** Each value replaces what was there and
+anything omitted is left alone, because ratios do not stack and there is no sum of two
+attack times. The failure rule inverts with it — setting a threshold twice lands in the
+same place, so a rejected dynamics call *can* safely be an error. Both tool descriptions
+say which behaviour is theirs; if one is ever reworded, reword the other.
+
+**A dynamics move enables the compressor.** It ships disabled, so setting a threshold on a
+switched-off compressor would change nothing, report success and leave the model believing
+it worked — the same silent no-op a zero-gain EQ move would be. Sending `enabled: false`
+explicitly still switches it off.
+
+**Parameters glide for 50 ms**, which will break any DSP step-response test written the
+obvious way: `prepare()` seeds the smoothers at their targets, `setSettings()` ramps to
+them. A test that prepares first and sets after is measuring the parameter ramp and the
+envelope together. `CompressorTests` sets settings *before* prepare for exactly this reason.
 
 **Never gate capture on the transport alone.** `processBlock` keeps being called with the
 transport stopped in most hosts (Cubase suspends only after 12 s; Logic stops entirely), and
@@ -166,6 +186,25 @@ Step 6 is calibration, which needs ears rather than tests: does the model reach 
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
 live turns through ChatProbe.
 
-Stage 4 is the compressor - see `STAGE4.md`. The DSP is the small half; the stage is really
-about what a second module costs the agent layer, and it opens by splitting `EqAccess` into
-band access, dynamics access and plugin-wide services.
+Stage 4 (the compressor) is through steps 1, 2, 3 and 5 of seven - see `STAGE4.md`. The
+compressor exists, is in the chain, and the agent can drive it; all four suites pass.
+
+`EqAccess` has been split into `EqAccess` (bands), `DynamicsAccess` (the compressor) and
+`PluginAccess` (undo, A/B, bypass, measurement), bundled as a `ToolContext` that
+`executeTool` and `turnContext` take. `ApvtsEqAccess` implements all three and hands one
+out through `toolContext()`; the two test fakes do the same.
+
+`dsp/CompressorModule` is feedforward with a soft knee, stereo-linked, and its release
+stretches with how hard it has been working. `computeReductionDb` is a static gain law
+shared by the tests, and later by the transfer curve and the offline pass, so those cannot
+drift apart. Eight parameters sit in the tree, so automation, session state, undo and A/B
+all came along free.
+
+**Still to do in stage 4:** step 4, the view - there are tabs, a transfer curve and a gain
+reduction meter in `DESIGN.md` §2.2 and none of them are built, so the compressor is
+currently invisible in the plugin's own window and reachable only through the chat, the
+host's generic UI, or automation. Then step 6 (gain reduction in the analysis, and the
+measurement-based auto-gain that makeup gain now makes necessary) and step 7 (calibration).
+
+The `applyAutoGain` comment about weighting by what is playing is still outstanding, and a
+dynamics move deliberately does not call it - see the comment in `executeAdjustDynamics`.

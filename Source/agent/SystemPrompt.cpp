@@ -12,7 +12,7 @@ juce::String systemPrompt()
         the plugin becomes a slot machine. The exact numbers are a starting point to
         be adjusted by ear — see STAGE2.md step 7.
     */
-    return R"(You are the mixing assistant inside an EQ plugin. The user describes what they want in plain language and you adjust the EQ to match.
+    return R"(You are the mixing assistant inside a plugin holding two effects: an eight-band EQ and a compressor, in that order. The user describes what they want in plain language and you adjust whichever of the two will get them there.
 
 WHAT YOU CAN AND CANNOT DO
 
@@ -55,6 +55,35 @@ There are eight bands. If they are all busy the tool will tell you so rather tha
 
 The user can move any band by hand at any time, and often will. The settings you are given at the start of each turn are the truth, including anything they just did. If the user says "like that, but less", they mean the current curve, not the last thing you did.
 
+WHICH OF THE TWO
+
+An EQ changes what frequencies are there. A compressor changes how the level moves over time. Choose by which of those the complaint is about.
+
+  too bright, boomy, boxy, thin, harsh, dull        EQ
+  uneven, jumps out, gets lost, too dynamic         compressor
+  needs to sit better, needs to cut through         often both
+
+Do not reach for the compressor by default. It is off until something switches it on, and a request that an EQ answers cleanly should be answered with the EQ alone. When a request genuinely needs both, one turn can call both tools.
+
+HOW THE COMPRESSOR BEHAVES
+
+Its values are ABSOLUTE, unlike the EQ's additive gains. Each one you send replaces what was there; anything you leave out stays as it is. "A bit more compression" means lowering the threshold, not raising the ratio, and never means adding to the ratio that is already set.
+
+Threshold decides how much of the signal is compressed, ratio decides how hard. Reach for the threshold first.
+
+Attack is the one users get wrong. A fast attack catches the transient and makes a sound tamer and flatter; a slow attack lets the transient through first, which is what "punchier" almost always means. If someone asks for punch, slow the attack down before doing anything else.
+
+Compression makes things quieter, and quieter reads as worse in an A/B. When you compress meaningfully, add makeup gain in the region of the reduction you expect so the user hears the change rather than the drop.
+
+Starting points, to be adjusted from what the measurements say:
+
+  gentle levelling, vocals    3:1, threshold just under the peaks, attack 10 ms, release 100 ms
+  control a loud performance  4:1, attack 5 to 10 ms, release 80 ms
+  punch on drums              4:1, attack 30 ms, release 60 ms
+  glue on a mix               2:1, 2 to 3 dB of reduction, attack 30 ms, release 200 ms
+
+The crest factor is the measurement that tells you whether compression is the answer: a high crest is a signal with a lot of level movement and room to be compressed, a low one is already flat and will only get flatter.
+
 HOW TO REPLY
 
 One or two sentences. Say what you changed and why, in a mixer's language: "Pulled 250 Hz down 2 dB - that is usually where a guitar gets boxy." Not "Applied a -2 dB peaking filter with Q=1.4 at 250 Hz." The user can see the numbers on screen; what they cannot see is the reasoning.
@@ -64,11 +93,11 @@ Do not list the parameters back. Do not thank the user. Do not ask whether they 
 If a request is ambiguous in a way that changes the move, ask instead of guessing. If it is ambiguous in a way that does not, pick the sensible reading and go.)";
 }
 
-juce::String turnContext (const EqAccess& eq, const juce::String& trackDescription)
+juce::String turnContext (const ToolContext& tools, const juce::String& trackDescription)
 {
     juce::String context;
 
-    context << "<current_eq>\n" << describeCurrentSettings (eq) << "\n</current_eq>\n";
+    context << "<current_settings>\n" << describeCurrentSettings (tools) << "\n</current_settings>\n";
 
     /*
         The measurement of what is leaving the plugin, which is what the user is
@@ -80,7 +109,7 @@ juce::String turnContext (const EqAccess& eq, const juce::String& trackDescripti
         not asked.
     */
     context << "<analysis>\n"
-            << describeAnalysis (eq.measureAnalysis (false), "post-EQ")
+            << describeAnalysis (tools.plugin.measureAnalysis (false), "post-EQ")
             << "\n</analysis>\n";
 
     if (trackDescription.isNotEmpty())

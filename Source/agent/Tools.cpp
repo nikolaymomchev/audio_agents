@@ -80,6 +80,14 @@ namespace
         return property;
     }
 
+    juce::var booleanProperty (const juce::String& description)
+    {
+        juce::var property;
+        newObject (property)->setProperty ("type", "boolean");
+        property.getDynamicObject()->setProperty ("description", description);
+        return property;
+    }
+
     juce::var enumProperty (const juce::StringArray& values, const juce::String& description)
     {
         juce::var property;
@@ -240,8 +248,64 @@ juce::var toolDefinitions()
             "Apply EQ moves. Gains are ADDITIVE to the current curve, so a second small "
             "move in the same region grows the band that is already there rather than "
             "stacking a new one. Prefer named regions over raw Hz unless the user names a "
-            "frequency. Prefer cuts to boosts. Never exceed 6 dB in a single move.",
+            "frequency. Prefer cuts to boosts. Never exceed 6 dB in a single move. "
+            "Note that adjust_dynamics works the other way round - it sets values rather "
+            "than adding to them.",
             makeSchemaObject (properties, { "moves", "rationale" })));
+    }
+
+    //--- adjust_dynamics ------------------------------------------------------
+    {
+        juce::var properties;
+        auto* propertiesObject = newObject (properties);
+
+        propertiesObject->setProperty ("threshold_db", numberProperty (
+            "Level in dB FS where compression starts, -60 to 0. Lower catches more of "
+            "the signal. This is the control that means \"more compression\"."));
+
+        propertiesObject->setProperty ("ratio", numberProperty (
+            "How hard it holds above the threshold, 1 to 20. 2 is gentle levelling, 4 is "
+            "ordinary control, 8 or more is obvious. 1 does nothing."));
+
+        propertiesObject->setProperty ("attack_ms", numberProperty (
+            "How fast it clamps down, 0.1 to 200 ms. Fast catches transients and makes a "
+            "sound tamer; slow lets the attack through first and is what makes a hit "
+            "sound punchier."));
+
+        propertiesObject->setProperty ("release_ms", numberProperty (
+            "How fast it lets go, 5 to 2000 ms. Too fast pumps, too slow leaves the "
+            "level held down between hits. The release also stretches on its own when "
+            "the compressor has been working hard, so it is more forgiving than the "
+            "number alone suggests."));
+
+        propertiesObject->setProperty ("knee_db", numberProperty (
+            "Width of the soft knee in dB, 0 to 24. 0 is abrupt, 6 is usual, 12 or more "
+            "makes the onset gradual and is easier to get away with on vocals."));
+
+        propertiesObject->setProperty ("makeup_db", numberProperty (
+            "Gain added after compression, -12 to 24 dB, to bring the level back up to "
+            "where it was. Compression makes things quieter; without makeup the user "
+            "hears the change as \"worse\"."));
+
+        propertiesObject->setProperty ("sidechain_hp_hz", numberProperty (
+            "High-pass on the detector only, 20 to 500 Hz, or 0 for off. Stops a kick or "
+            "a bass note from ducking the whole track. It never filters the audio."));
+
+        propertiesObject->setProperty ("enabled", booleanProperty (
+            "Rarely needed. Setting any other parameter turns the compressor on by "
+            "itself; send false to switch it off without changing its settings."));
+
+        propertiesObject->setProperty ("rationale", stringProperty (
+            "One sentence explaining the move, shown to the user. Say what you changed "
+            "and why, in a mixer's language, not a compressor designer's."));
+
+        tools.add (makeTool ("adjust_dynamics",
+            "Set the compressor. Unlike adjust_eq these values are ABSOLUTE - each one "
+            "replaces what was there, and anything you leave out is left alone. Send only "
+            "the parameters you mean to change. \"A bit more compression\" is a lower "
+            "threshold, not a higher ratio. The compressor turns on automatically when "
+            "you set anything, and starts disabled otherwise.",
+            makeSchemaObject (properties, { "rationale" })));
     }
 
     //--- get_current_settings -------------------------------------------------
@@ -250,9 +314,9 @@ juce::var toolDefinitions()
         newObject (properties);
 
         tools.add (makeTool ("get_current_settings",
-            "Read the EQ's current bands. The settings are already included at the start "
-            "of each turn, so only call this after making changes and needing to see the "
-            "result.",
+            "Read the current EQ bands and compressor settings. They are already included "
+            "at the start of each turn, so only call this after making changes and needing "
+            "to see the result.",
             makeSchemaObject (properties, {})));
     }
 
@@ -315,9 +379,29 @@ juce::var toolDefinitions()
 }
 
 //==============================================================================
-juce::String describeCurrentSettings (const EqAccess& eq)
+static juce::String describeDynamics (const DynamicsState& dynamics)
 {
-    const auto bands = eq.readBands();
+    if (! dynamics.enabled)
+        return "Compressor: off.";
+
+    juce::String line = "Compressor: " + juce::String (dynamics.ratio, 1) + ":1 above "
+                      + juce::String (dynamics.thresholdDb, 1) + " dB, attack "
+                      + juce::String (dynamics.attackMs, 1) + " ms, release "
+                      + juce::String (juce::roundToInt (dynamics.releaseMs)) + " ms, knee "
+                      + juce::String (dynamics.kneeDb, 1) + " dB";
+
+    if (! juce::approximatelyEqual (dynamics.makeupDb, 0.0f))
+        line += ", makeup " + formatDb (dynamics.makeupDb);
+
+    if (dynamics.sidechainHpHz >= 20.0f)
+        line += ", sidechain high-pass at " + formatHz (dynamics.sidechainHpHz);
+
+    return line + ".";
+}
+
+juce::String describeCurrentSettings (const ToolContext& tools)
+{
+    const auto bands = tools.eq.readBands();
 
     juce::StringArray lines;
 
@@ -344,7 +428,9 @@ juce::String describeCurrentSettings (const EqAccess& eq)
     if (lines.isEmpty())
         lines.add ("The EQ is flat - no bands are active.");
 
-    if (eq.isBypassed())
+    lines.add (describeDynamics (tools.dynamics.readDynamics()));
+
+    if (tools.plugin.isBypassed())
         lines.add ("The plugin is currently bypassed.");
 
     return lines.joinIntoString ("\n");
@@ -503,7 +589,7 @@ namespace
         return true;
     }
 
-    ToolResult executeAdjustEq (const juce::var& input, EqAccess& eq)
+    ToolResult executeAdjustEq (const juce::var& input, const ToolContext& tools)
     {
         const auto* moves = input.getProperty ("moves", {}).getArray();
 
@@ -513,7 +599,7 @@ namespace
         // Work against a local copy that is updated as we go. Without this, two
         // moves in the same call would each see the same free slots and both claim
         // the same band — the second silently overwriting the first.
-        auto bands = eq.readBands();
+        auto bands = tools.eq.readBands();
 
         juce::StringArray applied;
         juce::StringArray chips;
@@ -554,17 +640,17 @@ namespace
 
             if (! snapshotTaken)
             {
-                eq.snapshotForUndo();
+                tools.plugin.snapshotForUndo();
 
                 // Same instant, different purpose: undo discards the move, the A/B
                 // hold keeps it and lets the user flip back to how it sounded before.
-                eq.holdComparisonState();
+                tools.plugin.holdComparisonState();
 
                 snapshotTaken = true;
             }
 
             bands[static_cast<size_t> (allocation.band)] = allocation.result;
-            eq.writeBand (allocation.band, allocation.result);
+            tools.eq.writeBand (allocation.band, allocation.result);
             changed = true;
 
             applied.add (BandAllocator::describe (allocation));
@@ -578,7 +664,7 @@ namespace
         }
 
         if (changed)
-            eq.applyAutoGain();
+            tools.plugin.applyAutoGain();
 
         ToolResult result;
         result.content           = applied.joinIntoString ("\n");
@@ -602,23 +688,183 @@ namespace
         }
         else if (rejected > 0)
         {
-            result.content += "\nThe other moves were applied. Do not send them again — "
+            result.content += "\nThe other moves were applied. Do not send them again - "
                               "gains are additive and they would be applied twice.";
         }
 
         return result;
     }
+
+    //==========================================================================
+    /** Reads one dynamics parameter if the model sent it, clamps it to range, and
+        says so when clamping changed the value.
+
+        Clamped rather than refused, which is the opposite of what parseMove does
+        with an out-of-range frequency. The reason is that these values are
+        absolute: a threshold of -80 asks for something the plugin cannot do but
+        leaves no doubt about the intent, and landing on -60 is what the user
+        asked for as nearly as the plugin can manage. An out-of-range EQ centre,
+        by contrast, is usually a misunderstanding worth sending back.
+    */
+    bool readDynamicsValue (const juce::var& input,
+                            const char*      key,
+                            float            lowest,
+                            float            highest,
+                            const juce::String& unit,
+                            float&           value,
+                            juce::StringArray& notes,
+                            juce::String&    error)
+    {
+        const auto sent = input.getProperty (key, {});
+
+        if (sent.isVoid())
+            return false;
+
+        if (! isNumber (sent))
+        {
+            error = juce::String (key) + " must be a number, not "
+                  + (sent.isString() ? "the string \"" + sent.toString() + "\""
+                                     : sent.toString()) + ".";
+            return false;
+        }
+
+        const auto requested = static_cast<float> (static_cast<double> (sent));
+
+        if (! std::isfinite (requested))
+        {
+            error = juce::String (key) + " is not a finite number.";
+            return false;
+        }
+
+        value = std::clamp (requested, lowest, highest);
+
+        if (! juce::approximatelyEqual (value, requested))
+            notes.add (juce::String (key) + " " + juce::String (requested, 1) + unit
+                       + " is outside the range this compressor covers; it was set to "
+                       + juce::String (value, 1) + unit + ".");
+
+        return true;
+    }
+
+    ToolResult executeAdjustDynamics (const juce::var& input, const ToolContext& tools)
+    {
+        auto state = tools.dynamics.readDynamics();
+
+        juce::StringArray notes;
+        juce::String      error;
+
+        auto changedAnything = false;
+
+        //--- the parameters ---------------------------------------------------
+        const auto read = [&] (const char* key, float lowest, float highest, const juce::String& unit, float& target)
+        {
+            if (error.isNotEmpty())
+                return;
+
+            if (readDynamicsValue (input, key, lowest, highest, unit, target, notes, error))
+                changedAnything = true;
+        };
+
+        read ("threshold_db",    -60.0f,    0.0f, " dB", state.thresholdDb);
+        read ("ratio",             1.0f,   20.0f, ":1",  state.ratio);
+        read ("attack_ms",         0.1f,  200.0f, " ms", state.attackMs);
+        read ("release_ms",        5.0f, 2000.0f, " ms", state.releaseMs);
+        read ("knee_db",           0.0f,   24.0f, " dB", state.kneeDb);
+        read ("makeup_db",       -12.0f,   24.0f, " dB", state.makeupDb);
+
+        if (error.isEmpty())
+        {
+            // Zero is the one value outside the range that means something: off.
+            const auto sidechain = input.getProperty ("sidechain_hp_hz", {});
+
+            if (! sidechain.isVoid() && isNumber (sidechain)
+                && static_cast<double> (sidechain) <= 0.0)
+            {
+                state.sidechainHpHz = 0.0f;
+                changedAnything     = true;
+            }
+            else
+            {
+                read ("sidechain_hp_hz", 20.0f, 500.0f, " Hz", state.sidechainHpHz);
+            }
+        }
+
+        if (error.isNotEmpty())
+            return errorResult (error + " Nothing was changed.");
+
+        //--- enabled ----------------------------------------------------------
+        const auto enabledVar = input.getProperty ("enabled", {});
+        const auto wasEnabled = state.enabled;
+
+        if (! enabledVar.isVoid())
+        {
+            state.enabled   = static_cast<bool> (enabledVar);
+            changedAnything = changedAnything || state.enabled != wasEnabled;
+        }
+        else if (changedAnything)
+        {
+            /*
+                Setting a threshold on a compressor that is switched off changes
+                nothing audible, reports success, and leaves the model believing it
+                worked - the same silent no-op that a zero-gain EQ move would be.
+                The module starts disabled, so anything the agent sets is a request
+                for it to be doing something.
+            */
+            state.enabled = true;
+        }
+
+        if (! changedAnything)
+            return errorResult ("No compressor parameters were given. Send at least one of "
+                                "threshold_db, ratio, attack_ms, release_ms, knee_db, "
+                                "makeup_db or sidechain_hp_hz.");
+
+        //--- commit -----------------------------------------------------------
+        // Same pairing as an EQ move: undo throws the change away, the A/B hold
+        // keeps it and lets the user flip back to how it sounded before.
+        tools.plugin.snapshotForUndo();
+        tools.plugin.holdComparisonState();
+
+        tools.dynamics.writeDynamics (state);
+
+        /*
+            No applyAutoGain here, deliberately. The trim it sets is computed from
+            the EQ curve alone, so on a dynamics move it would recompute the same
+            number it already had. Level-matching a compressor means measuring the
+            loudness either side of it, which is stage 4 step 6.
+        */
+
+        ToolResult result;
+        result.content = describeDynamics (state);
+
+        if (! notes.isEmpty())
+            result.content += "\n" + notes.joinIntoString ("\n");
+
+        if (! wasEnabled && state.enabled && enabledVar.isVoid())
+            result.content += "\nThe compressor was off and has been switched on.";
+
+        result.chipLabel = state.enabled
+                             ? "comp " + juce::String (state.ratio, 1) + ":1 @ "
+                                 + juce::String (state.thresholdDb, 1) + " dB"
+                             : "comp off";
+
+        result.changedParameters = true;
+
+        return result;
+    }
 }
 
-ToolResult executeTool (const juce::String& name, const juce::var& input, EqAccess& eq)
+ToolResult executeTool (const juce::String& name, const juce::var& input, const ToolContext& tools)
 {
     if (name == "adjust_eq")
-        return executeAdjustEq (input, eq);
+        return executeAdjustEq (input, tools);
+
+    if (name == "adjust_dynamics")
+        return executeAdjustDynamics (input, tools);
 
     if (name == "get_current_settings")
     {
         ToolResult result;
-        result.content = describeCurrentSettings (eq);
+        result.content = describeCurrentSettings (tools);
         return result;
     }
 
@@ -631,7 +877,7 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, EqAcce
 
         // Read-only: no chip, no undo snapshot, nothing to revert. Measuring is
         // not a move, and a chip for one would be noise in the transcript.
-        result.content = describeAnalysis (eq.measureAnalysis (preChain),
+        result.content = describeAnalysis (tools.plugin.measureAnalysis (preChain),
                                            preChain ? "pre-EQ" : "post-EQ");
         return result;
     }
@@ -640,9 +886,9 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, EqAcce
     {
         ToolResult result;
 
-        if (eq.undoLastMove())
+        if (tools.plugin.undoLastMove())
         {
-            result.content           = "Undone. Current settings:\n" + describeCurrentSettings (eq);
+            result.content           = "Undone. Current settings:\n" + describeCurrentSettings (tools);
             result.chipLabel         = "undo";
             result.changedParameters = true;
         }
@@ -659,7 +905,7 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, EqAcce
     {
         const auto bypassed = static_cast<bool> (input.getProperty ("bypassed", false));
 
-        eq.setBypassed (bypassed);
+        tools.plugin.setBypassed (bypassed);
 
         ToolResult result;
         result.content           = bypassed ? "The plugin is now bypassed."

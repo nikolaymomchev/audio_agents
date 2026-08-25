@@ -33,9 +33,18 @@ using namespace aa::agent;
 namespace
 {
     //==========================================================================
-    /** The EQ, in memory. Same interface the parameter tree implements. */
-    struct FakeEq final : EqAccess
+    /** The plugin, in memory. Same three interfaces the parameter tree implements. */
+    struct FakeEq final : EqAccess,
+                          DynamicsAccess,
+                          PluginAccess
     {
+        ToolContext context() noexcept { return { *this, *this, *this }; }
+
+        DynamicsState dynamics {};
+
+        DynamicsState readDynamics() const override                   { return dynamics; }
+        void          writeDynamics (const DynamicsState& d) override { dynamics = d; }
+
         BandStates              bands {};
         bool                    bypassed = false;
         std::vector<BandStates> undoStack;
@@ -229,7 +238,7 @@ int main (int argc, char* argv[])
     const auto track    = argumentValue (args, "--track");
 
     FakeEq    eq;
-    ChatAgent agent (eq);
+    ChatAgent agent (eq.context());
 
     agent.setProvider (provider);
     agent.setTrackDescription (track);
@@ -272,7 +281,7 @@ int main (int argc, char* argv[])
 
         auto turn = Turn::userText (prompt);
         turn.content.insert (turn.content.begin(),
-                             ContentBlock::makeText (turnContext (eq, track)));
+                             ContentBlock::makeText (turnContext (eq.context(), track)));
         request.transcript = { turn };
 
         const auto body = LlmClient::buildRequestBody (request);

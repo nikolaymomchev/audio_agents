@@ -37,7 +37,7 @@ public:
         failed          ///< see lastError()
     };
 
-    explicit ChatAgent (EqAccess&);
+    explicit ChatAgent (ToolContext);
     ~ChatAgent() override;
 
     //--- the conversation -----------------------------------------------------
@@ -126,7 +126,7 @@ private:
     */
     static constexpr int maximumToolRounds = 4;
 
-    EqAccess&   eq;
+    ToolContext tools;
     ApiKeyStore keyStore;
     LlmClient   client;
 

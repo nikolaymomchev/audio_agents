@@ -6,6 +6,7 @@
 #include "ApvtsEqAccess.h"
 #include "Parameters.h"
 #include "agent/ChatAgent.h"
+#include "dsp/CompressorModule.h"
 #include "dsp/EqModule.h"
 #include "dsp/CaptureBuffer.h"
 #include "dsp/SpectrumAnalyser.h"
@@ -59,6 +60,11 @@ public:
     */
     aa::ApvtsEqAccess& getEqAccess() noexcept { return eqAccess; }
 
+    /** What the compressor is doing right now, for the meter. Zero when it is
+        disabled, rather than the last reduction it happened to be applying.
+    */
+    float getGainReductionDb() const noexcept { return compressor.getGainReductionDb(); }
+
 private:
     /** Raw atomic pointers, cached once, so the audio thread never does a
         string lookup in the parameter tree.
@@ -73,6 +79,20 @@ private:
     };
 
     std::array<BandParameters, aa::dsp::EqModule::numBands> bandParameters;
+    struct CompressorParameters
+    {
+        std::atomic<float>* enabled     = nullptr;
+        std::atomic<float>* threshold   = nullptr;
+        std::atomic<float>* ratio       = nullptr;
+        std::atomic<float>* attack      = nullptr;
+        std::atomic<float>* release     = nullptr;
+        std::atomic<float>* knee        = nullptr;
+        std::atomic<float>* makeup      = nullptr;
+        std::atomic<float>* sidechainHp = nullptr;
+    };
+
+    CompressorParameters compressorParameters;
+
     std::atomic<float>* outputTrimParameter = nullptr;
     std::atomic<float>* bypassParameter     = nullptr;
 
@@ -82,6 +102,7 @@ private:
     void timerCallback() override;
 
     aa::dsp::EqModule          eq;
+    aa::dsp::CompressorModule  compressor;
     aa::dsp::SpectrumAnalyser  analyser;
 
     /** The last ten seconds of audio that actually played, pre-EQ. Everything the
@@ -93,7 +114,7 @@ private:
     /* Declared after apvts, which is what they are built on: members initialise in
        declaration order, and both of these take a reference to it. */
     aa::ApvtsEqAccess    eqAccess { apvts, capture };
-    aa::agent::ChatAgent agent    { eqAccess };
+    aa::agent::ChatAgent agent    { eqAccess.toolContext() };
 
     /** Untouched copy of the input, kept so bypass can crossfade instead of
         cutting. Sized in prepareToPlay so processBlock never allocates.
