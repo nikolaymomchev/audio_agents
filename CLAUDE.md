@@ -47,7 +47,8 @@ Source/
   Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q) + trim + bypass
   dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
   dsp/EqModule, SpectrumAnalyser  the display.s live meter, drained by the processors timer
-  dsp/CaptureBuffer           10 s of pre-EQ audio, written only while the transport rolls
+  dsp/CaptureBuffer           10 s of pre-EQ audio, written while signal or transport says
+                              audio is flowing
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
                               transients - everything the agent is told
   ui/CurveDisplay, BandStrip, ChatPanel, SettingsPanel
@@ -143,8 +144,8 @@ be reverted, because undo is a LIFO stack of whole-tree snapshots. The user was 
 it would take and said to move on - do not raise it again.
 
 Stage 3 (analysis) is through step 5 of six, and now works off a **capture buffer** rather
-than a meter: ten seconds of pre-EQ audio, stereo, written only while the host transport is
-rolling. Everything the agent is told is measured from that window on demand
+than a meter: ten seconds of pre-EQ audio, stereo, written whenever audio is actually
+flowing. Everything the agent is told is measured from that window on demand
 (`dsp/OfflineAnalysis`), so the plugin can be asked about a part that stopped playing a
 minute ago. What is leaving the plugin is derived by running the current curve over the same
 audio, which is why there is no second live analyser and why "did that move help?" is
@@ -155,10 +156,11 @@ age, and the chat panel shows a `hearing:` line so the user can see what the age
 The line describes only what the numbers support - bandwidth, tilt, level, texture - and
 never guesses at instruments.
 
-Capture is gated on `AudioPlayHead::getIsPlaying`, not on signal level: hosts keep calling
-processBlock with the transport stopped (Cubase suspends only after 12 s, by which time a
-10 s ring has eaten itself), and a level gate cannot tell zeros from a monitored input's
-room tone.
+Capture is gated on signal above -60 dBFS with a one second hold-off **or** the transport
+rolling. Neither test alone is enough: hosts report a parked transport while audio really is
+flowing (monitored input, previewed clip, audition paths, and JUCE's own standalone player,
+which never sets `isPlaying` at all), and a level gate on its own would miss a fade-in too
+quiet to trip the threshold.
 
 Step 6 is calibration, which needs ears rather than tests: does the model reach for the
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
