@@ -54,7 +54,10 @@ Source/
                               audio is flowing
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
                               transients - everything the agent is told
-  ui/CurveDisplay, BandStrip, ChatPanel, SettingsPanel
+  ui/CurveDisplay, BandStrip     the EQ tab: draggable nodes over the spectrum
+  ui/CompressorDisplay, CompressorStrip  the compressor tab: transfer curve with a
+                              draggable knee point, gain reduction meter
+  ui/ChatPanel, SettingsPanel
   agent/
     Message.{h,cpp}           provider-neutral transcript types + state JSON
     Analysis.{h,cpp}          the snapshot the model is told about: 10 bands + crest,
@@ -186,8 +189,9 @@ Step 6 is calibration, which needs ears rather than tests: does the model reach 
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
 live turns through ChatProbe.
 
-Stage 4 (the compressor) is through steps 1, 2, 3 and 5 of seven - see `STAGE4.md`. The
-compressor exists, is in the chain, and the agent can drive it; all four suites pass.
+Stage 4 (the compressor) is through steps 1 to 5 of seven - see `STAGE4.md`. The
+compressor exists, is in the chain, has a view, and the agent can drive it; all four suites
+pass.
 
 `EqAccess` has been split into `EqAccess` (bands), `DynamicsAccess` (the compressor) and
 `PluginAccess` (undo, A/B, bypass, measurement), bundled as a `ToolContext` that
@@ -200,11 +204,23 @@ shared by the tests, and later by the transfer curve and the offline pass, so th
 drift apart. Eight parameters sit in the tree, so automation, session state, undo and A/B
 all came along free.
 
-**Still to do in stage 4:** step 4, the view - there are tabs, a transfer curve and a gain
-reduction meter in `DESIGN.md` §2.2 and none of them are built, so the compressor is
-currently invisible in the plugin's own window and reachable only through the chat, the
-host's generic UI, or automation. Then step 6 (gain reduction in the analysis, and the
-measurement-based auto-gain that makeup gain now makes necessary) and step 7 (calibration).
+Step 4, the view, is in: tabs in the header switch the left-hand panel between the EQ and
+the compressor, and both modules get the same rectangle so nothing moves when you switch.
+`ui/CompressorDisplay` draws a square transfer curve with a draggable knee point - sideways
+is the threshold, downwards is the ratio - over a shaded knee and a dashed unity line, with
+a gain reduction meter and peak hold beside it. `ui/CompressorStrip` matches `BandStrip`'s
+shape. The curve is drawn from `CompressorModule::computeReductionDb`, the same static gain
+law the DSP applies, so the picture cannot drift from the audio.
+
+**The tab is a view, not a mode.** If the agent moves the module you are not looking at,
+its tab lights up; looking at it clears the light. The editor works this out by comparing
+snapshots of the bands and the dynamics state on the agent's change broadcast, which is why
+a move made by hand on the visible tab never raises an alert.
+
+**Still to do in stage 4:** chips do not name the module they moved, so clicking one cannot
+switch tabs - that needs a field on `ContentBlock` and a state-format change, and was left
+out deliberately. Then step 6 (gain reduction in the analysis, and the measurement-based
+auto-gain that makeup gain now makes necessary) and step 7 (calibration).
 
 The `applyAutoGain` comment about weighting by what is playing is still outstanding, and a
 dynamics move deliberately does not call it - see the comment in `executeAdjustDynamics`.

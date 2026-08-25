@@ -60,10 +60,11 @@ public:
     */
     aa::ApvtsEqAccess& getEqAccess() noexcept { return eqAccess; }
 
-    /** What the compressor is doing right now, for the meter. Zero when it is
-        disabled, rather than the last reduction it happened to be applying.
+    /** For the transfer curve and the gain reduction meter. Const: the display
+        reads what it is doing and never sets anything on it - settings reach the
+        module through the parameter tree like everything else.
     */
-    float getGainReductionDb() const noexcept { return compressor.getGainReductionDb(); }
+    const aa::dsp::CompressorModule& getCompressor() const noexcept { return compressor; }
 
 private:
     /** Raw atomic pointers, cached once, so the audio thread never does a

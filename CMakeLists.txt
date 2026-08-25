@@ -56,6 +56,8 @@ target_sources(AudioAgents PRIVATE
     Source/dsp/SpectrumAnalyser.cpp
     Source/ui/BandStrip.cpp
     Source/ui/ChatPanel.cpp
+    Source/ui/CompressorDisplay.cpp
+    Source/ui/CompressorStrip.cpp
     Source/ui/CurveDisplay.cpp
     Source/ui/SettingsPanel.cpp
     # The agent layer. Compiled into the plugin as of the EqAccess bridge: before
