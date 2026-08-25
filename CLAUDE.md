@@ -3,8 +3,8 @@
 A JUCE audio plugin (VST3 + Standalone): a parametric EQ you can talk to. The user says
 "a bit more room at the top" and the EQ moves. Windows/MSVC is the working platform.
 
-Read `DESIGN.md` for the product shape, `STAGE1.md` / `STAGE2.md` / `STAGE3.md` for the staged plan, and
-`EQ_FILTER_RESEARCH.md` for the filter maths.
+Read `DESIGN.md` for the product shape, `STAGE1.md` / `STAGE2.md` / `STAGE3.md` / `STAGE4.md` for the
+staged plan, and `EQ_FILTER_RESEARCH.md` for the filter maths.
 
 ## Build and test
 
@@ -166,4 +166,6 @@ Step 6 is calibration, which needs ears rather than tests: does the model reach 
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
 live turns through ChatProbe.
 
-Stage 4 is a compressor module.
+Stage 4 is the compressor - see `STAGE4.md`. The DSP is the small half; the stage is really
+about what a second module costs the agent layer, and it opens by splitting `EqAccess` into
+band access, dynamics access and plugin-wide services.
