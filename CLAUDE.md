@@ -319,9 +319,14 @@ so applying it twice lands in the same place. The curve-mean estimate survives a
 fallback for when nothing has been captured. **A dynamics move now calls it**, which it
 deliberately did not before: makeup gain otherwise wins every A/B by being louder.
 
-**Still to do in stage 4:** chips do not name the module they moved, so clicking one cannot
-switch tabs - that needs a field on `ContentBlock` and a state-format change. Then step 7,
-calibration, which needs ears rather than tests: run live turns through ChatProbe and see
-whether "punchy", "glue", "tighter" and "squash it" land on the same settings twice. Stage
-3's step 6 is the same job for the spectrum vocabulary and should happen in the same
-session.
+**Chips switch tabs.** Clicking one brings up the module that move touched. Which module
+that is comes from the `tool_use` half of the same call, matched by id the way the chip's
+rationale already was - the transcript already carries the tool name and already saves it,
+so this cost no field on `ContentBlock` and no state-format change, which is what it was
+previously assumed to need. A chip that belongs to neither module - a bypass, or a reset
+that cleared both - is not clickable rather than picking one arbitrarily.
+
+**Still to do in stage 4:** step 7, calibration, which needs ears rather than tests: run
+live turns through ChatProbe and see whether "punchy", "glue", "tighter" and "squash it"
+land on the same settings twice. Stage 3's step 6 is the same job for the spectrum
+vocabulary and should happen in the same session.

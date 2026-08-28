@@ -33,6 +33,12 @@ public:
     */
     std::function<void()> onSettingsRequested;
 
+    /** Raised when the user clicks a chip in the transcript: they want to look at
+        the module that move touched. The editor owns the tabs, so the panel only
+        says which one was asked for.
+    */
+    std::function<void (bool wantsDynamics)> onModuleRequested;
+
     /** Pulls everything back off the agent. Called on any agent change, and by the
         editor after settings are closed.
     */

@@ -52,6 +52,12 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
         resized();
     };
 
+    // Clicking a chip is the user asking to see the move it describes.
+    chatPanel.onModuleRequested = [this] (bool wantsDynamics)
+    {
+        setModule (wantsDynamics ? Module::compressor : Module::eq);
+    };
+
     settingsPanel.onClose = [this]
     {
         settingsPanel.setVisible (false);

@@ -54,19 +54,38 @@ class TranscriptContent final : public juce::Component
 public:
     std::function<void()> onRevert;
 
+    /** A chip was clicked: bring the module it moved to the front. */
+    std::function<void (bool wantsDynamics)> onModuleRequested;
+
     void rebuild (const aa::agent::Transcript& transcript, bool canRevert, int width)
     {
         entries.clear();
         revertButtons.clear();
 
-        // A chip's rationale lives on the tool_use that produced it, so the ids are
-        // collected first and looked up when the matching result comes past.
-        std::map<juce::String, juce::String> rationales;
+        /*
+            A chip is the result half of a tool call; the rationale and the name of
+            the tool live on the tool_use half. Both are collected by id first and
+            looked up when the matching result comes past.
+
+            The tool name is what lets a chip know which module it moved, and it
+            costs nothing to keep: it is already in the transcript and already
+            saved with the session, so no new field and no state-format change.
+        */
+        struct Call
+        {
+            juce::String rationale;
+            juce::String tool;
+            juce::String scope;
+        };
+
+        std::map<juce::String, Call> calls;
 
         for (const auto& turn : transcript)
             for (const auto& block : turn.content)
                 if (block.type == ContentBlock::Type::toolUse)
-                    rationales[block.toolUseId] = block.input.getProperty ("rationale", "").toString();
+                    calls[block.toolUseId] = { block.input.getProperty ("rationale", "").toString(),
+                                               block.toolName,
+                                               block.input.getProperty ("scope", "").toString() };
 
         for (const auto& turn : transcript)
         {
@@ -81,10 +100,21 @@ public:
                 {
                     if (block.chipLabel.isNotEmpty())
                     {
-                        const auto rationale = rationales.count (block.toolUseId) > 0
-                                             ? rationales[block.toolUseId] : juce::String();
+                        const auto call = calls.count (block.toolUseId) > 0 ? calls[block.toolUseId]
+                                                                           : Call {};
 
-                        entries.push_back ({ Entry::Kind::chip, turn.role, block.chipLabel, false, rationale });
+                        Entry entry { Entry::Kind::chip, turn.role, block.chipLabel, false, call.rationale };
+
+                        // A reset that cleared both modules belongs to neither, so it
+                        // stays unclickable rather than picking one arbitrarily.
+                        entry.module = call.tool == "adjust_eq"                             ? Entry::Module::eq
+                                     : call.tool == "adjust_dynamics"                       ? Entry::Module::dynamics
+                                     : call.tool == "reset_settings" && call.scope == "eq"  ? Entry::Module::eq
+                                     : call.tool == "reset_settings" && call.scope == "dynamics"
+                                                                                            ? Entry::Module::dynamics
+                                                                                            : Entry::Module::none;
+
+                        entries.push_back (entry);
                     }
                     else if (block.isError)
                     {
@@ -96,6 +126,28 @@ public:
         }
 
         layOut (width, canRevert);
+    }
+
+    /** Clicking a chip shows the module it moved.
+
+        The transcript is where the user reads what happened, so it is where they
+        reach when they want to look at it - and a chat panel wide enough to hold
+        chips is usually next to the module they are not currently on.
+    */
+    void mouseDown (const juce::MouseEvent& event) override
+    {
+        if (const auto* entry = chipAt (event.getPosition()))
+            if (entry->module != Entry::Module::none && onModuleRequested != nullptr)
+                onModuleRequested (entry->module == Entry::Module::dynamics);
+    }
+
+    juce::MouseCursor getMouseCursor() override
+    {
+        const auto* entry = chipAt (getMouseXYRelative());
+
+        return entry != nullptr && entry->module != Entry::Module::none
+                 ? juce::MouseCursor::PointingHandCursor
+                 : juce::MouseCursor::NormalCursor;
     }
 
     void paint (juce::Graphics& g) override
@@ -138,15 +190,34 @@ private:
     {
         enum class Kind { text, chip };
 
+        /** Which module this chip moved, and so which tab clicking it should
+            bring up. `none` for a chip that belongs to neither - a bypass, or a
+            reset that cleared both.
+        */
+        enum class Module { none, eq, dynamics };
+
         Kind             kind = Kind::text;
         Role             role = Role::user;
         juce::String     text;
         bool             isError = false;
         juce::String     detail;
+        Module           module  = Module::none;
 
         juce::Rectangle<int> bounds;
         juce::Rectangle<int> detailBounds;
     };
+
+    /** The chip under a point, or nullptr. The revert button is a child component
+        and eats its own clicks, so the whole chip rectangle can be the target.
+    */
+    const Entry* chipAt (juce::Point<int> position) const
+    {
+        for (const auto& entry : entries)
+            if (entry.kind == Entry::Kind::chip && entry.bounds.contains (position))
+                return &entry;
+
+        return nullptr;
+    }
 
     int measure (const juce::String& text, int width, float fontSize, int maximumLines) const
     {
@@ -241,6 +312,12 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
     {
         eqAccess.undoLastMove();
         refresh();
+    };
+
+    transcriptContent->onModuleRequested = [this] (bool wantsDynamics)
+    {
+        if (onModuleRequested != nullptr)
+            onModuleRequested (wantsDynamics);
     };
 
     transcriptViewport.setViewedComponent (transcriptContent.get(), false);
