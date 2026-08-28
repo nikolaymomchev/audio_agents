@@ -116,8 +116,9 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     auto shouldCapture = silentSamples < holdOffSamples;
 
-    if (auto* playHead = getPlayHead())
-        if (const auto position = playHead->getPosition())
+    // Not "playHead": AudioProcessor has a member of that name.
+    if (auto* transport = getPlayHead())
+        if (const auto position = transport->getPosition())
             shouldCapture = shouldCapture || position->getIsPlaying();
 
     capture.setCapturing (shouldCapture);

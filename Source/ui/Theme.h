@@ -199,8 +199,10 @@ inline void styleTitle (juce::Label& target)
 */
 inline float readParameter (juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
 {
-    if (auto* value = apvts.getRawParameterValue (id))
-        return value->load();
+    // Named for what it is rather than "value": theme::value is a colour in this
+    // same namespace, and shadowing it warns nine times over in a Release build.
+    if (auto* parameter = apvts.getRawParameterValue (id))
+        return parameter->load();
 
     jassertfalse;
     return 0.0f;
