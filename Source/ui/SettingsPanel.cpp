@@ -6,9 +6,6 @@ using namespace aa::agent;
 
 namespace
 {
-    const juce::Colour panelColour { 0xff161a21 };
-    const juce::Colour fieldColour { 0xff1b1f27 };
-
     void styleCaption (juce::Label& label, const juce::String& text)
     {
         label.setText (text, juce::dontSendNotification);
@@ -18,7 +15,7 @@ namespace
 
     void styleField (juce::TextEditor& field)
     {
-        field.setColour (juce::TextEditor::backgroundColourId, fieldColour);
+        field.setColour (juce::TextEditor::backgroundColourId, theme::field);
         field.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     }
 }
@@ -89,7 +86,7 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
     fastModeButton.onClick = [this] { agent.setFastMode (fastModeButton.getToggleState()); };
     addAndMakeVisible (fastModeButton);
 
-    getKeyLink.setColour (juce::HyperlinkButton::textColourId, juce::Colour { 0xff7aa2d6 });
+    getKeyLink.setColour (juce::HyperlinkButton::textColourId, theme::link);
     getKeyLink.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (getKeyLink);
 
@@ -204,9 +201,9 @@ void SettingsPanel::commitTextFields()
 //==============================================================================
 void SettingsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (panelColour);
+    g.fillAll (theme::chrome);
 
-    g.setColour (juce::Colour { 0xff2a3040 });
+    g.setColour (theme::divider);
     g.drawRect (getLocalBounds(), 1);
 }
 

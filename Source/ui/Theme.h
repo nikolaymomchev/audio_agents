@@ -17,20 +17,88 @@ namespace aa::ui::theme
 {
 
 //--- Palette ------------------------------------------------------------------
-inline const juce::Colour chrome      { 0xff14171c };   // header and strip backgrounds
-inline const juce::Colour panel       { 0xff1b1e24 };   // the plot behind a curve
-inline const juce::Colour control     { 0xff273040 };   // slider track, selected tab
-inline const juce::Colour label       { 0xff6e7787 };   // captions and dim text
-inline const juce::Colour value       { 0xff9fb3c8 };   // a number the user reads
-inline const juce::Colour grid        { 0xff2b303a };
-inline const juce::Colour gridStrong  { 0xff3a414e };
-inline const juce::Colour curve       { 0xff7fd1ff };   // the summed EQ curve, the transfer curve
-inline const juce::Colour band        { 0xff5a86a8 };   // one band's contribution, the knee
-inline const juce::Colour spectrum    { 0xff8fa3b8 };
-inline const juce::Colour meter       { 0xffe08a5a };   // gain being taken away
-inline const juce::Colour boost       { 0xff7fd1a8 };   // gain being added
-inline const juce::Colour unity       { 0xff4a5364 };
-inline const juce::Colour tabAlert    { 0xff3f5d76 };
+/*
+    Warm graphite and amber, on purpose.
+
+    The plugin used to be the blue-grey every dark interface defaults to. It was
+    not chosen so much as arrived at, and it made the thing look like every other
+    dark plugin. This palette is a decision: brown-black panels, cream numbers, and
+    an amber curve that is the brightest thing on the screen, the way the meter is
+    the brightest thing on a piece of outboard.
+
+    Two rules hold the rest together. Nothing is neutral grey - every dark tone
+    carries the same trace of brown, so the window reads as one surface rather than
+    a stack of panels. And saturation is spent on what moves: the curve, the two
+    meter directions and an alerting tab are the only saturated things here, so
+    colour anywhere means something is happening.
+*/
+inline const juce::Colour chrome      { 0xff17140f };   // header and strip backgrounds
+inline const juce::Colour panel       { 0xff1e1a15 };   // the plot behind a curve
+inline const juce::Colour control     { 0xff3a2f22 };   // slider track, selected tab
+inline const juce::Colour label       { 0xff8a7c6a };   // captions and dim text
+inline const juce::Colour value       { 0xffe8d9c0 };   // a number the user reads
+inline const juce::Colour grid        { 0xff2c2620 };
+inline const juce::Colour gridStrong  { 0xff3e362c };
+inline const juce::Colour curve       { 0xffe0a34a };   // the summed EQ curve, the transfer curve
+inline const juce::Colour band        { 0xffa8722f };   // one band's contribution, the knee
+inline const juce::Colour spectrum    { 0xff9a8a76 };
+inline const juce::Colour meter       { 0xffd2603f };   // gain being taken away
+inline const juce::Colour boost       { 0xff9fb06a };   // gain being added
+inline const juce::Colour unity       { 0xff55483a };
+inline const juce::Colour tabAlert    { 0xff6b4a22 };
+
+/*
+    The chat's own surfaces. They sit a shade darker than the plugin's chrome
+    rather than lighter, so the conversation reads as a well the panels sit on top
+    of - and they live here rather than in ChatPanel.cpp because a palette split
+    across two files drifts the first time one of them is edited.
+*/
+inline const juce::Colour chatBackground { 0xff120f0b };
+inline const juce::Colour field          { 0xff241f18 };   // text entry, key field
+inline const juce::Colour divider        { 0xff2a231a };
+inline const juce::Colour chip           { 0xff2b241b };   // a move in the transcript
+inline const juce::Colour chipText       { 0xffd6c7ae };
+inline const juce::Colour body           { 0xffddd0bb };   // what the assistant said
+inline const juce::Colour link           { 0xffd9a55e };
+inline const juce::Colour error          { 0xffd2735f };   // the one red, and it is warm too
+
+//--- Look and feel ------------------------------------------------------------
+/*
+    Everything the palette cannot reach by hand.
+
+    Buttons, combo boxes, popup menus, scrollbars and text editors that nobody
+    gave an explicit colour to fall back on LookAndFeel_V4's own scheme, which is
+    the same cool blue-grey this palette exists to get away from - so the header
+    buttons stayed blue while the panels behind them turned warm. One look and
+    feel on the editor covers every child at once, and anything that does set its
+    own colours still wins.
+*/
+class Look final : public juce::LookAndFeel_V4
+{
+public:
+    Look()
+        : juce::LookAndFeel_V4 ({ chrome,               // window background
+                                  panel,                // widget background
+                                  field,                // menu background
+                                  gridStrong,           // outline
+                                  value,                // default text
+                                  control,              // default fill: a button face
+                                  juce::Colour { 0xfff4e9d8 },   // highlighted text
+                                  band,                 // highlighted fill: a selection
+                                  value })              // menu text
+    {
+        // The few that the scheme has no slot for, and that are visible enough to
+        // give the blue away on their own.
+        setColour (juce::ScrollBar::thumbColourId, control);
+        setColour (juce::Slider::thumbColourId, curve);
+        setColour (juce::Slider::rotarySliderFillColourId, curve);
+        setColour (juce::TextButton::textColourOffId, label);
+        setColour (juce::TextEditor::highlightColourId, band.withAlpha (0.4f));
+        setColour (juce::CaretComponent::caretColourId, curve);
+    }
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Look)
+};
 
 //--- Furniture ----------------------------------------------------------------
 /** The small grey caption that sits above a control. */

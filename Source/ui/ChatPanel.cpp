@@ -10,14 +10,6 @@ using namespace aa::agent;
 
 namespace
 {
-    const juce::Colour panelColour  { 0xff11141a };
-    const juce::Colour fieldColour  { 0xff1b1f27 };
-    const juce::Colour errorColour  { 0xffd2735f };
-
-    const juce::Colour chipColour     { 0xff222a36 };
-    const juce::Colour chipTextColour { 0xffb9c4d4 };
-    const juce::Colour bodyColour     { 0xffc6cedb };
-
     constexpr int contentMargin = 10;
     constexpr int chipHeight    = 26;
     constexpr int entrySpacing  = 8;
@@ -158,10 +150,10 @@ public:
         {
             if (entry.kind == Entry::Kind::chip)
             {
-                g.setColour (chipColour);
+                g.setColour (theme::chip);
                 g.fillRoundedRectangle (entry.bounds.toFloat(), 5.0f);
 
-                g.setColour (chipTextColour);
+                g.setColour (theme::chipText);
                 g.setFont (juce::FontOptions (13.0f));
                 g.drawText (entry.text,
                             entry.bounds.reduced (10, 0).withTrimmedRight (64),
@@ -179,8 +171,8 @@ public:
                 continue;
             }
 
-            g.setColour (entry.isError ? errorColour
-                                       : (entry.role == Role::user ? theme::label : bodyColour));
+            g.setColour (entry.isError ? theme::error
+                                       : (entry.role == Role::user ? theme::label : theme::body));
             g.drawFittedText (entry.text, entry.bounds, juce::Justification::topLeft, 100);
         }
     }
@@ -327,7 +319,7 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
     inputBox.setMultiLine (false);
     inputBox.setReturnKeyStartsNewLine (false);
     inputBox.setTextToShowWhenEmpty ("Ask for a change...", theme::label);
-    inputBox.setColour (juce::TextEditor::backgroundColourId, fieldColour);
+    inputBox.setColour (juce::TextEditor::backgroundColourId, theme::field);
     inputBox.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     inputBox.onReturnKey = [this] { sendCurrentInput(); };
     addAndMakeVisible (inputBox);
@@ -472,7 +464,7 @@ void ChatPanel::refresh()
     {
         if (status == ChatAgent::Status::failed)
         {
-            statusLabel.setColour (juce::Label::textColourId, errorColour);
+            statusLabel.setColour (juce::Label::textColourId, theme::error);
             statusLabel.setText (agent.lastError(), juce::dontSendNotification);
         }
         else
@@ -523,14 +515,14 @@ juce::String ChatPanel::renderUsage() const
 //==============================================================================
 void ChatPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (panelColour);
+    g.fillAll (theme::chatBackground);
 
     // Viewport draws nothing of its own, and its content is only as tall as the
     // conversation, so the transcript well is painted here.
-    g.setColour (fieldColour);
+    g.setColour (theme::field);
     g.fillRect (transcriptViewport.getBounds());
 
-    g.setColour (juce::Colour { 0xff232833 });
+    g.setColour (theme::divider);
     g.drawVerticalLine (0, 0.0f, (float) getHeight());
 }
 

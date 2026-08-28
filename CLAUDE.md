@@ -55,8 +55,9 @@ Source/
                               audio is flowing
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
                               transients - everything the agent is told
-  ui/Theme.h                  the palette and the shared furniture: captions, bar
-                              sliders, and the parameter read/write helpers
+  ui/Theme.h                  the palette (warm graphite and amber), the look and feel
+                              every default widget inherits, and the shared
+                              furniture: captions, bar sliders, parameter helpers
   ui/CurveDisplay, BandStrip     the EQ tab: draggable nodes over the spectrum
   ui/CompressorDisplay, CompressorStrip  the dynamics tab: transfer curve with a
                               draggable knee point, gain change meter
@@ -89,6 +90,20 @@ caption / bar-slider / parameter helpers; `agent/Message.h` owns `newObject`, th
 block codec and the HTTP error ladder that both wires run; `Parameters.h` owns the band
 parameter cache and the type clamp. Adding a shape, a colour or a band field should be one
 edit. Before writing a small helper, check whether one of those four already has it.
+
+**The palette is warm on purpose, and a widget with no colour of its own is not.** The
+plugin is brown-black chrome, cream numbers and an amber curve - a decision, taken because
+the blue-grey it used to be is what every dark interface defaults to and it made this one
+look like all the others. Do not reintroduce a cool grey or a blue accent.
+
+The trap is that JUCE fills in any colour nobody set from `LookAndFeel_V4`'s own scheme,
+which is exactly that blue-grey: after the palette was swapped, the panels were warm and the
+header buttons were still blue. `theme::Look` sets the scheme for the whole window and the
+editor installs it, so a button, combo box, popup menu or scrollbar that is never given a
+colour still comes out warm. Anything that sets its own colours overrides it as before.
+Every colour in the plugin lives in `ui/Theme.h`, chat and settings panels included - there
+are no `0xff......` literals anywhere else in `Source/`, and a new one is how the palette
+starts drifting back apart.
 
 **String literals must stay ASCII.** `juce::String(const char*)` constructs via
 `CharPointer_ASCII`, which maps each byte to a codepoint — so any non-ASCII character in a

@@ -10,6 +10,7 @@
 #include "ui/CompressorStrip.h"
 #include "ui/CurveDisplay.h"
 #include "ui/SettingsPanel.h"
+#include "ui/Theme.h"
 #include "ui/ValueSlider.h"
 
 //==============================================================================
@@ -24,6 +25,11 @@ public:
     void resized() override;
 
 private:
+    /** Declared first so it is destroyed last: every child below points at it, and
+        JUCE asserts if a look and feel outlives nothing but its users.
+    */
+    aa::ui::theme::Look look;
+
     AudioAgentsProcessor& audioProcessor;
 
     void setChatVisible (bool shouldBeVisible);

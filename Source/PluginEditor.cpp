@@ -42,6 +42,10 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     eqTab  .onClick = [this] { setModule (Module::eq); };
     compTab.onClick = [this] { setModule (Module::compressor); };
 
+    // One look and feel for the window, so a button nobody coloured by hand is
+    // warm rather than JUCE.s default blue-grey.
+    setLookAndFeel (&look);
+
     // Added last so it draws over the chat, and hidden until asked for.
     addChildComponent (settingsPanel);
 
@@ -126,6 +130,9 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
 AudioAgentsEditor::~AudioAgentsEditor()
 {
     audioProcessor.getAgent().removeChangeListener (this);
+
+    // Before the look and feel goes: children read it while they are torn down.
+    setLookAndFeel (nullptr);
 }
 
 //==============================================================================
