@@ -105,6 +105,17 @@ Every colour in the plugin lives in `ui/Theme.h`, chat and settings panels inclu
 are no `0xff......` literals anywhere else in `Source/`, and a new one is how the palette
 starts drifting back apart.
 
+**A bar slider has to look like one, and must not move on a click.** `theme::Look` draws
+them rather than LookAndFeel_V4, which fills a bar from its left edge straight onto whatever
+is behind it - no track, and no outline once `textBoxOutlineColourId` is transparent - so
+against a strip only a shade darker it read as a text field, and the user found out it was a
+slider by clicking it and watching the value jump. There is now a recessed track, a fill
+that carries against the strip, and an outline; a parameter whose range crosses zero fills
+from the centre, because a bar half full of amber should not describe a band at 0 dB.
+`styleBarSlider` also turns off `snapsToMousePosition`, which is on by JUCE's default:
+pointing at a value must never change it, and with double-click-to-default on top of it every
+second quick click landed somewhere different again.
+
 **String literals must stay ASCII.** `juce::String(const char*)` constructs via
 `CharPointer_ASCII`, which maps each byte to a codepoint — so any non-ASCII character in a
 literal is double-UTF-8-encoded. This silently corrupted every prompt the project sent

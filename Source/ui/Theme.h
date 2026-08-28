@@ -47,6 +47,12 @@ inline const juce::Colour boost       { 0xff9fb06a };   // gain being added
 inline const juce::Colour unity       { 0xff55483a };
 inline const juce::Colour tabAlert    { 0xff6b4a22 };
 
+// A bar slider: the recessed groove it runs in, and the part of it that is filled.
+// The fill has to carry against the strip behind it or the control does not read as
+// a control - see drawLinearSlider below.
+inline const juce::Colour barTrack    { 0xff100e0a };
+inline const juce::Colour barFill     { 0xff7d5527 };
+
 /*
     The chat's own surfaces. They sit a shade darker than the plugin's chrome
     rather than lighter, so the conversation reads as a well the panels sit on top
@@ -97,6 +103,56 @@ public:
         setColour (juce::CaretComponent::caretColourId, curve);
     }
 
+    /*
+        A bar slider, drawn so that it looks like one.
+
+        LookAndFeel_V4 draws a bar as a single filled rectangle from the left edge
+        to the value, straight onto whatever is behind it, with no track and - with
+        the text box outline set transparent to keep the number clean - no outline
+        either. Against a strip background only a shade darker than the fill, that
+        is a centred number on a dark rectangle: it reads as a text field, and the
+        user finds out it is a slider by clicking it and watching the value jump.
+
+        So: a recessed track that says how far the control goes, a fill that says
+        where in that it sits, and an outline to bound it.
+
+        A parameter whose range crosses zero fills from the centre outwards
+        instead. A gain of 0 dB is the middle of its range, and a bar half full of
+        amber says "half on" about a band that is doing nothing at all.
+    */
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float minSliderPos, float maxSliderPos,
+                           juce::Slider::SliderStyle style, juce::Slider& slider) override
+    {
+        if (! slider.isBar() || ! slider.isHorizontal())
+        {
+            juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos,
+                                                    minSliderPos, maxSliderPos, style, slider);
+            return;
+        }
+
+        const juce::Rectangle<float> area ((float) x, (float) y, (float) width, (float) height);
+
+        g.setColour (barTrack);
+        g.fillRoundedRectangle (area, 2.0f);
+
+        const auto bipolar = slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0;
+        const auto origin  = bipolar ? (float) x + (float) width
+                                                     * (float) slider.valueToProportionOfLength (0.0)
+                                     : (float) x;
+
+        const auto left  = juce::jmin (origin, sliderPos);
+        const auto right = juce::jmax (origin, sliderPos);
+
+        // Never nothing: a control sitting exactly at its origin still has to look
+        // like a control rather than an empty box.
+        g.setColour (slider.findColour (juce::Slider::trackColourId));
+        g.fillRoundedRectangle (area.withX (left).withWidth (juce::jmax (2.0f, right - left)), 2.0f);
+
+        g.setColour (gridStrong);
+        g.drawRoundedRectangle (area.reduced (0.5f), 2.0f, 1.0f);
+    }
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Look)
 };
 
@@ -114,7 +170,17 @@ inline void styleCaption (juce::Label& target, const juce::String& text)
 inline void styleBarSlider (juce::Slider& slider)
 {
     slider.setSliderStyle (juce::Slider::LinearBar);
-    slider.setColour (juce::Slider::trackColourId, control);
+    slider.setColour (juce::Slider::trackColourId, barFill);
+
+    /*
+        A click does nothing; the value only moves when the pointer does. JUCE's
+        default is the opposite - a bar snaps to wherever it was clicked - which
+        means pointing at a number changes it, and combined with double-click to
+        default every second quick click lands somewhere different again. Reading a
+        setting should not be able to alter it.
+    */
+    slider.setSliderSnapsToMousePosition (false);
+    slider.setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     slider.setColour (juce::Slider::textBoxTextColourId, value);
     slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
 }
