@@ -26,9 +26,9 @@ ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state,
 }
 
 //==============================================================================
-agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (bool preChain) const
+agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (agent::MeasurePoint point) const
 {
-    return measure (preChain, 0);
+    return measure (point, 0);
 }
 
 agent::AnalysisSnapshot ApvtsEqAccess::measurePreview() const
@@ -42,7 +42,8 @@ agent::AnalysisSnapshot ApvtsEqAccess::measurePreview() const
     */
     constexpr double previewSeconds = 3.0;
 
-    return measure (true, static_cast<int> (capture.getSampleRate() * previewSeconds));
+    return measure (agent::MeasurePoint::input,
+                    static_cast<int> (capture.getSampleRate() * previewSeconds));
 }
 
 float ApvtsEqAccess::getCapturedSeconds() const noexcept
@@ -52,7 +53,87 @@ float ApvtsEqAccess::getCapturedSeconds() const noexcept
     return rate > 0.0 ? static_cast<float> (capture.getNumSamplesHeld() / rate) : 0.0f;
 }
 
-agent::AnalysisSnapshot ApvtsEqAccess::measure (bool preChain, int maxSamples) const
+//==============================================================================
+ApvtsEqAccess::DynamicsPass ApvtsEqAccess::runOfflineDynamics (double sampleRate) const
+{
+    /*
+        The same module the audio thread runs, over the same audio, so what the
+        model is told about the compression is what the compression did - not a
+        second implementation of the gain law that could disagree with it.
+
+        Settings before prepare, deliberately: prepare() seeds the smoothers at
+        their targets and setSettings() ramps to them, so preparing first would
+        measure a twentieth of a second of parameter glide as though it were the
+        processor warming up. That trap is documented in CLAUDE.md; this is the
+        second place it applies.
+    */
+    const auto state = readDynamics();
+
+    dsp::CompressorSettings settings;
+    settings.enabled       = true;
+    settings.thresholdDb   = state.thresholdDb;
+    settings.ratio         = state.ratio;
+    settings.attackMs      = state.attackMs;
+    settings.releaseMs     = state.releaseMs;
+    settings.kneeDb        = state.kneeDb;
+    settings.makeupDb      = state.makeupDb;
+    settings.sidechainHpHz = state.sidechainHpHz;
+    settings.rangeDb       = state.rangeDb;
+    settings.actsOn        = state.actsOnQuiet ? dsp::DynamicsTarget::quiet
+                                               : dsp::DynamicsTarget::loud;
+
+    offlineDynamics.setSettings (settings);
+    offlineDynamics.prepare (sampleRate, filteredAudio.getNumChannels());
+    offlineDynamics.reset();
+
+    /*
+        Processed in short blocks because the meter is per block: the module
+        reports the largest gain change it applied since it was last asked, so the
+        block length is the resolution of these statistics. Five milliseconds is
+        short enough that one transient is its own block, and cheap enough that a
+        ten second window is two thousand calls.
+    */
+    const auto blockLength = juce::jmax (1, static_cast<int> (sampleRate * 0.005));
+
+    DynamicsPass pass;
+
+    double total   = 0.0;
+    int    blocks  = 0;
+    int    working = 0;
+
+    for (int start = 0; start < filteredAudio.getNumSamples(); start += blockLength)
+    {
+        const auto length = juce::jmin (blockLength, filteredAudio.getNumSamples() - start);
+
+        juce::AudioBuffer<float> block (filteredAudio.getArrayOfWritePointers(),
+                                        filteredAudio.getNumChannels(), start, length);
+
+        offlineDynamics.process (block);
+
+        const auto change = offlineDynamics.getGainChangeDb();
+
+        total += change;
+        ++blocks;
+
+        // Half a decibel is about where a gain change stops being arithmetic and
+        // starts being audible, and it keeps the envelope's tail out of the count.
+        if (std::abs (change) > 0.5f)
+            ++working;
+
+        if (std::abs (change) > std::abs (pass.largestGainChangeDb))
+            pass.largestGainChangeDb = change;
+    }
+
+    if (blocks > 0)
+    {
+        pass.averageGainChangeDb = static_cast<float> (total / blocks);
+        pass.workingPercent      = 100.0f * static_cast<float> (working) / static_cast<float> (blocks);
+    }
+
+    return pass;
+}
+
+agent::AnalysisSnapshot ApvtsEqAccess::measure (agent::MeasurePoint point, int maxSamples) const
 {
     agent::AnalysisSnapshot snapshot;
 
@@ -66,44 +147,57 @@ agent::AnalysisSnapshot ApvtsEqAccess::measure (bool preChain, int maxSamples) c
 
     const auto* toAnalyse = &capturedAudio;
 
-    const auto bands = readBands();
+    const auto bands    = readBands();
+    const auto dynamics = readDynamics();
 
     auto curveIsFlat = true;
 
     for (const auto& band : bands)
         curveIsFlat = curveIsFlat && ! band.enabled;
 
-    // A flat curve leaves the audio exactly as it arrived, so filtering it would
-    // be several million multiply-adds to arrive back where we started.
-    if (! preChain && ! curveIsFlat)
+    const auto wantsEq       = point != agent::MeasurePoint::input && ! curveIsFlat;
+    const auto wantsDynamics = point == agent::MeasurePoint::output && dynamics.enabled;
+
+    DynamicsPass dynamicsPass;
+
+    // A flat curve and a switched-off processor leave the audio exactly as it
+    // arrived, so running the chain would be several million multiply-adds to
+    // arrive back where we started.
+    if (wantsEq || wantsDynamics)
     {
         /*
             The buffer holds what arrived, so "what is leaving" is derived rather
-            than stored: run the current curve over the captured audio. That is
-            what makes "did that move help?" answerable without the user playing
-            the part again - and a stored post-EQ copy would be stale the moment
-            the curve changed.
+            than stored: run the chain as it stands over the captured audio. That
+            is what makes "did that move help?" answerable without the user playing
+            the part again - and a stored post-chain copy would be stale the moment
+            a setting moved.
         */
         filteredAudio.makeCopyOf (capturedAudio, true);
 
-        offlineEq.prepare (sampleRate, filteredAudio.getNumChannels());
-        offlineEq.reset();
-
-        for (int band = 0; band < dsp::EqModule::numBands; ++band)
+        if (wantsEq)
         {
-            const auto& state = bands[static_cast<size_t> (band)];
+            offlineEq.prepare (sampleRate, filteredAudio.getNumChannels());
+            offlineEq.reset();
 
-            dsp::BandSettings settings;
-            settings.enabled     = state.enabled;
-            settings.type        = state.type;
-            settings.frequencyHz = state.frequencyHz;
-            settings.gainDb      = state.gainDb;
-            settings.q           = state.q;
+            for (int band = 0; band < dsp::EqModule::numBands; ++band)
+            {
+                const auto& state = bands[static_cast<size_t> (band)];
 
-            offlineEq.setBand (band, settings);
+                dsp::BandSettings settings;
+                settings.enabled     = state.enabled;
+                settings.type        = state.type;
+                settings.frequencyHz = state.frequencyHz;
+                settings.gainDb      = state.gainDb;
+                settings.q           = state.q;
+
+                offlineEq.setBand (band, settings);
+            }
+
+            offlineEq.process (filteredAudio);
         }
 
-        offlineEq.process (filteredAudio);
+        if (wantsDynamics)
+            dynamicsPass = runOfflineDynamics (sampleRate);
 
         toAnalyse = &filteredAudio;
     }
@@ -129,6 +223,11 @@ agent::AnalysisSnapshot ApvtsEqAccess::measure (bool preChain, int maxSamples) c
     snapshot.crestDb             = analysis.crestDb;
     snapshot.loudnessLufs        = analysis.loudnessLufs;
     snapshot.transientsPerSecond = analysis.transientsPerSecond;
+
+    snapshot.hasDynamics         = wantsDynamics;
+    snapshot.averageGainChangeDb = dynamicsPass.averageGainChangeDb;
+    snapshot.largestGainChangeDb = dynamicsPass.largestGainChangeDb;
+    snapshot.workingPercent      = dynamicsPass.workingPercent;
 
     return snapshot;
 }
@@ -351,20 +450,56 @@ void ApvtsEqAccess::applyAutoGain()
         A boost always "sounds better" simply because it is louder, so without
         level matching the A/B is dishonest and every agent move wins by default.
 
-        The trim is set to the negative of the curve's mean level rather than
-        nudged by the size of the last move. That makes it absolute: applying it
-        twice lands in the same place, and a move followed by an undo does not
-        leave the trim quietly offset.
-
-        Mean over a log-spaced grid is a first approximation and treats 30 Hz as
-        seriously as 3 kHz. It is not loudness, and once the analyser's band
-        energies are in hand (stage 3) this should weight by what is actually
-        playing rather than by nothing at all.
+        The trim is absolute either way: it is set to the whole chain's loudness
+        change rather than nudged by the size of the last move, so applying it
+        twice lands in the same place and a move followed by an undo does not
+        leave the trim quietly offset. The offline chain does not include the trim
+        itself, which is what makes that true.
     */
-    constexpr int   points       = 64;
-    constexpr float lowestHz     = 20.0f;
-    constexpr float highestHz    = 20000.0f;
-    constexpr double sampleRate  = 48000.0;   // the curve is sample-rate independent by design
+    const auto measured = measuredLoudnessChangeDb();
+
+    // The parameter's own range does the clamping, so a wild curve cannot drive the
+    // trim somewhere the user cannot see or reverse.
+    setParameter (params::outputTrimId, -measured);
+}
+
+float ApvtsEqAccess::measuredLoudnessChangeDb() const
+{
+    /*
+        Measured rather than estimated, which is what step 6 bought. The old
+        estimate averaged the curve's magnitude over a log-spaced grid and so
+        treated 30 Hz as seriously as 3 kHz on material that may have nothing at
+        30 Hz at all - and it could say nothing whatever about a compressor, whose
+        whole effect on loudness is a function of what is playing.
+
+        Two K-weighted loudness measurements of the same audio, one at each end of
+        the chain, answer both questions with one number.
+
+        Three seconds of it rather than the whole ten: this runs after every move
+        the agent makes and the user's window is waiting on it, and loudness over
+        the newest three seconds says the same thing about level as loudness over
+        ten. The measurement the model is given is still the full window.
+    */
+    constexpr double autoGainSeconds = 3.0;
+
+    const auto window = static_cast<int> (capture.getSampleRate() * autoGainSeconds);
+
+    const auto input  = measure (agent::MeasurePoint::input,  window);
+    const auto output = measure (agent::MeasurePoint::output, window);
+
+    if (input.hasAudio && output.hasAudio)
+        return output.loudnessLufs - input.loudnessLufs;
+
+    /*
+        Nothing has played, so fall back to the curve itself: the mean of its
+        magnitude over a log-spaced grid. It is not loudness and it knows nothing
+        about the dynamics processor, but a first-run boost with no audio in the
+        buffer should still not win its A/B by being louder.
+    */
+    constexpr int    points     = 64;
+    constexpr float  lowestHz   = 20.0f;
+    constexpr float  highestHz  = 20000.0f;
+    constexpr double sampleRate = 48000.0;   // the curve is sample-rate independent by design
 
     const auto bands = readBands();
 
@@ -394,11 +529,7 @@ void ApvtsEqAccess::applyAutoGain()
         total += decibels;
     }
 
-    const auto meanDb = static_cast<float> (total / points);
-
-    // The parameter's own range does the clamping, so a wild curve cannot drive the
-    // trim somewhere the user cannot see or reverse.
-    setParameter (params::outputTrimId, -meanDb);
+    return static_cast<float> (total / points);
 }
 
 } // namespace aa

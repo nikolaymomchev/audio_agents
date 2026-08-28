@@ -82,16 +82,22 @@ struct FakeEq final : EqAccess,
     }
 
     /** Stands in for the capture buffer. The numbers are arbitrary but
-        distinct, so a test can tell the pre-EQ measurement from the post-EQ
-        one, and the age can be moved to check what gets said about it.
+        distinct, so a test can tell the three measurement points apart, and the
+        age can be moved to check what gets said about it.
     */
-    bool  audioCaptured = true;
-    bool  live          = true;
-    float ageSeconds    = 0.0f;
-    float postLevelDb   = -20.0f;
-    float preLevelDb    = -14.0f;
+    bool  audioCaptured   = true;
+    bool  live            = true;
+    float ageSeconds      = 0.0f;
+    float outputLevelDb   = -20.0f;
+    float preDynamicsDb   = -18.0f;
+    float preLevelDb      = -14.0f;
 
-    AnalysisSnapshot measureAnalysis (bool preChain) const override
+    /** What an output measurement reports the dynamics processor did. Only an
+        output measurement carries it, the same way the real one does.
+    */
+    float gainChangeDb = -3.0f;
+
+    AnalysisSnapshot measureAnalysis (MeasurePoint point) const override
     {
         AnalysisSnapshot snapshot;
         snapshot.hasAudio = audioCaptured;
@@ -99,8 +105,12 @@ struct FakeEq final : EqAccess,
         if (! audioCaptured)
             return snapshot;
 
-        snapshot.averageDb.fill (preChain ? preLevelDb : postLevelDb);
-        snapshot.peakDb  .fill ((preChain ? preLevelDb : postLevelDb) + 6.0f);
+        const auto level = point == MeasurePoint::input       ? preLevelDb
+                         : point == MeasurePoint::preDynamics ? preDynamicsDb
+                                                              : outputLevelDb;
+
+        snapshot.averageDb.fill (level);
+        snapshot.peakDb  .fill (level + 6.0f);
 
         snapshot.crestDb             = 12.0f;
         snapshot.loudnessLufs        = -14.0f;
@@ -108,6 +118,14 @@ struct FakeEq final : EqAccess,
         snapshot.capturedSeconds     = 10.0f;
         snapshot.isLive              = live;
         snapshot.secondsSinceCapture = ageSeconds;
+
+        if (point == MeasurePoint::output && dynamics.enabled)
+        {
+            snapshot.hasDynamics         = true;
+            snapshot.averageGainChangeDb = gainChangeDb;
+            snapshot.largestGainChangeDb = gainChangeDb * 2.0f;
+            snapshot.workingPercent      = 40.0f;
+        }
 
         return snapshot;
     }

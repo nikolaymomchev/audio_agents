@@ -146,11 +146,14 @@ public:
     */
     virtual void resetToDefaults (ResetScope scope) = 0;
 
-    /** The meters as they read now. `preChain` asks for the signal arriving at the
-        plugin rather than the one leaving it, which is how the agent sees what its
-        own move did rather than only what the mix looks like.
+    /** The captured window, measured at one of the three points in the chain.
+
+        Every point is derived from the same ten seconds of pre-EQ audio: the EQ
+        curve and then the dynamics processor are run over it offline, so "what is
+        leaving" is computed rather than stored and cannot go stale when a setting
+        moves. An `output` measurement carries what the dynamics did with it.
     */
-    virtual AnalysisSnapshot measureAnalysis (bool preChain) const = 0;
+    virtual AnalysisSnapshot measureAnalysis (MeasurePoint) const = 0;
 };
 
 //==============================================================================

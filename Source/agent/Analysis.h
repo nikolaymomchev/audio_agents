@@ -35,6 +35,20 @@ struct AnalysisSnapshot
     float loudnessLufs        = -70.0f;
     float transientsPerSecond = 0.0f;
 
+    /** What the dynamics processor did to the window, when the measurement was
+        taken after it. Meaningless - and left false - anywhere else in the chain,
+        and while the processor is switched off.
+
+        Signed, like the module's own meter: negative is gain taken away, positive
+        is gain put back. `workingPercent` is how much of the window it moved the
+        gain at all, which is the number that separates "catching four peaks" from
+        "holding the whole take down".
+    */
+    bool  hasDynamics         = false;
+    float averageGainChangeDb = 0.0f;
+    float largestGainChangeDb = 0.0f;
+    float workingPercent      = 0.0f;
+
     /** How much audio the measurement covers, and how long ago it stopped. While
         the transport is rolling the age is zero and `isLive` is true.
     */
@@ -54,6 +68,31 @@ struct AnalysisSnapshot
     /** How the band is written in the table: "31Hz", "63", "1k", "16k". */
     static juce::String bandLabel (int index);
 };
+
+//==============================================================================
+/** Where in the chain a measurement is taken.
+
+    The chain is EQ then dynamics, so these are the only three places worth
+    asking about, and naming them is what stops the model reading a post-EQ table
+    as the result of a compressor move. `output` is the whole chain: it is what
+    the user is listening to, bar the output trim.
+*/
+enum class MeasurePoint
+{
+    input = 0,      ///< as it arrived, before this plugin touched it
+    preDynamics,    ///< through the EQ curve, which is what the dynamics is handed
+    output          ///< through both - what the user hears
+};
+
+/** How a measurement point is written for the model, in one place so the tool
+    description, the per-turn context and the table header cannot disagree.
+
+    `dynamicsEnabled` matters: with the processor switched off the output and the
+    pre-dynamics point are the same audio, and saying "post-dynamics" about a
+    module that is doing nothing invites the model to read a difference that is
+    not there.
+*/
+juce::String measurementLabel (MeasurePoint, bool dynamicsEnabled);
 
 /** The table that goes in the request, roughly a hundred and fifty tokens:
 

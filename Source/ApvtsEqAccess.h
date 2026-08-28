@@ -6,6 +6,7 @@
 #include "Parameters.h"
 #include "agent/Tools.h"
 #include "dsp/CaptureBuffer.h"
+#include "dsp/CompressorModule.h"
 #include "dsp/EqModule.h"
 #include "dsp/OfflineAnalysis.h"
 
@@ -59,7 +60,7 @@ public:
     void holdComparisonState() override;
     void applyAutoGain() override;
     void resetToDefaults (agent::PluginAccess::ResetScope) override;
-    agent::AnalysisSnapshot measureAnalysis (bool preChain) const override;
+    agent::AnalysisSnapshot measureAnalysis (agent::MeasurePoint) const override;
 
     bool  isCapturing() const noexcept        { return capture.isCapturing(); }
     float getInputMagnitude() const noexcept  { return capture.getLastInputMagnitude(); }
@@ -106,7 +107,25 @@ public:
 private:
     void setParameter (const juce::String& id, float value);
 
-    agent::AnalysisSnapshot measure (bool preChain, int maxSamples) const;
+    agent::AnalysisSnapshot measure (agent::MeasurePoint, int maxSamples) const;
+
+    /** Runs the dynamics processor over `filteredAudio` in place and reports what
+        it did. Called only for an output measurement, and only while the
+        processor is enabled.
+    */
+    struct DynamicsPass
+    {
+        float averageGainChangeDb = 0.0f;
+        float largestGainChangeDb = 0.0f;
+        float workingPercent      = 0.0f;
+    };
+
+    DynamicsPass runOfflineDynamics (double sampleRate) const;
+
+    /** How much louder the chain as it stands makes the captured audio, measured
+        rather than estimated. What applyAutoGain takes back out.
+    */
+    float measuredLoudnessChangeDb() const;
 
     /** Deep enough for a long conversation, bounded so a very long one does not
         grow without limit. Snapshots are a few hundred bytes each.
@@ -123,6 +142,7 @@ private:
     mutable juce::AudioBuffer<float> capturedAudio;
     mutable juce::AudioBuffer<float> filteredAudio;
     mutable dsp::EqModule            offlineEq;
+    mutable dsp::CompressorModule    offlineDynamics;
 
     /** Whole-tree snapshots rather than inverted moves. The matched bell's
         boost/cut reciprocity is not exact, so inverting a move does not reliably

@@ -300,20 +300,22 @@ juce::var toolDefinitions()
         juce::var properties;
         auto* propertiesObject = newObject (properties);
 
-        propertiesObject->setProperty ("where", enumProperty ({ "output", "input" },
-            "\"output\" for the captured audio run through the EQ curve as it stands now. "
-            "\"input\" for the signal as it arrived, before this EQ touched it. Note that "
-            "\"output\" is measured after the EQ and before the compressor, so it does not "
-            "show what the compressor is doing - if you have changed dynamics, do not read "
-            "this table as the result."));
+        propertiesObject->setProperty ("where", enumProperty ({ "output", "pre_dynamics", "input" },
+            "Where in the chain to measure, all three derived from the same captured "
+            "audio. \"output\" is what the user hears - the EQ curve and then the dynamics "
+            "processor run over the capture - and it is the one that says whether a move "
+            "worked. \"pre_dynamics\" is what the dynamics processor is being handed, which "
+            "is where to look before setting a threshold. \"input\" is the signal as it "
+            "arrived, before this plugin touched it."));
 
         tools.add (makeTool ("get_analysis",
             "Measure the last audio that played: a ten-band spectrum with an average and a "
-            "peak level per band, crest factor, loudness and transient density. The output "
-            "measurement is already included at the start of each turn, so call this to see "
-            "what a move you just made did, or with \"input\" to compare what arrived against "
-            "what is leaving. The measurement carries its own age - if it is old, allow for "
-            "the track having moved on rather than describing it as the present.",
+            "peak level per band, crest factor, loudness and transient density, and - at the "
+            "output, with the dynamics processor on - how much gain it is actually moving. "
+            "The output measurement is already included at the start of each turn, so call "
+            "this to see what a move you just made did, or to compare two points in the "
+            "chain. The measurement carries its own age - if it is old, allow for the track "
+            "having moved on rather than describing it as the present.",
             makeSchemaObject (properties, {})));
     }
 
@@ -868,11 +870,14 @@ namespace
         tools.dynamics.writeDynamics (state);
 
         /*
-            No applyAutoGain here, deliberately. The trim it sets is computed from
-            the EQ curve alone, so on a dynamics move it would recompute the same
-            number it already had. Level-matching a compressor means measuring the
-            loudness either side of it, which is stage 4 step 6.
+            Auto-gain, the same as an EQ move, and only possible since step 6: the
+            trim is now the measured loudness difference across the whole chain
+            rather than an estimate from the EQ curve, so it can level-match
+            compression and its makeup gain. Without it an over-generous makeup
+            wins every A/B by being louder, which is exactly the dishonesty the
+            trim exists to remove.
         */
+        tools.plugin.applyAutoGain();
 
         ToolResult result;
         result.content = describeDynamics (state);
@@ -912,15 +917,18 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
 
     if (name == "get_analysis")
     {
-        const auto where    = input.getProperty ("where", "output").toString();
-        const auto preChain = where == "input";
+        const auto where = input.getProperty ("where", "output").toString();
+
+        const auto point = where == "input"        ? MeasurePoint::input
+                         : where == "pre_dynamics" ? MeasurePoint::preDynamics
+                                                   : MeasurePoint::output;
 
         ToolResult result;
 
         // Read-only: no chip, no undo snapshot, nothing to revert. Measuring is
         // not a move, and a chip for one would be noise in the transcript.
-        result.content = describeAnalysis (tools.plugin.measureAnalysis (preChain),
-                                           preChain ? "pre-EQ" : "post-EQ, pre-compressor");
+        result.content = describeAnalysis (tools.plugin.measureAnalysis (point),
+                                           measurementLabel (point, tools.dynamics.readDynamics().enabled));
         return result;
     }
 

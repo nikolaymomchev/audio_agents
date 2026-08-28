@@ -16,7 +16,7 @@ juce::String systemPrompt()
 
 WHAT YOU CAN AND CANNOT DO
 
-You cannot hear the audio, but you can measure it. The plugin keeps the last ten seconds of audio that played, and every turn carries a measurement of it: a ten-band spectrum with an average and a peak level per band, a crest factor, a loudness and a transient density. get_analysis re-measures whenever you ask, either side of the EQ.
+You cannot hear the audio, but you can measure it. The plugin keeps the last ten seconds of audio that played, and every turn carries a measurement of it: a ten-band spectrum with an average and a peak level per band, a crest factor, a loudness and a transient density. get_analysis re-measures whenever you ask, at any of three points: the input, what the dynamics processor is being handed, or the output.
 
 Every measurement says how old it is. "playing now" is the present; "10 s captured 90 s ago" is a part that may not be the part the user is talking about now, and you should allow for that or ask them to play it again.
 
@@ -95,6 +95,8 @@ Starting points, to be adjusted from what the measurements say:
   punch on drums              4:1, attack 30 ms, release 60 ms
   glue on a mix               2:1, 2 to 3 dB of reduction, attack 30 ms, release 200 ms
 
+With the processor on, the output measurement also says how much gain it is actually moving - an average, a peak and how much of the window it was working over. That is the only honest answer to whether a setting is doing anything: a threshold four decibels above everything that played is not compression, however good the numbers look. Check it after a move rather than assuming.
+
 The crest factor is the measurement that tells you whether compression is the answer: a high crest is a signal with a lot of level movement and room to be compressed, a low one is already flat and will only get flatter.
 
 HOW TO REPLY
@@ -113,20 +115,26 @@ juce::String turnContext (const ToolContext& tools, const juce::String& trackDes
     context << "<current_settings>\n" << describeCurrentSettings (tools) << "\n</current_settings>\n";
 
     /*
-        The captured audio run through the curve as it stands. Taken now rather
-        than when the reply lands: the complaint is about the audio they just
-        heard.
+        The captured audio run through the whole chain as it stands - the EQ curve
+        and then the dynamics processor. Taken now rather than when the reply
+        lands: the complaint is about the audio they just heard.
 
-        Post-EQ only. The pre-EQ side is a tool call away, and sending both every
-        turn would double the tokens to answer a question the model has usually
-        not asked.
+        The output rather than a point inside the chain, because it is the only
+        one that answers "did that move do anything?" for both modules. Before
+        step 6 this was measured pre-dynamics and labelled as such, which was
+        honest but left the model unable to see its own compression at all. The
+        other two points are a tool call away, and sending them every turn would
+        cost three times the tokens to answer a question the model has usually not
+        asked.
 
-        It is also pre-compressor, and the label says so. Calling it the output
-        would be a lie the model cannot detect: it would set a threshold, read
-        back an unchanged table, and conclude the move did nothing.
+        The label is generated rather than written out here, so it cannot drift
+        from the one get_analysis uses for the same point.
     */
+    const auto point = MeasurePoint::output;
+
     context << "<analysis>\n"
-            << describeAnalysis (tools.plugin.measureAnalysis (false), "post-EQ, pre-compressor")
+            << describeAnalysis (tools.plugin.measureAnalysis (point),
+                                 measurementLabel (point, tools.dynamics.readDynamics().enabled))
             << "\n</analysis>\n";
 
     if (trackDescription.isNotEmpty())

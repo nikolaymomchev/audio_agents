@@ -349,9 +349,10 @@ int main()
         check (describeCurrentSettings (eq.context()).contains ("sidechain high-pass"),
                "which the settings summary mentions");
 
-        // No auto-gain on a dynamics move: the trim it computes is derived from the
-        // EQ curve alone, so calling it here would be a no-op dressed as one.
-        checkEqual (eq.autoGainCalls, 0, "a dynamics move does not touch the auto gain");
+        // Auto-gain on every dynamics move, since step 6 made the trim a measured
+        // loudness difference across the whole chain rather than a guess from the
+        // EQ curve. Six moves, six calls: it is absolute, so repeating it is safe.
+        checkEqual (eq.autoGainCalls, 6, "a dynamics move level-matches like an EQ move");
     }
 
     //--- Analysis: the table and the tool -------------------------------------
@@ -443,8 +444,8 @@ int main()
         const auto output = executeTool ("get_analysis", juce::var(), eq.context());
 
         check (! output.isError, "get_analysis succeeds with no arguments");
-        check (output.content.contains ("post-EQ"), "and defaults to what is leaving the plugin");
-        check (output.content.contains ("-20"), "reading the captured audio through the curve");
+        check (output.content.contains ("output"), "and defaults to what is leaving the plugin");
+        check (output.content.contains ("-20"), "reading the captured audio through the chain");
         check (output.chipLabel.isEmpty() && ! output.changedParameters,
                "measuring is not a move, so it leaves no chip");
 
@@ -453,10 +454,60 @@ int main()
         check (input.content.contains ("pre-EQ") && input.content.contains ("-14"),
                "and \"input\" reads the other side of the EQ");
 
+        const auto middle = executeTool ("get_analysis",
+                                         juce::JSON::parse (R"({"where": "pre_dynamics"})"), eq.context());
+
+        check (middle.content.contains ("-18"),
+               "\"pre_dynamics\" is the third point, between the two modules");
+
+        /*
+            The dynamics telemetry is the whole reason there are three points: a
+            threshold and a ratio say what the processor would do to a level, and
+            only the measurement says what it did to this audio.
+        */
+        check (! output.content.contains ("Dynamics:"),
+               "a switched-off processor reports no gain change, rather than zero dB of one");
+
+        eq.dynamics.enabled = true;
+
+        const auto working = executeTool ("get_analysis", juce::var(), eq.context());
+
+        check (working.content.contains ("Dynamics:") && working.content.contains ("-3.0 dB average"),
+               "with it on, the output measurement says how much gain it is moving");
+        check (working.content.contains ("40% of the window"),
+               "and how much of the window it was working over");
+
+        check (! executeTool ("get_analysis", juce::JSON::parse (R"({"where": "input"})"), eq.context())
+                    .content.contains ("Dynamics:"),
+               "which is said at the output only - the other points are before it");
+
         eq.audioCaptured = false;
 
         check (executeTool ("get_analysis", juce::var(), eq.context()).content.contains ("nothing has been captured"),
                "a track that has never played is reported as such, not as a dark mix");
+    }
+
+    // Labels are generated from one function so the tool result, the per-turn
+    // context and the table header cannot describe the same point differently.
+    {
+        check (measurementLabel (MeasurePoint::output, true).contains ("post-dynamics"),
+               "an output measurement says it is past the dynamics processor");
+        check (! measurementLabel (MeasurePoint::output, false).contains ("dynamics"),
+               "but not while the processor is switched off, when there is nothing to be past");
+        check (measurementLabel (MeasurePoint::preDynamics, true) == "post-EQ, pre-dynamics",
+               "and the middle point says which side of the processor it is on");
+    }
+
+    // A dynamics move level-matches, now that the trim is measured across the
+    // whole chain rather than estimated from the EQ curve.
+    {
+        FakeEq eq;
+
+        executeTool ("adjust_dynamics",
+                     juce::JSON::parse (R"({"threshold_db": -20, "makeup_db": 6, "rationale": "glue"})"),
+                     eq.context());
+
+        checkEqual (eq.autoGainCalls, 1, "a dynamics move applies auto-gain, so makeup cannot win the A/B");
     }
 
     // The measurement rides in the volatile half of the prompt, never the cached one.

@@ -172,11 +172,15 @@ only way out. `ChatAgent::closeUnansweredToolCalls` answers them before the roun
 the loop. Any new early return that happens *after* the assistant turn is pushed has to do
 the same.
 
-**The analysis is post-EQ and pre-compressor, and every label says so.** Calling it the
-output would be a lie the model cannot detect - it would set a threshold, read back an
-unchanged table and conclude the move did nothing. The `where` description in `Tools.cpp`,
-the `whereLabel` on `get_analysis`, and the per-turn label in `SystemPrompt.cpp` are the
-three places that have to agree. Gain reduction in the analysis is stage 4 step 6.
+**A measurement names the point in the chain it was taken at, and nothing writes that
+label by hand.** There are three points - `input`, `preDynamics`, `output` - and all of
+them are derived from the same ten seconds of pre-EQ audio by running the EQ curve and then
+the dynamics processor over it offline. Calling a pre-dynamics table the output would be a
+lie the model cannot detect: it would set a threshold, read back an unchanged table and
+conclude the move did nothing. `measurementLabel` in `Analysis.cpp` is the only place a
+point is turned into words, so the tool schema, the tool result and the per-turn context
+cannot drift apart; it also drops the mention of dynamics while the processor is off, when
+the output and the pre-dynamics point are the same audio.
 
 **Keys never enter `getStateInformation`.** Plugin state goes into the DAW project file and
 project files get mailed to collaborators. Keys live in
@@ -248,7 +252,7 @@ Step 6 is calibration, which needs ears rather than tests: does the model reach 
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
 live turns through ChatProbe.
 
-Stage 4 (the compressor) is through steps 1 to 5 of seven - see `STAGE4.md` - and the
+Stage 4 (the compressor) is through steps 1 to 6 of seven - see `STAGE4.md` - and the
 compressor grew past what that plan describes: it is now a general **dynamics processor**.
 `acts_on` says which side of the threshold is worked on and the ratio is allowed below 1:1,
 so the same module is a compressor, an expander, a gate, an upward compressor or an upward
@@ -293,10 +297,31 @@ than inferred by diffing the parameter tree, because a diff cannot tell the agen
 host automation or a hand edit made while the model was thinking, and lit the wrong tab for
 both.
 
-**Still to do in stage 4:** chips do not name the module they moved, so clicking one cannot
-switch tabs - that needs a field on `ContentBlock` and a state-format change, and was left
-out deliberately. Then step 6 (gain reduction in the analysis, and the measurement-based
-auto-gain that makeup gain now makes necessary) and step 7 (calibration).
+Step 6, dynamics telemetry, is in. `get_analysis` takes three points rather than two -
+`input`, `pre_dynamics`, `output` - and the per-turn context now carries the **output**,
+the whole chain, rather than a pre-dynamics table the model could not see its own
+compression in. An output measurement carries what the processor did over the window:
+average gain change, peak, and how much of the window it moved the gain at all. That last
+number is the one that catches a threshold set above everything that played.
 
-The `applyAutoGain` comment about weighting by what is playing is still outstanding, and a
-dynamics move deliberately does not call it - see the comment in `executeAdjustDynamics`.
+The pass runs the real `CompressorModule` over the captured audio in five-millisecond
+blocks - the module's meter is per block, so the block length is the resolution of the
+statistics - with the settings applied *before* `prepare`, for the parameter-glide reason
+above.
+
+**Auto-gain is measured, not estimated.** `applyAutoGain` sets the trim to the loudness
+difference between the input and the output of the chain, both K-weighted, over the newest
+three seconds. The old version averaged the EQ curve's magnitude over a log grid, treating
+30 Hz as seriously as 3 kHz on material that may have nothing at 30 Hz - and it could say
+nothing at all about a compressor, whose effect on loudness depends entirely on what is
+playing. It is still absolute, because the offline chain does not include the trim itself,
+so applying it twice lands in the same place. The curve-mean estimate survives as the
+fallback for when nothing has been captured. **A dynamics move now calls it**, which it
+deliberately did not before: makeup gain otherwise wins every A/B by being louder.
+
+**Still to do in stage 4:** chips do not name the module they moved, so clicking one cannot
+switch tabs - that needs a field on `ContentBlock` and a state-format change. Then step 7,
+calibration, which needs ears rather than tests: run live turns through ChatProbe and see
+whether "punchy", "glue", "tighter" and "squash it" land on the same settings twice. Stage
+3's step 6 is the same job for the spectrum vocabulary and should happen in the same
+session.

@@ -83,6 +83,21 @@ juce::String AnalysisSnapshot::bandLabel (int index)
 }
 
 //==============================================================================
+juce::String measurementLabel (MeasurePoint point, bool dynamicsEnabled)
+{
+    switch (point)
+    {
+        case MeasurePoint::input:        return "pre-EQ";
+        case MeasurePoint::preDynamics:  return dynamicsEnabled ? "post-EQ, pre-dynamics" : "post-EQ";
+        case MeasurePoint::output:       break;
+    }
+
+    // With the dynamics off the two are the same audio, and claiming otherwise
+    // would have the model looking for a difference that cannot be there.
+    return dynamicsEnabled ? "output, post-EQ and post-dynamics" : "output, post-EQ";
+}
+
+//==============================================================================
 juce::String describeAnalysis (const AnalysisSnapshot& snapshot, const juce::String& whereLabel)
 {
     if (! snapshot.hasAudio)
@@ -107,11 +122,23 @@ juce::String describeAnalysis (const AnalysisSnapshot& snapshot, const juce::Str
                      + formatDecibels (snapshot.averageDb[static_cast<size_t> (band)]) + "/"
                      + formatDecibels (snapshot.peakDb[static_cast<size_t> (band)]));
 
-    return "Analysis (" + whereLabel + ", " + when + ")\n"
-           + "Spectrum dB FS, avg/peak: " + bands.joinIntoString (" | ") + "\n"
-           + "Crest " + formatOneDecimal (snapshot.crestDb) + " dB"
-           + " | Loudness " + formatOneDecimal (snapshot.loudnessLufs) + " LUFS"
-           + " | Transients " + formatOneDecimal (snapshot.transientsPerSecond) + "/s";
+    auto text = "Analysis (" + whereLabel + ", " + when + ")\n"
+                + "Spectrum dB FS, avg/peak: " + bands.joinIntoString (" | ") + "\n"
+                + "Crest " + formatOneDecimal (snapshot.crestDb) + " dB"
+                + " | Loudness " + formatOneDecimal (snapshot.loudnessLufs) + " LUFS"
+                + " | Transients " + formatOneDecimal (snapshot.transientsPerSecond) + "/s";
+
+    /*
+        What the dynamics processor actually did over this window, which is the
+        only honest answer to "is it working?". A threshold and a ratio say what
+        it would do to a level; these say what it did to the audio.
+    */
+    if (snapshot.hasDynamics)
+        text += "\nDynamics: " + formatOneDecimal (snapshot.averageGainChangeDb) + " dB average, "
+                  + formatOneDecimal (snapshot.largestGainChangeDb) + " dB peak, moving the gain "
+                  + juce::String (juce::roundToInt (snapshot.workingPercent)) + "% of the window";
+
+    return text;
 }
 
 //==============================================================================
