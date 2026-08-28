@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <complex>
 #include <utility>
@@ -57,6 +58,93 @@ enum class BandType
     numTypes
 };
 
+//==============================================================================
+/*
+    What each shape is called, and which of the three controls it answers to.
+
+    These live next to the enum because everything that touches a band type needs
+    two or three of them: the tool schema needs the underscored name, the chip
+    text and the probe need the spoken one, the allocator and both displays need
+    to know whether a shape has a gain or a Q at all. Written out separately in
+    each place, adding a shape meant six edits and any one of them could be
+    forgotten silently.
+
+    No JUCE here on purpose - the agent layer includes this header and sees only
+    juce_core, and BandAllocator is built into targets that link no audio module.
+*/
+
+/** As the tool schema writes it: "low_shelf". */
+constexpr const char* bandTypeSchemaName (BandType type) noexcept
+{
+    switch (type)
+    {
+        case BandType::bell:      return "bell";
+        case BandType::lowShelf:  return "low_shelf";
+        case BandType::highShelf: return "high_shelf";
+        case BandType::highPass:  return "high_pass";
+        case BandType::lowPass:   return "low_pass";
+        case BandType::notch:     return "notch";
+        case BandType::numTypes:
+        default:                  return "bell";
+    }
+}
+
+/** As a person says it: "low shelf". */
+constexpr const char* bandTypeName (BandType type) noexcept
+{
+    switch (type)
+    {
+        case BandType::bell:      return "bell";
+        case BandType::lowShelf:  return "low shelf";
+        case BandType::highShelf: return "high shelf";
+        case BandType::highPass:  return "high pass";
+        case BandType::lowPass:   return "low pass";
+        case BandType::notch:     return "notch";
+        case BandType::numTypes:
+        default:                  return "bell";
+    }
+}
+
+/** The inverse of bandTypeSchemaName. False leaves `type` untouched. */
+inline bool bandTypeFromSchemaName (const char* name, BandType& type) noexcept
+{
+    if (name == nullptr)
+        return false;
+
+    for (int i = 0; i < static_cast<int> (BandType::numTypes); ++i)
+    {
+        const auto candidate = static_cast<BandType> (i);
+
+        if (std::strcmp (name, bandTypeSchemaName (candidate)) == 0)
+        {
+            type = candidate;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Cuts and notches have no gain: setting one would report success and do
+    nothing, which is the silent no-op the tool layer exists to prevent.
+*/
+constexpr bool bandTypeUsesGain (BandType type) noexcept
+{
+    return type == BandType::bell
+        || type == BandType::lowShelf
+        || type == BandType::highShelf;
+}
+
+/** Shelves have a fixed slope in the matched design, so Q is meaningless for
+    them - see the derivations below. Saying so stops the model from trying to
+    narrow a shelf and being confused when nothing moves.
+*/
+constexpr bool bandTypeUsesQ (BandType type) noexcept
+{
+    return type != BandType::lowShelf && type != BandType::highShelf;
+}
+
+//==============================================================================
 /** Normalised biquad coefficients (a0 has been divided out). */
 struct BiquadCoefficients
 {

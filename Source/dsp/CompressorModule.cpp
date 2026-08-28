@@ -37,37 +37,70 @@ namespace
 }
 
 //==============================================================================
-float CompressorModule::computeReductionDb (float inputDb, const CompressorSettings& settings)
+float CompressorModule::computeGainDb (float inputDb, const CompressorSettings& settings)
 {
-    const auto ratio = std::max (settings.ratio, 1.0f);
+    const auto ratio = std::max (settings.ratio, 0.0f);
 
-    // A ratio of exactly 1:1 is a compressor that does nothing, and the slope
-    // term below is zero there anyway - but taking the early exit keeps a knee
-    // of zero from reaching the division.
-    if (ratio <= 1.0f)
+    // A ratio of exactly 1:1 does nothing whichever side it is pointed at, and
+    // the slope term below is zero there anyway - but taking the early exit keeps
+    // a knee of zero from reaching the division.
+    if (juce::approximatelyEqual (ratio, 1.0f) || ratio <= 0.0f)
         return 0.0f;
 
-    const auto slope     = 1.0f / ratio - 1.0f;      // negative: this is a reduction
-    const auto knee      = std::max (settings.kneeDb, 0.0f);
+    const auto actsOnQuiet = settings.actsOn == DynamicsTarget::quiet;
+
+    /*
+        Everything below is written in terms of `distance`: how far into the
+        processed region the input is, positive inside it and negative outside,
+        whichever side of the threshold that region happens to be. That is what
+        lets one knee and one slope serve all four quadrants.
+
+        The slope is the gain applied per dB of distance. Above the threshold a
+        ratio of r:1 lets 1/r of the overshoot through, so the gain slope is
+        1/r - 1. Below it the convention is the other way up - an expander marked
+        4:1 sends a signal 1 dB below the threshold to 4 dB below - so the output
+        slope is r and the gain slope is 1 - r, in distance terms.
+    */
     const auto overshoot = inputDb - settings.thresholdDb;
+    const auto distance  = actsOnQuiet ? -overshoot : overshoot;
+    const auto slope     = actsOnQuiet ? 1.0f - ratio : 1.0f / ratio - 1.0f;
+
+    const auto knee  = std::max (settings.kneeDb, 0.0f);
+    const auto range = std::max (settings.rangeDb, 0.0f);
+
+    /*
+        The range is symmetrical, but the two directions are not equally safe. A
+        60 dB default is "no limit" for anything pulling gain down, and that is
+        the right default for a compressor - but the same number pointed upward is
+        a monitor hazard: an upward expander at 0.1:1 has a slope of +9 dB per dB,
+        so a signal 10 dB above its threshold asks for +90, and 60 dB of boost
+        before makeup and output trim is not a setting anyone reached for on
+        purpose. Boost is capped separately, at the most any one move should be
+        able to add.
+    */
+    constexpr float maximumBoostDb = 24.0f;
+
+    const auto boostCeiling = std::min (range, maximumBoostDb);
+    const auto limited      = [range, boostCeiling] (float gainDb)
+                              { return std::clamp (gainDb, -range, boostCeiling); };
 
     if (knee <= 0.0f)
-        return overshoot > 0.0f ? slope * overshoot : 0.0f;
+        return distance > 0.0f ? limited (slope * distance) : 0.0f;
 
-    // Below the knee entirely.
-    if (2.0f * overshoot < -knee)
+    // Outside the knee entirely, on the untouched side.
+    if (2.0f * distance < -knee)
         return 0.0f;
 
     // Inside it: a quadratic that leaves the curve continuous in value and in
     // slope at both ends, which is what stops a soft knee from being audible as a
     // corner rather than a curve.
-    if (2.0f * std::abs (overshoot) <= knee)
+    if (2.0f * std::abs (distance) <= knee)
     {
-        const auto x = overshoot + knee * 0.5f;
-        return slope * x * x / (2.0f * knee);
+        const auto x = distance + knee * 0.5f;
+        return limited (slope * x * x / (2.0f * knee));
     }
 
-    return slope * overshoot;
+    return limited (slope * distance);
 }
 
 //==============================================================================
@@ -95,10 +128,10 @@ void CompressorModule::prepare (double newSampleRate, int numChannels)
 
 void CompressorModule::reset()
 {
-    currentReductionDb = 0.0f;
-    sustainDb          = 0.0f;
+    currentGainDb = 0.0f;
+    sustainDb     = 0.0f;
 
-    lastReductionDb.store (0.0f, std::memory_order_relaxed);
+    lastGainChangeDb.store (0.0f, std::memory_order_relaxed);
 
     for (auto& filter : sidechainFilters)
         filter.reset();
@@ -113,8 +146,8 @@ void CompressorModule::setSettings (const CompressorSettings& settings)
     // whatever reduction was in flight when it was switched off.
     if (! target.enabled && settings.enabled)
     {
-        currentReductionDb = 0.0f;
-        sustainDb          = 0.0f;
+        currentGainDb = 0.0f;
+        sustainDb     = 0.0f;
     }
 
     target = settings;
@@ -137,7 +170,20 @@ void CompressorModule::updateDerivedValues()
         a second, so a sub-block of 32 samples cannot have taken it anywhere
         interesting.
     */
-    const auto sustained    = std::clamp (sustainDb / sustainReferenceDb, 0.0f, 1.0f);
+    /*
+        The reference is what "working hard" means for the law in force, not a
+        fixed 6 dB. Six is right for a compressor, which lives in single figures
+        of reduction - but a gate or a downward expander routinely moves thirty
+        or sixty, so a fixed reference pins the ratio at 1 forever and the release
+        stops being program-dependent at all: every gate would close at three
+        times its stated release, always. Scaling with the range the law can
+        actually reach keeps the same shape for each quadrant.
+    */
+    const auto compressing  = target.actsOn == DynamicsTarget::loud && target.ratio >= 1.0f;
+    const auto referenceDb  = compressing ? sustainReferenceDb
+                                          : juce::jmax (sustainReferenceDb, target.rangeDb * 0.25f);
+
+    const auto sustained    = std::clamp (sustainDb / referenceDb, 0.0f, 1.0f);
     const auto releaseScale = 1.0f + programDependence * sustained;
 
     releaseCoefficient = onePoleCoefficient (target.releaseMs * 0.001f * releaseScale, sampleRate);
@@ -185,14 +231,14 @@ void CompressorModule::process (juce::AudioBuffer<float>& buffer)
         makeupGain .skip (numSamples);
         mix        .skip (numSamples);
 
-        currentReductionDb = 0.0f;
-        sustainDb          = 0.0f;
+        currentGainDb = 0.0f;
+        sustainDb     = 0.0f;
 
-        lastReductionDb.store (0.0f, std::memory_order_relaxed);
+        lastGainChangeDb.store (0.0f, std::memory_order_relaxed);
         return;
     }
 
-    auto deepestReduction = 0.0f;
+    auto largestGainChange = 0.0f;
 
     for (int start = 0; start < numSamples; start += subBlockSize)
     {
@@ -232,21 +278,40 @@ void CompressorModule::process (juce::AudioBuffer<float>& buffer)
                                               detectorFloorDb);
 
             //--- gain computer and envelope -----------------------------------
-            const auto targetReduction = computeReductionDb (detectorDb, settings);
+            const auto targetGainDb = computeGainDb (detectorDb, settings);
 
-            // Going down is the attack, coming back up is the release. Comparing
-            // the targets rather than the levels is what makes this correct when
-            // the threshold itself is moving.
-            const auto coefficient = targetReduction < currentReductionDb ? attackCoefficient
-                                                                          : releaseCoefficient;
+            /*
+                Which way counts as the attack depends on which side of the
+                threshold is being processed, and it is not simply "away from
+                unity".
 
-            currentReductionDb += (targetReduction - currentReductionDb) * coefficient;
+                On the loud side the attack is the processor engaging: the gain
+                moving away from 0 dB, down for a compressor and up for an upward
+                expander. On the quiet side the gain moving *up* is the attack in
+                both readings that matter - a gate's attack is how fast it opens,
+                and an upward compressor's attack is how fast it lifts a quiet
+                passage. Getting this wrong makes a gate's two time controls swap
+                names against every other gate in the world.
 
-            sustainDb += (-currentReductionDb - sustainDb) * sustainCoefficient;
+                Comparing the targets rather than the levels is what makes this
+                correct when the threshold itself is moving.
+            */
+            const auto attacking = settings.actsOn == DynamicsTarget::quiet
+                                       ? targetGainDb > currentGainDb
+                                       : std::abs (targetGainDb) > std::abs (currentGainDb);
 
-            deepestReduction = std::min (deepestReduction, currentReductionDb);
+            const auto coefficient = attacking ? attackCoefficient : releaseCoefficient;
 
-            const auto compressed = juce::Decibels::decibelsToGain (currentReductionDb) * makeup;
+            currentGainDb += (targetGainDb - currentGainDb) * coefficient;
+
+            sustainDb += (std::abs (currentGainDb) - sustainDb) * sustainCoefficient;
+
+            // The meter and the description want the largest move, in whichever
+            // direction it went, so this cannot be a plain min().
+            if (std::abs (currentGainDb) > std::abs (largestGainChange))
+                largestGainChange = currentGainDb;
+
+            const auto compressed = juce::Decibels::decibelsToGain (currentGainDb) * makeup;
             const auto wetAmount  = mixRamp.getNextValue();
 
             //--- apply, stereo-linked -----------------------------------------
@@ -264,7 +329,7 @@ void CompressorModule::process (juce::AudioBuffer<float>& buffer)
         mix.skip (blockLength);
     }
 
-    lastReductionDb.store (deepestReduction, std::memory_order_relaxed);
+    lastGainChangeDb.store (largestGainChange, std::memory_order_relaxed);
 }
 
 } // namespace aa::dsp

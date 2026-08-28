@@ -1,5 +1,7 @@
 #include "Tools.h"
 
+#include "Message.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -20,13 +22,6 @@ namespace
         BandAllocator and again at the DSP boundary.
     */
     constexpr bool useStrictSchemas = true;
-
-    juce::DynamicObject* newObject (juce::var& holder)
-    {
-        auto* object = new juce::DynamicObject();
-        holder = juce::var (object);
-        return object;
-    }
 
     juce::var makeSchemaObject (const juce::var& properties, const juce::StringArray& required)
     {
@@ -64,29 +59,23 @@ namespace
         return tool;
     }
 
-    juce::var stringProperty (const juce::String& description)
+    /** One schema property. The three named wrappers below differ only in the
+        type string, so they are wrappers rather than three copies.
+    */
+    juce::var typedProperty (const char* type, const juce::String& description)
     {
         juce::var property;
-        newObject (property)->setProperty ("type", "string");
-        property.getDynamicObject()->setProperty ("description", description);
+        auto* object = newObject (property);
+
+        object->setProperty ("type", type);
+        object->setProperty ("description", description);
+
         return property;
     }
 
-    juce::var numberProperty (const juce::String& description)
-    {
-        juce::var property;
-        newObject (property)->setProperty ("type", "number");
-        property.getDynamicObject()->setProperty ("description", description);
-        return property;
-    }
-
-    juce::var booleanProperty (const juce::String& description)
-    {
-        juce::var property;
-        newObject (property)->setProperty ("type", "boolean");
-        property.getDynamicObject()->setProperty ("description", description);
-        return property;
-    }
+    juce::var stringProperty  (const juce::String& d) { return typedProperty ("string",  d); }
+    juce::var numberProperty  (const juce::String& d) { return typedProperty ("number",  d); }
+    juce::var booleanProperty (const juce::String& d) { return typedProperty ("boolean", d); }
 
     juce::var enumProperty (const juce::StringArray& values, const juce::String& description)
     {
@@ -116,34 +105,6 @@ namespace
         return (db >= 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
     }
 
-    const char* shapeSchemaName (dsp::BandType type)
-    {
-        switch (type)
-        {
-            case dsp::BandType::bell:      return "bell";
-            case dsp::BandType::lowShelf:  return "low_shelf";
-            case dsp::BandType::highShelf: return "high_shelf";
-            case dsp::BandType::highPass:  return "high_pass";
-            case dsp::BandType::lowPass:   return "low_pass";
-            case dsp::BandType::notch:     return "notch";
-            default:                       return "bell";
-        }
-    }
-
-    bool shapeUsesGain (dsp::BandType type)
-    {
-        return type == dsp::BandType::bell
-            || type == dsp::BandType::lowShelf
-            || type == dsp::BandType::highShelf;
-    }
-
-    bool shapeUsesQ (dsp::BandType type)
-    {
-        // Shelves have a fixed slope in the matched design, so Q is meaningless for
-        // them — see Biquad.h. Saying so in the tool result stops the model from
-        // trying to narrow a shelf and being confused when nothing moves.
-        return type != dsp::BandType::lowShelf && type != dsp::BandType::highShelf;
-    }
 }
 
 //==============================================================================
@@ -179,14 +140,7 @@ float regionCentreHz (const juce::String& name)
 
 bool shapeFromName (const juce::String& name, dsp::BandType& type)
 {
-    if (name == "bell")       { type = dsp::BandType::bell;      return true; }
-    if (name == "low_shelf")  { type = dsp::BandType::lowShelf;  return true; }
-    if (name == "high_shelf") { type = dsp::BandType::highShelf; return true; }
-    if (name == "high_pass")  { type = dsp::BandType::highPass;  return true; }
-    if (name == "low_pass")   { type = dsp::BandType::lowPass;   return true; }
-    if (name == "notch")      { type = dsp::BandType::notch;     return true; }
-
-    return false;
+    return dsp::bandTypeFromSchemaName (name.toRawUTF8(), type);
 }
 
 //==============================================================================
@@ -259,24 +213,37 @@ juce::var toolDefinitions()
         juce::var properties;
         auto* propertiesObject = newObject (properties);
 
+        propertiesObject->setProperty ("acts_on", stringProperty (
+            "Which side of the threshold is processed: \"loud\" for everything above it "
+            "or \"quiet\" for everything below it. Loud plus a ratio above 1 is a "
+            "compressor; quiet plus a ratio above 1 is an expander, and a gate once the "
+            "ratio is steep and range_db is small. Defaults to loud."));
+
         propertiesObject->setProperty ("threshold_db", numberProperty (
-            "Level in dB FS where compression starts, -60 to 0. Lower catches more of "
-            "the signal. This is the control that means \"more compression\"."));
+            "Level in dB FS where the processor starts working, -60 to 0. On the loud "
+            "side, lower catches more of the signal - this is the control that means "
+            "\"more compression\". On the quiet side it is the level below which the "
+            "signal is pushed further down, so it goes just under the quietest part you "
+            "want to keep."));
 
         propertiesObject->setProperty ("ratio", numberProperty (
-            "How hard it holds above the threshold, 1 to 20. 2 is gentle levelling, 4 is "
-            "ordinary control, 8 or more is obvious. 1 does nothing."));
+            "How hard it works, 0.1 to 20. Above 1 it pushes the processed side away "
+            "from the threshold: 2 is gentle levelling, 4 ordinary control, 8 or more "
+            "obvious. Below 1 it works the other way and pulls that side toward the "
+            "threshold - 0.5 on the quiet side lifts quiet passages by half their "
+            "distance. 1 does nothing."));
 
         propertiesObject->setProperty ("attack_ms", numberProperty (
-            "How fast it clamps down, 0.1 to 200 ms. Fast catches transients and makes a "
-            "sound tamer; slow lets the attack through first and is what makes a hit "
-            "sound punchier."));
+            "How fast it engages, 0.1 to 200 ms. On the loud side, fast catches transients "
+            "and makes a sound tamer while slow lets the attack through first, which is "
+            "what makes a hit sound punchier. On the quiet side this is the opening time - "
+            "a gate with a slow attack clips the front off every note."));
 
         propertiesObject->setProperty ("release_ms", numberProperty (
-            "How fast it lets go, 5 to 2000 ms. Too fast pumps, too slow leaves the "
-            "level held down between hits. The release also stretches on its own when "
-            "the compressor has been working hard, so it is more forgiving than the "
-            "number alone suggests."));
+            "How fast it lets go, 5 to 2000 ms - on the quiet side, how fast it closes. "
+            "Too fast pumps, too slow leaves the level held between hits. The release also "
+            "stretches on its own when the processor has been working hard, so it is more "
+            "forgiving than the number alone suggests."));
 
         propertiesObject->setProperty ("knee_db", numberProperty (
             "Width of the soft knee in dB, 0 to 24. 0 is abrupt, 6 is usual, 12 or more "
@@ -287,12 +254,18 @@ juce::var toolDefinitions()
             "where it was. Compression makes things quieter; without makeup the user "
             "hears the change as \"worse\"."));
 
+        propertiesObject->setProperty ("range_db", numberProperty (
+            "The furthest the gain is ever moved, 0 to 60 dB. 60 is the maximum and means "
+            "no limit, which is right for compression. It is what turns an expander into a "
+            "usable gate: a range of 20 shuts quiet passages by 20 dB and no further, so "
+            "reverb tails and room sound survive instead of being swallowed."));
+
         propertiesObject->setProperty ("sidechain_hp_hz", numberProperty (
             "High-pass on the detector only, 20 to 500 Hz, or 0 for off. Stops a kick or "
             "a bass note from ducking the whole track. It never filters the audio."));
 
         propertiesObject->setProperty ("enabled", booleanProperty (
-            "Rarely needed. Setting any other parameter turns the compressor on by "
+            "Rarely needed. Setting any other parameter turns the processor on by "
             "itself; send false to switch it off without changing its settings."));
 
         propertiesObject->setProperty ("rationale", stringProperty (
@@ -300,10 +273,12 @@ juce::var toolDefinitions()
             "and why, in a mixer's language, not a compressor designer's."));
 
         tools.add (makeTool ("adjust_dynamics",
-            "Set the compressor. Unlike adjust_eq these values are ABSOLUTE - each one "
+            "Set the dynamics processor. It is a compressor, an expander, a gate, an "
+            "upward compressor or an upward expander depending on acts_on and ratio - one "
+            "processor, not five. Unlike adjust_eq these values are ABSOLUTE - each one "
             "replaces what was there, and anything you leave out is left alone. Send only "
             "the parameters you mean to change. \"A bit more compression\" is a lower "
-            "threshold, not a higher ratio. The compressor turns on automatically when "
+            "threshold, not a higher ratio. It turns on automatically when "
             "you set anything, and starts disabled otherwise.",
             makeSchemaObject (properties, { "rationale" })));
     }
@@ -314,7 +289,7 @@ juce::var toolDefinitions()
         newObject (properties);
 
         tools.add (makeTool ("get_current_settings",
-            "Read the current EQ bands and compressor settings. They are already included "
+            "Read the current EQ bands and dynamics settings. They are already included "
             "at the start of each turn, so only call this after making changes and needing "
             "to see the result.",
             makeSchemaObject (properties, {})));
@@ -325,16 +300,12 @@ juce::var toolDefinitions()
         juce::var properties;
         auto* propertiesObject = newObject (properties);
 
-        juce::var where;
-        auto* whereObject = newObject (where);
-        whereObject->setProperty ("type", "string");
-        whereObject->setProperty ("enum", juce::var (juce::Array<juce::var> { "output", "input" }));
-        whereObject->setProperty ("description",
-            "\"output\" for the signal leaving the plugin, which is what the user hears - "
-            "the captured audio run through the curve as it stands now. \"input\" for the "
-            "signal as it arrived, before this EQ touched it.");
-
-        propertiesObject->setProperty ("where", where);
+        propertiesObject->setProperty ("where", enumProperty ({ "output", "input" },
+            "\"output\" for the captured audio run through the EQ curve as it stands now. "
+            "\"input\" for the signal as it arrived, before this EQ touched it. Note that "
+            "\"output\" is measured after the EQ and before the compressor, so it does not "
+            "show what the compressor is doing - if you have changed dynamics, do not read "
+            "this table as the result."));
 
         tools.add (makeTool ("get_analysis",
             "Measure the last audio that played: a ten-band spectrum with an average and a "
@@ -352,9 +323,31 @@ juce::var toolDefinitions()
         newObject (properties);
 
         tools.add (makeTool ("undo_last_move",
-            "Undo the most recent change, whether it came from you or from the user's "
-            "hand. Use it when the user says that went too far or asks to go back.",
+            "Undo the most recent move you made. Use it when the user says that went too "
+            "far or asks to go back. It cannot take back an edit the user made by hand - "
+            "only moves that came from these tools are on the stack - so do not promise "
+            "to revert something they did themselves.",
             makeSchemaObject (properties, {})));
+    }
+
+    //--- reset_settings -------------------------------------------------------
+    {
+        juce::var properties;
+        auto* propertiesObject = newObject (properties);
+
+        propertiesObject->setProperty ("scope", stringProperty (
+            "What to clear: \"all\" for the whole plugin, \"eq\" for the bands alone, or "
+            "\"dynamics\" for the dynamics processor alone. Defaults to all."));
+
+        propertiesObject->setProperty ("rationale", stringProperty (
+            "One sentence explaining why, shown to the user."));
+
+        tools.add (makeTool ("reset_settings",
+            "Put everything back to its default: a flat EQ, the dynamics processor off "
+            "and its settings as they ship. Use it when the user asks to start over, "
+            "clear it, or go back to flat - not to walk back one move, which is what "
+            "undo_last_move is for. It can be undone like any other move.",
+            makeSchemaObject (properties, { "rationale" })));
     }
 
     //--- set_bypass -----------------------------------------------------------
@@ -362,12 +355,8 @@ juce::var toolDefinitions()
         juce::var properties;
         auto* propertiesObject = newObject (properties);
 
-        juce::var bypassed;
-        newObject (bypassed)->setProperty ("type", "boolean");
-        bypassed.getDynamicObject()->setProperty ("description",
-            "True to bypass the whole plugin, false to enable it.");
-
-        propertiesObject->setProperty ("bypassed", bypassed);
+        propertiesObject->setProperty ("bypassed", booleanProperty (
+            "True to bypass the whole plugin, false to enable it."));
 
         tools.add (makeTool ("set_bypass",
             "Bypass or un-bypass the plugin, for when the user wants to hear the "
@@ -379,16 +368,44 @@ juce::var toolDefinitions()
 }
 
 //==============================================================================
+/** What this combination of side and ratio is called on a piece of gear. The
+    model is told the name as well as the numbers, because "expander" carries
+    everything "ratio 4:1 below the threshold" does and it carries it in one word.
+*/
+static juce::String dynamicsProcessorName (const DynamicsState& dynamics)
+{
+    if (dynamics.actsOnQuiet)
+    {
+        if (dynamics.ratio < 1.0f)
+            return "upward compressor";
+
+        // A gate is an expander with a steep ratio and a limited range: below the
+        // threshold it shuts by a fixed amount rather than falling away forever.
+        return dynamics.ratio >= 8.0f && dynamics.rangeDb <= 40.0f ? "gate" : "expander";
+    }
+
+    return dynamics.ratio < 1.0f ? "upward expander" : "compressor";
+}
+
 static juce::String describeDynamics (const DynamicsState& dynamics)
 {
     if (! dynamics.enabled)
-        return "Compressor: off.";
+        return "Dynamics: off.";
 
-    juce::String line = "Compressor: " + juce::String (dynamics.ratio, 1) + ":1 above "
+    const auto ratioText = dynamics.ratio < 1.0f
+                             ? "1:" + juce::String (1.0f / dynamics.ratio, 1)
+                             : juce::String (dynamics.ratio, 1) + ":1";
+
+    juce::String line = "Dynamics: " + dynamicsProcessorName (dynamics) + ", " + ratioText
+                      + (dynamics.actsOnQuiet ? " below " : " above ")
                       + juce::String (dynamics.thresholdDb, 1) + " dB, attack "
                       + juce::String (dynamics.attackMs, 1) + " ms, release "
                       + juce::String (juce::roundToInt (dynamics.releaseMs)) + " ms, knee "
                       + juce::String (dynamics.kneeDb, 1) + " dB";
+
+    // Only worth a line when it is actually holding the gain back.
+    if (dynamics.rangeDb < 60.0f)
+        line += ", range " + juce::String (dynamics.rangeDb, 1) + " dB";
 
     if (! juce::approximatelyEqual (dynamics.makeupDb, 0.0f))
         line += ", makeup " + formatDb (dynamics.makeupDb);
@@ -413,13 +430,13 @@ juce::String describeCurrentSettings (const ToolContext& tools)
             continue;
 
         juce::String line = "Band " + juce::String (i + 1) + ": "
-                          + juce::String (shapeSchemaName (band.type)).replaceCharacter ('_', ' ')
+                          + dsp::bandTypeName (band.type)
                           + " at " + formatHz (band.frequencyHz);
 
-        if (shapeUsesGain (band.type))
+        if (dsp::bandTypeUsesGain (band.type))
             line += ", " + formatDb (band.gainDb);
 
-        if (shapeUsesQ (band.type))
+        if (dsp::bandTypeUsesQ (band.type))
             line += ", Q " + juce::String (band.q, 2);
 
         lines.add (line);
@@ -528,7 +545,7 @@ namespace
 
         //--- gain -------------------------------------------------------------
         const auto gainVar     = moveVar.getProperty ("gain_db", {});
-        const auto needsGain   = shapeUsesGain (request.shape);
+        const auto needsGain   = dsp::bandTypeUsesGain (request.shape);
 
         if (needsGain)
         {
@@ -628,7 +645,7 @@ namespace
             }
 
             const auto regionName = moveVar.getProperty ("region", "").toString();
-            const auto shapeName  = juce::String (shapeSchemaName (request.shape));
+            const auto shapeName  = juce::String (dsp::bandTypeName (request.shape));
 
             const auto allocation = BandAllocator::allocate (bands, request);
 
@@ -657,7 +674,7 @@ namespace
 
             juce::String chip = juce::String (regionName).replaceCharacter ('_', ' ')
                               + " " + formatDb (allocation.result.gainDb) + " "
-                              + shapeName.replaceCharacter ('_', ' ')
+                              + shapeName
                               + " @ " + formatHz (allocation.result.frequencyHz);
 
             chips.add (chip);
@@ -740,7 +757,7 @@ namespace
 
         if (! juce::approximatelyEqual (value, requested))
             notes.add (juce::String (key) + " " + juce::String (requested, 1) + unit
-                       + " is outside the range this compressor covers; it was set to "
+                       + " is outside the range this processor covers; it was set to "
                        + juce::String (value, 1) + unit + ".");
 
         return true;
@@ -766,11 +783,35 @@ namespace
         };
 
         read ("threshold_db",    -60.0f,    0.0f, " dB", state.thresholdDb);
-        read ("ratio",             1.0f,   20.0f, ":1",  state.ratio);
+        read ("ratio",             0.1f,   20.0f, ":1",  state.ratio);
         read ("attack_ms",         0.1f,  200.0f, " ms", state.attackMs);
         read ("release_ms",        5.0f, 2000.0f, " ms", state.releaseMs);
         read ("knee_db",           0.0f,   24.0f, " dB", state.kneeDb);
         read ("makeup_db",       -12.0f,   24.0f, " dB", state.makeupDb);
+        read ("range_db",          0.0f,   60.0f, " dB", state.rangeDb);
+
+        //--- which side of the threshold it works on --------------------------
+        const auto actsOnVar = input.getProperty ("acts_on", {});
+
+        if (error.isEmpty() && ! actsOnVar.isVoid())
+        {
+            const auto requested = actsOnVar.toString().trim().toLowerCase();
+
+            if (requested == "quiet" || requested == "loud")
+            {
+                const auto quiet = requested == "quiet";
+
+                changedAnything   = changedAnything || quiet != state.actsOnQuiet;
+                state.actsOnQuiet = quiet;
+            }
+            else
+            {
+                // Named rather than described, for the same reason the numeric
+                // complaints are: the model retries a precise one correctly.
+                error = "acts_on must be \"loud\" or \"quiet\", not \""
+                          + actsOnVar.toString() + "\".";
+            }
+        }
 
         if (error.isEmpty())
         {
@@ -804,7 +845,7 @@ namespace
         else if (changedAnything)
         {
             /*
-                Setting a threshold on a compressor that is switched off changes
+                Setting a threshold on a processor that is switched off changes
                 nothing audible, reports success, and leaves the model believing it
                 worked - the same silent no-op that a zero-gain EQ move would be.
                 The module starts disabled, so anything the agent sets is a request
@@ -814,9 +855,9 @@ namespace
         }
 
         if (! changedAnything)
-            return errorResult ("No compressor parameters were given. Send at least one of "
-                                "threshold_db, ratio, attack_ms, release_ms, knee_db, "
-                                "makeup_db or sidechain_hp_hz.");
+            return errorResult ("No dynamics parameters were given. Send at least one of "
+                                "acts_on, threshold_db, ratio, attack_ms, release_ms, knee_db, "
+                                "makeup_db, range_db or sidechain_hp_hz.");
 
         //--- commit -----------------------------------------------------------
         // Same pairing as an EQ move: undo throws the change away, the A/B hold
@@ -840,12 +881,13 @@ namespace
             result.content += "\n" + notes.joinIntoString ("\n");
 
         if (! wasEnabled && state.enabled && enabledVar.isVoid())
-            result.content += "\nThe compressor was off and has been switched on.";
+            result.content += "\nThe dynamics processor was off and has been switched on.";
 
+        // Short enough for a transcript chip: what it is, and where it is working.
         result.chipLabel = state.enabled
-                             ? "comp " + juce::String (state.ratio, 1) + ":1 @ "
+                             ? dynamicsProcessorName (state) + " @ "
                                  + juce::String (state.thresholdDb, 1) + " dB"
-                             : "comp off";
+                             : "dynamics off";
 
         result.changedParameters = true;
 
@@ -878,7 +920,7 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
         // Read-only: no chip, no undo snapshot, nothing to revert. Measuring is
         // not a move, and a chip for one would be noise in the transcript.
         result.content = describeAnalysis (tools.plugin.measureAnalysis (preChain),
-                                           preChain ? "pre-EQ" : "post-EQ");
+                                           preChain ? "pre-EQ" : "post-EQ, pre-compressor");
         return result;
     }
 
@@ -898,6 +940,40 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
             result.isError = true;
         }
 
+        return result;
+    }
+
+    if (name == "reset_settings")
+    {
+        using Scope = PluginAccess::ResetScope;
+
+        const auto requested = input.getProperty ("scope", "all").toString().trim().toLowerCase();
+
+        auto scope = Scope::all;
+
+        if (requested == "eq")            scope = Scope::eq;
+        else if (requested == "dynamics") scope = Scope::dynamics;
+        else if (requested.isNotEmpty() && requested != "all")
+            return errorResult ("scope must be \"all\", \"eq\" or \"dynamics\", not \""
+                                  + requested + "\". Nothing was changed.");
+
+        // The same pairing as any other move: undo throws the reset away, the A/B
+        // hold keeps it, so "clear it" is not a one-way door.
+        tools.plugin.snapshotForUndo();
+        tools.plugin.holdComparisonState();
+
+        tools.plugin.resetToDefaults (scope);
+
+        ToolResult result;
+        result.content = (scope == Scope::eq       ? juce::String ("The EQ is back to flat.")
+                        : scope == Scope::dynamics ? juce::String ("The dynamics processor is back to its defaults and switched off.")
+                                                   : juce::String ("Everything is back to its defaults: the EQ is flat and the dynamics processor is off."))
+                       + "\nCurrent settings:\n" + describeCurrentSettings (tools);
+
+        result.chipLabel         = scope == Scope::eq       ? "reset eq"
+                                 : scope == Scope::dynamics ? "reset dynamics"
+                                                            : "reset all";
+        result.changedParameters = true;
         return result;
     }
 

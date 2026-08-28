@@ -1,5 +1,9 @@
 #include "ChatPanel.h"
 
+#include "../dsp/CaptureBuffer.h"
+
+using namespace aa::ui;
+
 #include <map>
 
 using namespace aa::agent;
@@ -8,7 +12,6 @@ namespace
 {
     const juce::Colour panelColour  { 0xff11141a };
     const juce::Colour fieldColour  { 0xff1b1f27 };
-    const juce::Colour labelColour  { 0xff6e7787 };
     const juce::Colour errorColour  { 0xffd2735f };
 
     const juce::Colour chipColour     { 0xff222a36 };
@@ -114,7 +117,7 @@ public:
 
                 if (entry.detail.isNotEmpty())
                 {
-                    g.setColour (labelColour);
+                    g.setColour (theme::label);
                     g.setFont (juce::FontOptions (12.0f));
                     g.drawFittedText (entry.detail, entry.detailBounds,
                                       juce::Justification::topLeft, 3);
@@ -125,7 +128,7 @@ public:
             }
 
             g.setColour (entry.isError ? errorColour
-                                       : (entry.role == Role::user ? labelColour : bodyColour));
+                                       : (entry.role == Role::user ? theme::label : bodyColour));
             g.drawFittedText (entry.text, entry.bounds, juce::Justification::topLeft, 100);
         }
     }
@@ -217,7 +220,7 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
       eqAccess (eqAccessToUse)
 {
     titleLabel.setText ("Chat", juce::dontSendNotification);
-    titleLabel.setColour (juce::Label::textColourId, labelColour);
+    titleLabel.setColour (juce::Label::textColourId, theme::label);
     addAndMakeVisible (titleLabel);
 
     settingsButton.onClick = [this] { if (onSettingsRequested != nullptr) onSettingsRequested(); };
@@ -246,7 +249,7 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
 
     inputBox.setMultiLine (false);
     inputBox.setReturnKeyStartsNewLine (false);
-    inputBox.setTextToShowWhenEmpty ("Ask for a change...", labelColour);
+    inputBox.setTextToShowWhenEmpty ("Ask for a change...", theme::label);
     inputBox.setColour (juce::TextEditor::backgroundColourId, fieldColour);
     inputBox.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     inputBox.onReturnKey = [this] { sendCurrentInput(); };
@@ -255,15 +258,15 @@ ChatPanel::ChatPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
     sendButton.onClick = [this] { sendCurrentInput(); };
     addAndMakeVisible (sendButton);
 
-    statusLabel.setColour (juce::Label::textColourId, labelColour);
+    statusLabel.setColour (juce::Label::textColourId, theme::label);
     statusLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (statusLabel);
 
-    usageLabel.setColour (juce::Label::textColourId, labelColour);
+    usageLabel.setColour (juce::Label::textColourId, theme::label);
     usageLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (usageLabel);
 
-    hearingLabel.setColour (juce::Label::textColourId, labelColour);
+    hearingLabel.setColour (juce::Label::textColourId, theme::label);
     hearingLabel.setJustificationType (juce::Justification::centredLeft);
     hearingLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (hearingLabel);
@@ -324,7 +327,7 @@ void ChatPanel::refreshHearingLine()
             useless advice to someone who is already playing it into a plugin that
             is not receiving anything, or whose host says the transport is parked.
         */
-        constexpr float silenceThreshold = 0.001f;   // -60 dBFS
+        constexpr auto silenceThreshold = aa::dsp::CaptureBuffer::silenceThreshold;
 
         const auto arriving = eqAccess.getInputMagnitude() > silenceThreshold;
 
@@ -385,7 +388,7 @@ void ChatPanel::refresh()
     {
         spinnerFrame = 0;
 
-        statusLabel.setColour (juce::Label::textColourId, labelColour);
+        statusLabel.setColour (juce::Label::textColourId, theme::label);
         statusLabel.setText ("Thinking", juce::dontSendNotification);
     }
     else
@@ -397,7 +400,7 @@ void ChatPanel::refresh()
         }
         else
         {
-            statusLabel.setColour (juce::Label::textColourId, labelColour);
+            statusLabel.setColour (juce::Label::textColourId, theme::label);
 
             // The commonest first-run state, and worth naming rather than letting
             // the user find out by typing something and getting an error.

@@ -1,32 +1,16 @@
 #include "BandStrip.h"
 
-namespace
-{
-    const juce::Colour panelColour   { 0xff14171c };
-    const juce::Colour captionColour { 0xff6e7787 };
-    const juce::Colour valueColour   { 0xff9fb3c8 };
-    const juce::Colour barColour     { 0xff273040 };
-
-    void styleCaption (juce::Label& label, const juce::String& text)
-    {
-        label.setText (text, juce::dontSendNotification);
-        label.setColour (juce::Label::textColourId, captionColour);
-        label.setJustificationType (juce::Justification::centredLeft);
-        label.setFont (juce::Font (juce::FontOptions (10.5f)));
-    }
-}
+using namespace aa::ui;
 
 //==============================================================================
 BandStrip::BandStrip (juce::AudioProcessorValueTreeState& stateToUse)
     : apvts (stateToUse)
 {
-    titleLabel.setColour (juce::Label::textColourId, valueColour);
-    titleLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
-    titleLabel.setJustificationType (juce::Justification::centredLeft);
+    theme::styleTitle (titleLabel);
     addAndMakeVisible (titleLabel);
 
-    enableButton.setColour (juce::ToggleButton::textColourId, captionColour);
-    enableButton.setColour (juce::ToggleButton::tickDisabledColourId, captionColour);
+    enableButton.setColour (juce::ToggleButton::textColourId, theme::label);
+    enableButton.setColour (juce::ToggleButton::tickDisabledColourId, theme::label);
     addAndMakeVisible (enableButton);
 
     // Item ids must be index + 1: that is the mapping ComboBoxAttachment assumes.
@@ -35,8 +19,8 @@ BandStrip::BandStrip (juce::AudioProcessorValueTreeState& stateToUse)
     for (int i = 0; i < typeNames.size(); ++i)
         typeBox.addItem (typeNames[i], i + 1);
 
-    typeBox.setColour (juce::ComboBox::backgroundColourId, barColour);
-    typeBox.setColour (juce::ComboBox::textColourId, valueColour);
+    typeBox.setColour (juce::ComboBox::backgroundColourId, theme::control);
+    typeBox.setColour (juce::ComboBox::textColourId, theme::value);
     typeBox.setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     addAndMakeVisible (typeBox);
 
@@ -46,17 +30,14 @@ BandStrip::BandStrip (juce::AudioProcessorValueTreeState& stateToUse)
 
     for (auto* slider : { &frequencySlider, &gainSlider, &qSlider })
     {
-        slider->setSliderStyle (juce::Slider::LinearBar);
-        slider->setColour (juce::Slider::trackColourId, barColour);
-        slider->setColour (juce::Slider::textBoxTextColourId, valueColour);
-        slider->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+        theme::styleBarSlider (*slider);
         addAndMakeVisible (*slider);
     }
 
-    styleCaption (typeCaption,      "Type");
-    styleCaption (frequencyCaption, "Frequency");
-    styleCaption (gainCaption,      "Gain");
-    styleCaption (qCaption,         "Q");
+    theme::styleCaption (typeCaption,      "Type");
+    theme::styleCaption (frequencyCaption, "Frequency");
+    theme::styleCaption (gainCaption,      "Gain");
+    theme::styleCaption (qCaption,         "Q");
 
     for (auto* caption : { &typeCaption, &frequencyCaption, &gainCaption, &qCaption })
         addAndMakeVisible (*caption);
@@ -126,7 +107,7 @@ void BandStrip::rebuildAttachments()
 //==============================================================================
 void BandStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (panelColour);
+    g.fillAll (theme::chrome);
 }
 
 void BandStrip::resized()

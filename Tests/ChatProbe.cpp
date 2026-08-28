@@ -23,97 +23,18 @@
 
 #include <juce_events/juce_events.h>
 
+#include "FakeEq.h"
 #include "agent/ChatAgent.h"
 #include "agent/LlmClient.h"
 #include "agent/Provider.h"
 
 using namespace aa;
 using namespace aa::agent;
+using aa::tests::FakeEq;
 
 namespace
 {
     //==========================================================================
-    /** The plugin, in memory. Same three interfaces the parameter tree implements. */
-    struct FakeEq final : EqAccess,
-                          DynamicsAccess,
-                          PluginAccess
-    {
-        ToolContext context() noexcept { return { *this, *this, *this }; }
-
-        DynamicsState dynamics {};
-
-        DynamicsState readDynamics() const override                   { return dynamics; }
-        void          writeDynamics (const DynamicsState& d) override { dynamics = d; }
-
-        BandStates              bands {};
-        bool                    bypassed = false;
-        std::vector<BandStates> undoStack;
-        int                     autoGainCalls = 0;
-        BandStates              held {};
-        int                     holdCalls     = 0;
-
-        BandStates readBands() const override                     { return bands; }
-        void       writeBand (int i, const BandState& s) override  { bands[(size_t) i] = s; }
-
-        bool isBypassed() const override    { return bypassed; }
-        void setBypassed (bool b) override  { bypassed = b; }
-
-        void snapshotForUndo() override     { undoStack.push_back (bands); }
-
-        bool undoLastMove() override
-        {
-            if (undoStack.empty())
-                return false;
-
-            bands = undoStack.back();
-            undoStack.pop_back();
-            return true;
-        }
-
-        void holdComparisonState() override { held = bands; ++holdCalls; }
-
-        void applyAutoGain() override { ++autoGainCalls; }
-
-        /** Stands in for the capture buffer: real prompt, real tools, fake ears. */
-        bool  audioCaptured = true;
-        float postLevelDb   = -20.0f;
-        float preLevelDb    = -14.0f;
-
-        AnalysisSnapshot measureAnalysis (bool preChain) const override
-        {
-            AnalysisSnapshot snapshot;
-            snapshot.hasAudio = audioCaptured;
-
-            if (! audioCaptured)
-                return snapshot;
-
-            snapshot.averageDb.fill (preChain ? preLevelDb : postLevelDb);
-            snapshot.peakDb  .fill ((preChain ? preLevelDb : postLevelDb) + 6.0f);
-            snapshot.capturedSeconds     = 10.0f;
-            snapshot.isLive              = true;
-            snapshot.crestDb             = 12.0f;
-            snapshot.loudnessLufs        = -14.0f;
-            snapshot.transientsPerSecond = 4.0f;
-
-            return snapshot;
-        }
-    };
-
-    //==========================================================================
-    const char* shapeName (dsp::BandType type)
-    {
-        switch (type)
-        {
-            case dsp::BandType::bell:      return "bell";
-            case dsp::BandType::lowShelf:  return "low shelf";
-            case dsp::BandType::highShelf: return "high shelf";
-            case dsp::BandType::highPass:  return "high pass";
-            case dsp::BandType::lowPass:   return "low pass";
-            case dsp::BandType::notch:     return "notch";
-            default:                       return "?";
-        }
-    }
-
     void printBands (const BandStates& bands)
     {
         bool any = false;
@@ -127,7 +48,7 @@ namespace
 
             any = true;
             std::printf ("    band %d  %-11s %8.0f Hz  %+6.2f dB  Q %.2f\n",
-                         (int) i + 1, shapeName (band.type), band.frequencyHz, band.gainDb, band.q);
+                         (int) i + 1, dsp::bandTypeName (band.type), band.frequencyHz, band.gainDb, band.q);
         }
 
         if (! any)

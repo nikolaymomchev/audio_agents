@@ -118,14 +118,13 @@ agent::AnalysisSnapshot ApvtsEqAccess::measure (bool preChain, int maxSamples) c
     snapshot.capturedSeconds     = analysis.seconds;
     snapshot.secondsSinceCapture = snapshot.isLive ? 0.0f : capture.getSecondsSinceLastWrite();
 
-    snapshot.averageDb = agent::foldToReportBands (analysis.averageDb.data(),
-                                                   dsp::WindowAnalysis::numBands,
-                                                   dsp::SpectrumAnalyser::minFrequency,
-                                                   dsp::SpectrumAnalyser::maxFrequency);
-    snapshot.peakDb    = agent::foldToReportBands (analysis.peakDb.data(),
-                                                   dsp::WindowAnalysis::numBands,
-                                                   dsp::SpectrumAnalyser::minFrequency,
-                                                   dsp::SpectrumAnalyser::maxFrequency);
+    // Straight across: the octave bands are measured from the FFT bins in the
+    // analysis itself, so there is nothing to fold here.
+    static_assert (dsp::WindowAnalysis::numOctaveBands == agent::AnalysisSnapshot::numBands,
+                   "the analysis and the snapshot must agree on how many bands the model is told about");
+
+    snapshot.averageDb = analysis.octaveAverageDb;
+    snapshot.peakDb    = analysis.octavePeakDb;
 
     snapshot.crestDb             = analysis.crestDb;
     snapshot.loudnessLufs        = analysis.loudnessLufs;
@@ -148,10 +147,7 @@ agent::BandStates ApvtsEqAccess::readBands() const
         state.gainDb      = readParameter (apvts, params::bandId (band, "gain"));
         state.q           = readParameter (apvts, params::bandId (band, "q"));
 
-        state.type = static_cast<dsp::BandType> (
-                         juce::jlimit (0,
-                                       static_cast<int> (dsp::BandType::numTypes) - 1,
-                                       juce::roundToInt (readParameter (apvts, params::bandId (band, "type")))));
+        state.type = params::bandTypeFromValue (readParameter (apvts, params::bandId (band, "type")));
     }
 
     return bands;
@@ -193,6 +189,8 @@ agent::DynamicsState ApvtsEqAccess::readDynamics() const
     state.kneeDb        = readParameter (apvts, params::compKneeId);
     state.makeupDb      = readParameter (apvts, params::compMakeupId);
     state.sidechainHpHz = readParameter (apvts, params::compSidechainHpId);
+    state.rangeDb       = readParameter (apvts, params::compRangeId);
+    state.actsOnQuiet   = readParameter (apvts, params::compActsOnId) > 0.5f;
 
     return state;
 }
@@ -206,6 +204,8 @@ void ApvtsEqAccess::writeDynamics (const agent::DynamicsState& state)
     setParameter (params::compKneeId,        state.kneeDb);
     setParameter (params::compMakeupId,      state.makeupDb);
     setParameter (params::compSidechainHpId, state.sidechainHpHz);
+    setParameter (params::compRangeId,       state.rangeDb);
+    setParameter (params::compActsOnId,      state.actsOnQuiet ? 1.0f : 0.0f);
 
     // Enabled last, for the same reason a band is: the compressor comes on
     // already set the way it was asked for, rather than switching on at its old
@@ -297,6 +297,51 @@ void ApvtsEqAccess::clearComparisonState()
 {
     heldState = {};
     showingHeldState = false;
+}
+
+//==============================================================================
+void ApvtsEqAccess::resetToDefaults (agent::PluginAccess::ResetScope scope)
+{
+    using Scope = agent::PluginAccess::ResetScope;
+
+    /*
+        Every parameter carries the default the layout gave it, so a reset is a
+        walk over the tree rather than a second copy of the starting values that
+        would have to be kept in step with Parameters.cpp by hand.
+
+        Written through the same gesture-wrapped path as any other move, so a host
+        records it as automation and the enabled flags land last - a band that is
+        being switched off is shaped first, exactly as writeBand does it.
+    */
+    const auto inScope = [scope] (const juce::String& id)
+    {
+        if (scope == Scope::eq)       return id.startsWith ("band");
+        if (scope == Scope::dynamics) return id.startsWith ("comp");
+
+        return true;
+    };
+
+    juce::StringArray enabledFlags;
+
+    for (auto* parameter : apvts.processor.getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter);
+
+        if (ranged == nullptr || ! inScope (ranged->paramID))
+            continue;
+
+        if (ranged->paramID.endsWith ("enabled") || ranged->paramID == params::compEnabledId)
+        {
+            enabledFlags.add (ranged->paramID);
+            continue;
+        }
+
+        setParameter (ranged->paramID, ranged->convertFrom0to1 (ranged->getDefaultValue()));
+    }
+
+    for (const auto& id : enabledFlags)
+        if (auto* parameter = apvts.getParameter (id))
+            setParameter (id, parameter->convertFrom0to1 (parameter->getDefaultValue()));
 }
 
 //==============================================================================

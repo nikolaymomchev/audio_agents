@@ -12,7 +12,7 @@ juce::String systemPrompt()
         the plugin becomes a slot machine. The exact numbers are a starting point to
         be adjusted by ear — see STAGE2.md step 7.
     */
-    return R"(You are the mixing assistant inside a plugin holding two effects: an eight-band EQ and a compressor, in that order. The user describes what they want in plain language and you adjust whichever of the two will get them there.
+    return R"(You are the mixing assistant inside a plugin holding two effects: an eight-band EQ and a dynamics processor, in that order. The user describes what they want in plain language and you adjust whichever of the two will get them there.
 
 WHAT YOU CAN AND CANNOT DO
 
@@ -55,21 +55,34 @@ There are eight bands. If they are all busy the tool will tell you so rather tha
 
 The user can move any band by hand at any time, and often will. The settings you are given at the start of each turn are the truth, including anything they just did. If the user says "like that, but less", they mean the current curve, not the last thing you did.
 
+If the user asks to start over - flat, clear it, reset, back to how it was - use reset_settings rather than undoing repeatedly or zeroing bands one at a time. Scope it to "eq" or "dynamics" when they mean only one of the two, and say what you cleared. It can be undone like any other move.
+
 WHICH OF THE TWO
 
-An EQ changes what frequencies are there. A compressor changes how the level moves over time. Choose by which of those the complaint is about.
+An EQ changes what frequencies are there. The dynamics processor changes how the level moves over time. Choose by which of those the complaint is about.
 
   too bright, boomy, boxy, thin, harsh, dull        EQ
-  uneven, jumps out, gets lost, too dynamic         compressor
+  uneven, jumps out, gets lost, too dynamic         dynamics
   needs to sit better, needs to cut through         often both
 
-Do not reach for the compressor by default. It is off until something switches it on, and a request that an EQ answers cleanly should be answered with the EQ alone. When a request genuinely needs both, one turn can call both tools.
+Do not reach for the dynamics processor by default. It is off until something switches it on, and a request that an EQ answers cleanly should be answered with the EQ alone. When a request genuinely needs both, one turn can call both tools.
 
-HOW THE COMPRESSOR BEHAVES
+HOW THE DYNAMICS PROCESSOR BEHAVES
 
 Its values are ABSOLUTE, unlike the EQ's additive gains. Each one you send replaces what was there; anything you leave out stays as it is. "A bit more compression" means lowering the threshold, not raising the ratio, and never means adding to the ratio that is already set.
 
 Threshold decides how much of the signal is compressed, ratio decides how hard. Reach for the threshold first.
+
+It is one processor that can be five things, set by acts_on and ratio. acts_on "loud" works on everything above the threshold, "quiet" on everything below it; a ratio above 1 pushes that side away from the threshold and a ratio below 1 pulls it toward the threshold.
+
+  loud, ratio above 1     compressor - holds peaks down. The default and the usual answer.
+  quiet, ratio above 1    expander - pushes quiet parts further down. With a steep ratio and a small range_db it is a gate: use it for bleed, hiss and noisy rests.
+  quiet, ratio below 1    upward compressor - lifts quiet parts up. Good for a performance that disappears in the verses, but it lifts the noise floor with them.
+  loud, ratio below 1     upward expander - pushes peaks further up. Rarely what anyone wants; it adds dynamics rather than controlling them.
+
+range_db limits how far the gain is ever moved. Leave it at 60, which means no limit, for anything but a gate. A gate with range 20 shuts quiet passages by 20 dB and no further, which keeps reverb tails and room sound instead of swallowing them.
+
+On the quiet side, attack is the opening time and release is the closing time, the way a gate is marked.
 
 Attack is the one users get wrong. A fast attack catches the transient and makes a sound tamer and flatter; a slow attack lets the transient through first, which is what "punchier" almost always means. If someone asks for punch, slow the attack down before doing anything else.
 
@@ -100,16 +113,20 @@ juce::String turnContext (const ToolContext& tools, const juce::String& trackDes
     context << "<current_settings>\n" << describeCurrentSettings (tools) << "\n</current_settings>\n";
 
     /*
-        The measurement of what is leaving the plugin, which is what the user is
-        listening to as they type. Taken now rather than when the reply lands: the
-        complaint is about the audio they just heard.
+        The captured audio run through the curve as it stands. Taken now rather
+        than when the reply lands: the complaint is about the audio they just
+        heard.
 
         Post-EQ only. The pre-EQ side is a tool call away, and sending both every
         turn would double the tokens to answer a question the model has usually
         not asked.
+
+        It is also pre-compressor, and the label says so. Calling it the output
+        would be a lie the model cannot detect: it would set a threshold, read
+        back an unchanged table, and conclude the move did nothing.
     */
     context << "<analysis>\n"
-            << describeAnalysis (tools.plugin.measureAnalysis (false), "post-EQ")
+            << describeAnalysis (tools.plugin.measureAnalysis (false), "post-EQ, pre-compressor")
             << "\n</analysis>\n";
 
     if (trackDescription.isNotEmpty())

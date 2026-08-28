@@ -5,6 +5,7 @@
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "Theme.h"
 #include "../Parameters.h"
 #include "../dsp/EqModule.h"
 #include "../dsp/SpectrumAnalyser.h"
@@ -72,7 +73,6 @@ private:
     juce::Point<float> nodePosition (const BandSnapshot&) const;
     int findBandAt (juce::Point<float> position) const;
     int findFreeBandNear (float frequencyHz) const;
-    static bool typeHasGain (aa::dsp::BandType);
 
     void setBandParameter (int band, const char* suffix, float value);
     void beginGesture (int band, const char* suffix);
@@ -92,16 +92,7 @@ private:
     const juce::AudioProcessor& processor;
     aa::dsp::SpectrumAnalyser& analyser;
 
-    struct BandParameterPointers
-    {
-        std::atomic<float>* enabled   = nullptr;
-        std::atomic<float>* type      = nullptr;
-        std::atomic<float>* frequency = nullptr;
-        std::atomic<float>* gain      = nullptr;
-        std::atomic<float>* q         = nullptr;
-    };
-
-    std::array<BandParameterPointers, aa::dsp::EqModule::numBands> bandParameters;
+    std::array<aa::params::BandParameterCache, aa::dsp::EqModule::numBands> bandParameters;
 
     juce::Rectangle<float> plotArea;
     std::atomic<bool> parametersDirty { true };

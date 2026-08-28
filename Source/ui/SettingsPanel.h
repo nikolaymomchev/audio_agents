@@ -3,6 +3,7 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Theme.h"
 #include "../agent/ChatAgent.h"
 
 //==============================================================================

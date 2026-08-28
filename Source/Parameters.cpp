@@ -12,6 +12,12 @@ juce::StringArray bandTypeNames()
     return { "Bell", "Low Shelf", "High Shelf", "High Pass", "Low Pass", "Notch" };
 }
 
+juce::StringArray dynamicsTargetNames()
+{
+    // Order must match aa::dsp::DynamicsTarget.
+    return { "Loud", "Quiet" };
+}
+
 juce::String bandId (int bandIndex, juce::StringRef suffix)
 {
     return "band" + juce::String (bandIndex) + "_" + suffix;
@@ -50,9 +56,14 @@ namespace
         return range;
     }
 
-    //--- the compressor -------------------------------------------------------
+    //--- the dynamics processor -----------------------------------------------
     juce::String ratioToString (float value, int)
     {
+        // Below 1:1 the processor works upward, and the ratio is conventionally
+        // written the other way round: 0.5 is 1:2, not 0.5:1.
+        if (value < 1.0f && value > 0.0f)
+            return "1:" + juce::String (1.0f / value, 1.0f / value < 10.0f ? 1 : 0);
+
         return juce::String (value, value < 10.0f ? 1 : 0) + ":1";
     }
 
@@ -64,11 +75,15 @@ namespace
 
     juce::NormalisableRange<float> ratioRange()
     {
-        // Skewed so the useful half of the range - 1.5:1 to 6:1 - occupies the
-        // useful half of the control, rather than being squeezed into its first
-        // quarter by the 20:1 top end.
-        juce::NormalisableRange<float> range { 1.0f, 20.0f, 0.1f };
-        range.setSkewForCentre (4.0f);
+        /*
+            Below 1:1 the processor works upward, so the range has to reach down
+            as well as up and 1:1 - the setting that does nothing - has to be easy
+            to land on. Skewed to put it just under halfway, which leaves the
+            useful compression range of 1.5:1 to 6:1 spread over the upper half
+            rather than squeezed against the 20:1 end.
+        */
+        juce::NormalisableRange<float> range { 0.1f, 20.0f, 0.01f };
+        range.setSkewForCentre (1.5f);
 
         return range;
     }
@@ -193,6 +208,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             juce::AudioParameterFloatAttributes()
                 .withLabel ("Hz")
                 .withStringFromValueFunction (sidechainToString)));
+
+        // Which side of the threshold is processed. A choice rather than a float
+        // because it is a state and not a quantity, and hosts draw it as a switch.
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { compActsOnId, versionHint },
+            "Dyn Acts On",
+            dynamicsTargetNames(),
+            static_cast<int> (compDefaults.actsOn)));
+
+        // 60 dB is the top of the range and means "no limit" for any compression
+        // setting; it matters on the quiet side, where it is what separates an
+        // expander from a gate that swallows every tail.
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compRangeId, versionHint },
+            "Dyn Range",
+            juce::NormalisableRange<float> { 0.0f, 60.0f, 0.1f },
+            compDefaults.rangeDb,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
     }
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (

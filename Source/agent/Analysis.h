@@ -55,19 +55,6 @@ struct AnalysisSnapshot
     static juce::String bandLabel (int index);
 };
 
-//==============================================================================
-/** Folds a geometrically spaced set of display bands into the ten report bands.
-
-    `levelsDb` is the analyser's own array, `count` long, spanning `lowestHz` to
-    `highestHz` with centres at the midpoint of each geometric step. Levels are
-    averaged as power rather than as decibels, so a band that straddles a peak and
-    a null reports what it holds instead of the average of two logarithms.
-*/
-std::array<float, AnalysisSnapshot::numBands> foldToReportBands (const float* levelsDb,
-                                                                 int   count,
-                                                                 float lowestHz,
-                                                                 float highestHz);
-
 /** The table that goes in the request, roughly a hundred and fifty tokens:
 
     ```

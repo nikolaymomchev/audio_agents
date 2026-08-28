@@ -9,6 +9,7 @@
     independently of the formulas.
 */
 
+#include "Checks.h"
 #include "dsp/Biquad.h"
 
 #include <algorithm>
@@ -22,32 +23,6 @@ namespace
 {
     constexpr double pi         = 3.14159265358979323846;
     constexpr double sampleRate = 48000.0;
-
-    int checksRun    = 0;
-    int checksFailed = 0;
-
-    void check (bool condition, const std::string& what)
-    {
-        ++checksRun;
-
-        if (! condition)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s\n", what.c_str());
-        }
-    }
-
-    void checkClose (double actual, double expected, double tolerance, const std::string& what)
-    {
-        ++checksRun;
-
-        if (std::abs (actual - expected) > tolerance)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s: expected %.4f, got %.4f (delta %.4f, tol %.4f)\n",
-                         what.c_str(), expected, actual, std::abs (actual - expected), tolerance);
-        }
-    }
 
     double db (const BiquadCoefficients& c, double frequency)
     {
@@ -434,7 +409,5 @@ int main()
         check (allStable, "every filter type is stable across the full parameter range");
     }
 
-    std::printf ("\n%d checks, %d failed\n", checksRun, checksFailed);
-
-    return checksFailed == 0 ? 0 : 1;
+    return reportChecks();
 }

@@ -34,11 +34,6 @@ public:
     LlmClient();
     ~LlmClient() override;
 
-    /** True while a request is in flight. The chat is serial by nature, so a second
-        send() while busy is refused rather than queued.
-    */
-    bool isBusy() const noexcept { return busy.load(); }
-
     /** Sends on a background thread; the callback runs on the message thread.
         Returns false if a request is already in flight.
     */
@@ -65,6 +60,13 @@ private:
     Callback   pendingCallback;
 
     std::atomic<bool> busy { false };
+
+    /* Which request a delivery belongs to. deliver() posts to the message thread
+       and reads pendingCallback when the post *runs*, not when it was made, so a
+       cancel() and a fresh send() in between would hand the old reply - tool calls
+       and all - to the new conversation. The callback carries the generation it
+       was installed for and is dropped if it no longer matches. */
+    std::atomic<juce::uint64> generation { 0 };
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (LlmClient)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LlmClient)

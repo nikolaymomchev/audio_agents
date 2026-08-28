@@ -10,7 +10,23 @@
 namespace aa::dsp
 {
 
-/** One compressor's settings, as read from the parameter tree.
+/** Which side of the threshold the processor acts on.
+
+    Together with a ratio that is allowed to fall below 1:1 this covers all four
+    dynamics quadrants with two numbers rather than a mode switch per processor:
+
+      loud  + ratio > 1   compressor        - pulls peaks down
+      loud  + ratio < 1   upward expander   - pushes peaks further up
+      quiet + ratio > 1   expander / gate   - pushes quiet parts further down
+      quiet + ratio < 1   upward compressor - lifts quiet parts up
+*/
+enum class DynamicsTarget
+{
+    loud = 0,   ///< everything above the threshold
+    quiet       ///< everything below it
+};
+
+/** One dynamics processor's settings, as read from the parameter tree.
 
     Times are the one-pole time constants themselves - the point at which the
     envelope has covered about 63% of the distance - rather than a 10-90% figure.
@@ -27,20 +43,36 @@ struct CompressorSettings
     float kneeDb        = 6.0f;
     float makeupDb      = 0.0f;
 
+    /** Which side of the threshold is processed. */
+    DynamicsTarget actsOn = DynamicsTarget::loud;
+
+    /** How far the gain is ever allowed to move, in dB, in either direction.
+
+        A downward expander without this is a hard gate: below the threshold the
+        law runs away to the detector floor and takes every tail and room sound
+        with it. The maximum is deliberately large enough to be "no limit" for
+        compression, so it changes nothing for settings that predate it.
+    */
+    float rangeDb = 60.0f;
+
     /** Detector-only high-pass. Zero means off; the audio path never sees it. */
     float sidechainHpHz = 0.0f;
 };
 
 //==============================================================================
 /*
-    A feedforward compressor with a soft knee and a program-dependent release.
+    A feedforward dynamics processor with a soft knee and a program-dependent
+    release. Compressor, expander, gate, upward compressor or upward expander,
+    depending on `actsOn` and whether the ratio is above or below 1:1 - one gain
+    law rather than a mode switch per processor, so there is one thing to explain
+    to the user, to the model and to the tests.
 
     Feedforward, not feedback: the detector reads the input, so the gain law is
     exactly the one the transfer curve draws and the one the tests can predict.
     A feedback design would sound smoother and be impossible to state in a
     sentence to a language model, which is the wrong trade for this product.
 
-    The detector is **stereo-linked** - one gain reduction, computed from the
+    The detector is **stereo-linked** - one gain change, computed from the
     louder channel and applied to both. Independent per-channel compression pulls
     the image toward whichever side is quieter, which is a defect rather than a
     feature on a plugin meant to go on any track.
@@ -76,20 +108,21 @@ public:
 
     void process (juce::AudioBuffer<float>& buffer);
 
-    /** The deepest reduction applied during the last processed block, in dB and
-        never positive. For the meter, and for saying what the compressor is doing.
+    /** The largest gain change applied during the last processed block, in dB:
+        negative when the processor is pulling the signal down, positive when it is
+        pushing it up. For the meter, and for saying what the processor is doing.
     */
-    float getGainReductionDb() const noexcept { return lastReductionDb.load (std::memory_order_relaxed); }
+    float getGainChangeDb() const noexcept { return lastGainChangeDb.load (std::memory_order_relaxed); }
 
     //==========================================================================
-    /** The static gain law: the reduction a steady input of this level receives,
-        with no time constants involved. Never positive.
+    /** The static gain law: the gain a steady input of this level receives, with
+        no time constants involved. Negative is a reduction, positive a boost.
 
         Shared deliberately - the transfer curve draws it, the tests assert against
         it, and the offline analysis uses it to answer what a setting would do
         before it is committed. One definition, so those three cannot disagree.
     */
-    static float computeReductionDb (float inputDb, const CompressorSettings& settings);
+    static float computeGainDb (float inputDb, const CompressorSettings& settings);
 
 private:
     void updateDerivedValues();
@@ -108,7 +141,7 @@ private:
     bool  needsSidechainUpdate    = true;
 
     /** The envelope, in dB of reduction: zero is open, negative is working. */
-    float currentReductionDb = 0.0f;
+    float currentGainDb = 0.0f;
 
     /** A slow average of how hard it has been working, which is what makes the
         release program-dependent: a click lets go quickly, a sustained note that
@@ -122,7 +155,7 @@ private:
     float releaseCoefficient = 1.0f;
     float sustainCoefficient = 1.0f;
 
-    std::atomic<float> lastReductionDb { 0.0f };
+    std::atomic<float> lastGainChangeDb { 0.0f };
 
     double sampleRate     = 44100.0;
     int    activeChannels = 2;

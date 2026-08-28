@@ -10,6 +10,7 @@
 #include "ui/CompressorStrip.h"
 #include "ui/CurveDisplay.h"
 #include "ui/SettingsPanel.h"
+#include "ui/ValueSlider.h"
 
 //==============================================================================
 class AudioAgentsEditor final : public juce::AudioProcessorEditor,
@@ -48,8 +49,11 @@ private:
     bool   eqAlert       = false;
     bool   compAlert     = false;
 
-    aa::agent::BandStates   lastSeenBands {};
-    aa::agent::DynamicsState lastSeenDynamics {};
+    /** How much of the transcript the tab indicators have already accounted for.
+        Turns beyond this are new, and their tool_use blocks say which module
+        they moved.
+    */
+    int lastSeenTurnCount = 0;
 
     /** The agent holds the A/B reference itself when it moves something, so the
         buttons follow the agent's changes as well as the user's clicks.
@@ -64,8 +68,14 @@ private:
     ChatPanel         chatPanel;
     SettingsPanel     settingsPanel;
 
+    /** Nothing shows a setTooltip without one of these in the hierarchy. The
+        transcript's undo buttons carry the only explanation of why an older
+        chip cannot be taken back, and without this it never appeared.
+    */
+    juce::TooltipWindow tooltipWindow { this };
+
     juce::TextButton eqTab   { "EQ" };
-    juce::TextButton compTab { "Compressor" };
+    juce::TextButton compTab { "Dynamics" };
 
     /** Collapsing the chat leaves a plain EQ, which is the whole point of stage 1
         still being a plugin someone would use on its own.
@@ -81,7 +91,7 @@ private:
     juce::TextButton   abButton   { "A/B" };
 
     juce::ToggleButton bypassButton { "Bypass" };
-    juce::Slider       outputTrimSlider;
+    ValueSlider        outputTrimSlider;
     juce::Label        outputTrimLabel;
 
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;

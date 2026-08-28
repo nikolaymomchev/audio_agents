@@ -81,9 +81,16 @@ void EqModule::setBand (int index, const BandSettings& settings)
         band.needsCoefficientUpdate = true;
 
     // Coming back from silent, start from a clean filter state rather than
-    // whatever was left in the delay line.
+    // whatever was left in the delay line. The coefficients have to be rebuilt
+    // with it: process() skips the smoothers while a band is silent, so a band
+    // retuned longer than a ramp ago has already settled and comes back with
+    // isSmoothing() false. Without this it fades in still wearing the curve it
+    // had when it was switched off.
     if (! band.target.enabled && settings.enabled)
-        band.needsFilterReset = true;
+    {
+        band.needsFilterReset       = true;
+        band.needsCoefficientUpdate = true;
+    }
 
     band.target = settings;
 

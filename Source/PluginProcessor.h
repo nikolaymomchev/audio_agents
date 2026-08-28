@@ -70,16 +70,7 @@ private:
     /** Raw atomic pointers, cached once, so the audio thread never does a
         string lookup in the parameter tree.
     */
-    struct BandParameters
-    {
-        std::atomic<float>* enabled   = nullptr;
-        std::atomic<float>* type      = nullptr;
-        std::atomic<float>* frequency = nullptr;
-        std::atomic<float>* gain      = nullptr;
-        std::atomic<float>* q         = nullptr;
-    };
-
-    std::array<BandParameters, aa::dsp::EqModule::numBands> bandParameters;
+    std::array<aa::params::BandParameterCache, aa::dsp::EqModule::numBands> bandParameters;
     struct CompressorParameters
     {
         std::atomic<float>* enabled     = nullptr;
@@ -90,6 +81,8 @@ private:
         std::atomic<float>* knee        = nullptr;
         std::atomic<float>* makeup      = nullptr;
         std::atomic<float>* sidechainHp = nullptr;
+        std::atomic<float>* actsOn      = nullptr;
+        std::atomic<float>* range       = nullptr;
     };
 
     CompressorParameters compressorParameters;

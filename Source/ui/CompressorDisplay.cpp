@@ -1,17 +1,10 @@
 #include "CompressorDisplay.h"
 
+using namespace aa::ui;
+
 namespace
 {
-    const juce::Colour backgroundColour { 0xff1b1e24 };
-    const juce::Colour gridColour       { 0xff2b303a };
-    const juce::Colour gridStrongColour { 0xff3a414e };
-    const juce::Colour textColour       { 0xff6e7787 };
-    const juce::Colour curveColour      { 0xff7fd1ff };
-    const juce::Colour unityColour      { 0xff4a5364 };
-    const juce::Colour kneeColour       { 0xff5a86a8 };
-    const juce::Colour meterColour      { 0xffe08a5a };
-
-    constexpr float meterFloorDb = -24.0f;
+    constexpr float meterFloorDb = -24.0f;   // the bar reads magnitude against this
     constexpr int   meterWidth   = 30;
 
     /** How long the meter holds a peak before it starts falling, in timer ticks. */
@@ -36,7 +29,8 @@ CompressorDisplay::CompressorDisplay (juce::AudioProcessorValueTreeState& stateT
 {
     for (const auto* id : { aa::params::compEnabledId, aa::params::compThresholdId,
                             aa::params::compRatioId, aa::params::compKneeId,
-                            aa::params::compMakeupId })
+                            aa::params::compMakeupId, aa::params::compActsOnId,
+                            aa::params::compRangeId })
         apvts.addParameterListener (id, this);
 
     startTimerHz (30);
@@ -46,7 +40,8 @@ CompressorDisplay::~CompressorDisplay()
 {
     for (const auto* id : { aa::params::compEnabledId, aa::params::compThresholdId,
                             aa::params::compRatioId, aa::params::compKneeId,
-                            aa::params::compMakeupId })
+                            aa::params::compMakeupId, aa::params::compActsOnId,
+                            aa::params::compRangeId })
         apvts.removeParameterListener (id, this);
 }
 
@@ -65,15 +60,19 @@ void CompressorDisplay::timerCallback()
     if (! isShowing())
         return;
 
-    const auto reduction = compressor.getGainReductionDb();
+    const auto change = compressor.getGainChangeDb();
 
-    const auto previous = displayedReductionDb;
-    displayedReductionDb += (reduction - displayedReductionDb) * meterSmoothing;
+    const auto previous     = displayedGainDb;
+    const auto previousHeld = heldGainDb;
+    displayedGainDb += (change - displayedGainDb) * meterSmoothing;
 
-    if (displayedReductionDb <= heldReductionDb)
+    // Held by magnitude, not by sign: the processor can be pushing the gain up
+    // as well as pulling it down, and the peak worth holding is the biggest move
+    // in whichever direction it went.
+    if (std::abs (displayedGainDb) >= std::abs (heldGainDb))
     {
-        heldReductionDb = displayedReductionDb;
-        holdCountdown   = holdTicks;
+        heldGainDb    = displayedGainDb;
+        holdCountdown = holdTicks;
     }
     else if (holdCountdown > 0)
     {
@@ -81,26 +80,25 @@ void CompressorDisplay::timerCallback()
     }
     else
     {
-        heldReductionDb = juce::jmin (0.0f, heldReductionDb + holdFallDb);
+        heldGainDb = heldGainDb > 0.0f ? juce::jmax (0.0f, heldGainDb - holdFallDb)
+                                       : juce::jmin (0.0f, heldGainDb + holdFallDb);
     }
 
+    // Repaint on what actually moved, not on the countdown. Testing holdCountdown
+    // instead misses both ends: it goes false on the very tick the held line
+    // starts falling, so a peak left the screen claiming a reduction that had
+    // stopped, and it is re-armed on every tick of a steady reduction, so a
+    // motionless meter repainted at 30 Hz forever.
     if (parametersDirty.exchange (false)
-        || std::abs (displayedReductionDb - previous) > 0.01f
-        || holdCountdown > 0)
+        || std::abs (displayedGainDb - previous) > 0.01f
+        || std::abs (heldGainDb - previousHeld) > 0.001f)
         repaint();
 }
 
 //==============================================================================
 aa::dsp::CompressorSettings CompressorDisplay::readSettings() const
 {
-    const auto read = [this] (const char* id)
-    {
-        if (auto* value = apvts.getRawParameterValue (id))
-            return value->load();
-
-        jassertfalse;   // a parameter id that does not exist is a programming error
-        return 0.0f;
-    };
+    const auto read = [this] (const char* id) { return theme::readParameter (apvts, id); };
 
     aa::dsp::CompressorSettings settings;
     settings.enabled     = read (aa::params::compEnabledId) > 0.5f;
@@ -108,6 +106,9 @@ aa::dsp::CompressorSettings CompressorDisplay::readSettings() const
     settings.ratio       = read (aa::params::compRatioId);
     settings.kneeDb      = read (aa::params::compKneeId);
     settings.makeupDb    = read (aa::params::compMakeupId);
+    settings.rangeDb     = read (aa::params::compRangeId);
+    settings.actsOn      = read (aa::params::compActsOnId) > 0.5f ? aa::dsp::DynamicsTarget::quiet
+                                                                  : aa::dsp::DynamicsTarget::loud;
 
     // Attack, release and the sidechain shape what the detector sees over time.
     // A transfer curve is a statement about steady levels, so they have nothing
@@ -155,7 +156,7 @@ void CompressorDisplay::resized()
 //==============================================================================
 void CompressorDisplay::paint (juce::Graphics& g)
 {
-    g.fillAll (backgroundColour);
+    g.fillAll (theme::panel);
 
     const auto settings = readSettings();
 
@@ -166,9 +167,9 @@ void CompressorDisplay::paint (juce::Graphics& g)
 
     if (! settings.enabled)
     {
-        g.setColour (textColour);
+        g.setColour (theme::label);
         g.setFont (12.0f);
-        g.drawText ("Compressor off - drag the curve or ask for it",
+        g.drawText ("Dynamics off - drag the curve or ask for it",
                     plotArea.withHeight (18.0f).translated (0.0f, plotArea.getHeight() * 0.5f),
                     juce::Justification::centred);
     }
@@ -176,7 +177,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
 
 void CompressorDisplay::drawGrid (juce::Graphics& g) const
 {
-    g.setColour (gridStrongColour);
+    g.setColour (theme::gridStrong);
     g.drawRect (plotArea, 1.0f);
 
     for (float decibels = lowestDb; decibels <= 0.0f; decibels += 12.0f)
@@ -186,13 +187,13 @@ void CompressorDisplay::drawGrid (juce::Graphics& g) const
 
         const auto strong = juce::approximatelyEqual (decibels, 0.0f);
 
-        g.setColour (strong ? gridStrongColour : gridColour);
+        g.setColour (strong ? theme::gridStrong : theme::grid);
         g.drawVerticalLine   (juce::roundToInt (x), plotArea.getY(), plotArea.getBottom());
         g.drawHorizontalLine (juce::roundToInt (y), plotArea.getX(), plotArea.getRight());
 
         if (decibels > lowestDb && ! strong)
         {
-            g.setColour (textColour);
+            g.setColour (theme::label);
             g.setFont (9.5f);
             g.drawText (juce::String (juce::roundToInt (decibels)),
                         juce::Rectangle<float> (x + 3.0f, plotArea.getBottom() - 13.0f, 26.0f, 12.0f),
@@ -202,7 +203,7 @@ void CompressorDisplay::drawGrid (juce::Graphics& g) const
 
     // Unity: what the level would be with no compressor at all. Everything the
     // module does is the gap between this line and the curve.
-    g.setColour (unityColour);
+    g.setColour (theme::unity);
 
     const juce::Line<float> unity { plotArea.getX(), plotArea.getBottom(),
                                     plotArea.getRight(), plotArea.getY() };
@@ -220,7 +221,7 @@ void CompressorDisplay::drawCurve (juce::Graphics& g, const aa::dsp::CompressorS
         const auto left  = dbToX (settings.thresholdDb - settings.kneeDb * 0.5f);
         const auto right = dbToX (settings.thresholdDb + settings.kneeDb * 0.5f);
 
-        g.setColour (kneeColour.withAlpha (0.12f));
+        g.setColour (theme::band.withAlpha (0.12f));
         g.fillRect (juce::Rectangle<float> (left, plotArea.getY(),
                                             right - left, plotArea.getHeight()));
     }
@@ -239,11 +240,13 @@ void CompressorDisplay::drawCurve (juce::Graphics& g, const aa::dsp::CompressorS
             confusion makeup gain causes in the first place.
         */
         const auto outputDb = settings.enabled
-                                ? inputDb + aa::dsp::CompressorModule::computeReductionDb (inputDb, settings)
+                                ? inputDb + aa::dsp::CompressorModule::computeGainDb (inputDb, settings)
                                       + settings.makeupDb
                                 : inputDb;
 
-        const auto y = dbToY (juce::jlimit (lowestDb, 6.0f, outputDb));
+        // Clamped to the plot rather than to a little above it: upward processing
+        // can push the curve a long way past 0 dB and it would draw over the grid.
+        const auto y = dbToY (juce::jlimit (lowestDb, 0.0f, outputDb));
 
         if (pixel == 0)
             path.startNewSubPath (x, y);
@@ -251,8 +254,19 @@ void CompressorDisplay::drawCurve (juce::Graphics& g, const aa::dsp::CompressorS
             path.lineTo (x, y);
     }
 
-    g.setColour (settings.enabled ? curveColour : curveColour.withAlpha (0.25f));
+    g.setColour (settings.enabled ? theme::curve : theme::curve.withAlpha (0.25f));
     g.strokePath (path, juce::PathStrokeType (1.8f));
+}
+
+juce::Point<float> CompressorDisplay::kneePointPosition (const aa::dsp::CompressorSettings& settings) const
+{
+    // Where the node is drawn is also where it can be grabbed, so the two read
+    // the same line rather than agreeing by inspection.
+    return { dbToX (settings.thresholdDb),
+             dbToY (juce::jlimit (lowestDb, 0.0f,
+                                  settings.thresholdDb
+                                      + aa::dsp::CompressorModule::computeGainDb (settings.thresholdDb, settings)
+                                      + settings.makeupDb)) };
 }
 
 void CompressorDisplay::drawKneePoint (juce::Graphics& g, const aa::dsp::CompressorSettings& settings) const
@@ -260,25 +274,29 @@ void CompressorDisplay::drawKneePoint (juce::Graphics& g, const aa::dsp::Compres
     if (! settings.enabled)
         return;
 
-    const auto x = dbToX (settings.thresholdDb);
-    const auto y = dbToY (juce::jlimit (lowestDb, 6.0f,
-                                        settings.thresholdDb
-                                            + aa::dsp::CompressorModule::computeReductionDb (settings.thresholdDb, settings)
-                                            + settings.makeupDb));
+    const auto centre = kneePointPosition (settings);
 
-    const juce::Rectangle<float> node { x - 5.0f, y - 5.0f, 10.0f, 10.0f };
+    const juce::Rectangle<float> node { centre.x - 5.0f, centre.y - 5.0f, 10.0f, 10.0f };
 
-    g.setColour (backgroundColour);
+    g.setColour (theme::panel);
     g.fillEllipse (node);
 
-    g.setColour (curveColour);
+    g.setColour (theme::curve);
     g.drawEllipse (node, 1.6f);
 
-    g.setColour (textColour);
+    // Below 1:1 the processor works upward, and the ratio is written the other
+    // way round - the same wording the parameter and the agent use.
+    const auto ratioText = settings.ratio < 1.0f
+                             ? "1:" + juce::String (1.0f / settings.ratio, 1)
+                             : juce::String (settings.ratio, 1) + ":1";
+
+    const auto sideText = settings.actsOn == aa::dsp::DynamicsTarget::quiet ? " dB down, "
+                                                                            : " dB up, ";
+
+    g.setColour (theme::label);
     g.setFont (10.0f);
-    g.drawText (juce::String (settings.thresholdDb, 1) + " dB, "
-                    + juce::String (settings.ratio, 1) + ":1",
-                juce::Rectangle<float> (plotArea.getX() + 6.0f, plotArea.getY() + 4.0f, 140.0f, 13.0f),
+    g.drawText (juce::String (settings.thresholdDb, 1) + sideText + ratioText,
+                juce::Rectangle<float> (plotArea.getX() + 6.0f, plotArea.getY() + 4.0f, 160.0f, 13.0f),
                 juce::Justification::centredLeft);
 }
 
@@ -287,37 +305,52 @@ void CompressorDisplay::drawMeter (juce::Graphics& g) const
     auto bar = meterArea.reduced (0.0f, 2.0f);
     bar.removeFromBottom (16.0f);
 
-    g.setColour (gridColour);
+    // The caption gets a strip of its own rather than sitting over the bar: any
+    // gain change at all used to paint the fill straight through the letters.
+    const auto captionArea = bar.removeFromTop (12.0f);
+
+    g.setColour (theme::grid);
     g.fillRect (bar);
 
-    const auto reductionToY = [&bar] (float decibels)
+    /*
+        The bar reads magnitude and grows downwards from the top whichever way the
+        gain went; the colour is what says which way. Two bars growing from a
+        centre line would halve the resolution of the reading that matters most -
+        a compressor working - to make room for one that is rarer.
+    */
+    const auto changeToY = [&bar] (float decibels)
     {
-        const auto proportion = juce::jlimit (0.0f, 1.0f, decibels / meterFloorDb);
+        const auto proportion = juce::jlimit (0.0f, 1.0f, std::abs (decibels) / -meterFloorDb);
         return bar.getY() + proportion * bar.getHeight();
     };
 
-    // Downwards from the top, because that is the direction the gain is going.
-    if (displayedReductionDb < 0.0f)
+    const auto colourFor = [] (float decibels)
     {
-        g.setColour (meterColour.withAlpha (0.8f));
-        g.fillRect (bar.withBottom (reductionToY (displayedReductionDb)));
+        return decibels < 0.0f ? theme::meter : theme::boost;
+    };
+
+    if (std::abs (displayedGainDb) > 0.0f)
+    {
+        g.setColour (colourFor (displayedGainDb).withAlpha (0.8f));
+        g.fillRect (bar.withBottom (changeToY (displayedGainDb)));
     }
 
-    if (heldReductionDb < -0.05f)
+    if (std::abs (heldGainDb) > 0.05f)
     {
-        g.setColour (meterColour);
-        g.drawHorizontalLine (juce::roundToInt (reductionToY (heldReductionDb)),
+        g.setColour (colourFor (heldGainDb));
+        g.drawHorizontalLine (juce::roundToInt (changeToY (heldGainDb)),
                               bar.getX(), bar.getRight());
     }
 
-    g.setColour (textColour);
+    g.setColour (theme::label);
     g.setFont (9.5f);
-    g.drawText (juce::String (-displayedReductionDb, 1),
+
+    // Signed, so a boost cannot be misread as a reduction of the same size.
+    g.drawText ((displayedGainDb > 0.0f ? "+" : "") + juce::String (displayedGainDb, 1),
                 meterArea.withTop (bar.getBottom()),
                 juce::Justification::centredTop);
 
-    g.drawText ("GR", meterArea.withHeight (0.0f).translated (0.0f, -2.0f).withHeight (12.0f),
-                juce::Justification::centredTop);
+    g.drawText ("GAIN", captionArea, juce::Justification::centredTop);
 }
 
 //==============================================================================
@@ -327,6 +360,20 @@ void CompressorDisplay::mouseDown (const juce::MouseEvent& event)
         return;
 
     const auto settings = readSettings();
+
+    /*
+        The drag has to start on the node, the way it does on the EQ curve. Taking
+        any point in the square meant a single click anywhere in a 450 px plot -
+        to focus the window, to dismiss a menu - threw the threshold to wherever
+        the pointer happened to be and switched the compressor on to do it. The
+        radius is the EQ's, so the two tabs answer to the same gesture.
+    */
+    constexpr float grabRadius = 12.0f;
+
+    const auto node = kneePointPosition (settings);
+
+    if (settings.enabled && node.getDistanceFrom (event.position) > grabRadius)
+        return;
 
     /*
         Dragging the curve of a switched-off compressor switches it on. It is the
@@ -361,7 +408,7 @@ void CompressorDisplay::mouseDrag (const juce::MouseEvent& event)
                             / juce::jmax (1.0f, plotArea.getHeight());
 
     setParameter (aa::params::compRatioId,
-                  juce::jlimit (1.0f, 20.0f, dragStartRatio * std::pow (8.0f, travel)));
+                  juce::jlimit (0.1f, 20.0f, dragStartRatio * std::pow (8.0f, travel)));
 }
 
 void CompressorDisplay::mouseUp (const juce::MouseEvent&)
@@ -378,18 +425,15 @@ void CompressorDisplay::mouseUp (const juce::MouseEvent&)
 //==============================================================================
 void CompressorDisplay::setParameter (const char* id, float value)
 {
-    if (auto* parameter = apvts.getParameter (id))
-        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    theme::setParameter (apvts, id, value);
 }
 
 void CompressorDisplay::beginGesture (const char* id)
 {
-    if (auto* parameter = apvts.getParameter (id))
-        parameter->beginChangeGesture();
+    theme::beginGesture (apvts, id);
 }
 
 void CompressorDisplay::endGesture (const char* id)
 {
-    if (auto* parameter = apvts.getParameter (id))
-        parameter->endChangeGesture();
+    theme::endGesture (apvts, id);
 }

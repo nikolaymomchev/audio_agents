@@ -58,6 +58,7 @@ public:
     bool undoLastMove() override;
     void holdComparisonState() override;
     void applyAutoGain() override;
+    void resetToDefaults (agent::PluginAccess::ResetScope) override;
     agent::AnalysisSnapshot measureAnalysis (bool preChain) const override;
 
     bool  isCapturing() const noexcept        { return capture.isCapturing(); }

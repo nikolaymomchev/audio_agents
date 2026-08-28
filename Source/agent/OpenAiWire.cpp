@@ -13,24 +13,6 @@ namespace
        the older name is the one that works in more places. */
     constexpr int maxTokens = 16000;
 
-    juce::DynamicObject* newObject (juce::var& holder)
-    {
-        auto* object = new juce::DynamicObject();
-        holder = juce::var (object);
-        return object;
-    }
-
-    juce::String joinedText (const Turn& turn)
-    {
-        juce::StringArray parts;
-
-        for (const auto& block : turn.content)
-            if (block.type == ContentBlock::Type::text && block.text.isNotEmpty())
-                parts.add (block.text);
-
-        return parts.joinIntoString ("\n\n");
-    }
-
     void addToolCalls (juce::DynamicObject& message, const Turn& turn)
     {
         juce::Array<juce::var> calls;
@@ -101,7 +83,7 @@ juce::var toOpenAiMessages (const Transcript& transcript, const juce::String& sy
             messages.add (toolMessage);
         }
 
-        const auto text = joinedText (turn);
+        const auto text = joinTextBlocks (turn.content);
         const bool hasToolCalls = turn.hasToolUse();
 
         if (text.isEmpty() && ! hasToolCalls)
@@ -207,36 +189,16 @@ Response parseOpenAiResponse (int httpStatus, const juce::String& body)
     const auto apiMessage = errorVar.isObject() ? errorVar.getProperty ("message", {}).toString()
                                                 : errorVar.toString();
 
-    if (httpStatus == 0)
+    const HttpErrorText errorText
     {
-        response.errorMessage = "Could not reach the API endpoint. Check the URL in settings, "
-                                "your internet connection, and - for a local model - that the "
-                                "server is actually running.";
-        response.retryable    = true;
+        "Could not reach the API endpoint. Check the URL in settings, your internet "
+        "connection, and - for a local model - that the server is actually running.",
+        "That API key does not have permission to use this model.",
+        "The endpoint or model was not found. Check both in settings."
+    };
+
+    if (applyHttpError (response, httpStatus, apiMessage, errorText))
         return response;
-    }
-
-    if (httpStatus != 200)
-    {
-        response.retryable = httpStatus == 429 || httpStatus >= 500;
-
-        if (httpStatus == 401)
-            response.errorMessage = "That API key was rejected. Check it in settings.";
-        else if (httpStatus == 403)
-            response.errorMessage = "That API key does not have permission to use this model.";
-        else if (httpStatus == 404)
-            response.errorMessage = apiMessage.isNotEmpty()
-                                  ? apiMessage
-                                  : "The endpoint or model was not found. Check both in settings.";
-        else if (httpStatus == 429)
-            response.errorMessage = "Rate limited by the API - try again in a moment.";
-        else if (apiMessage.isNotEmpty())
-            response.errorMessage = apiMessage;
-        else
-            response.errorMessage = "The API returned HTTP " + juce::String (httpStatus) + ".";
-
-        return response;
-    }
 
     if (! parsed.isObject())
     {

@@ -3,7 +3,9 @@
 #include <memory>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "Theme.h"
 #include "../Parameters.h"
+#include "ValueSlider.h"
 #include "../dsp/Biquad.h"
 
 //==============================================================================
@@ -36,7 +38,7 @@ private:
     juce::Label        titleLabel;
     juce::ToggleButton enableButton { "On" };
     juce::ComboBox     typeBox;
-    juce::Slider       frequencySlider, gainSlider, qSlider;
+    ValueSlider        frequencySlider, gainSlider, qSlider;
     juce::Label        typeCaption, frequencyCaption, gainCaption, qCaption;
 
     using ButtonAttachment   = juce::AudioProcessorValueTreeState::ButtonAttachment;

@@ -18,18 +18,6 @@ namespace
        truncates mid-thought and costs a whole retry. */
     constexpr int maxTokens = 16000;
 
-    juce::DynamicObject* newObject (juce::var& holder)
-    {
-        auto* object = new juce::DynamicObject();
-        holder = juce::var (object);
-        return object;
-    }
-
-    const char* roleName (Role role)
-    {
-        return role == Role::user ? "user" : "assistant";
-    }
-
     /*
         Server-side refusal fallbacks are an Opus-5-family feature, not an Anthropic
         one. Sending the parameter to Sonnet 5 is a hard 400 — "does not support the
@@ -50,40 +38,10 @@ juce::var toAnthropicMessages (const Turn& turn)
 {
     juce::Array<juce::var> blocks;
 
+    // The state format and this one are the same object bar the chip label, so
+    // they share one codec - see toVar in Message.cpp.
     for (const auto& block : turn.content)
-    {
-        juce::var blockVar;
-        auto* object = newObject (blockVar);
-
-        switch (block.type)
-        {
-            case ContentBlock::Type::text:
-                object->setProperty ("type", "text");
-                object->setProperty ("text", block.text);
-                break;
-
-            case ContentBlock::Type::toolUse:
-                object->setProperty ("type", "tool_use");
-                object->setProperty ("id", block.toolUseId);
-                object->setProperty ("name", block.toolName);
-                object->setProperty ("input", block.input);
-                break;
-
-            case ContentBlock::Type::toolResult:
-                object->setProperty ("type", "tool_result");
-                object->setProperty ("tool_use_id", block.toolUseId);
-                object->setProperty ("content", block.text);
-
-                // Only send is_error when it is true: a failed tool must still come
-                // back as a tool_result rather than being dropped, or the model is
-                // left waiting for an answer that never arrives.
-                if (block.isError)
-                    object->setProperty ("is_error", true);
-                break;
-        }
-
-        blocks.add (blockVar);
-    }
+        blocks.add (toVar (block, false));
 
     juce::var turnVar;
     auto* turnObject = newObject (turnVar);
@@ -193,30 +151,15 @@ Response parseAnthropicResponse (int httpStatus, const juce::String& body)
     // anything we could invent from the status code alone.
     const auto apiMessage = parsed.getProperty ("error", {}).getProperty ("message", {}).toString();
 
-    if (httpStatus == 0)
+    const HttpErrorText errorText
     {
-        response.errorMessage = "Could not reach api.anthropic.com. Check your internet connection.";
-        response.retryable    = true;
+        "Could not reach api.anthropic.com. Check your internet connection.",
+        "That API key does not have permission to use the Messages API.",
+        {}
+    };
+
+    if (applyHttpError (response, httpStatus, apiMessage, errorText))
         return response;
-    }
-
-    if (httpStatus != 200)
-    {
-        response.retryable = httpStatus == 429 || httpStatus >= 500;
-
-        if (httpStatus == 401)
-            response.errorMessage = "That API key was rejected. Check it in settings.";
-        else if (httpStatus == 403)
-            response.errorMessage = "That API key does not have permission to use the Messages API.";
-        else if (httpStatus == 429)
-            response.errorMessage = "Rate limited by the API - try again in a moment.";
-        else if (apiMessage.isNotEmpty())
-            response.errorMessage = apiMessage;
-        else
-            response.errorMessage = "The API returned HTTP " + juce::String (httpStatus) + ".";
-
-        return response;
-    }
 
     if (! parsed.isObject())
     {

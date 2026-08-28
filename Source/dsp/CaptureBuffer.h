@@ -35,6 +35,14 @@ public:
     /** Ten seconds is a long musical phrase and 3.8 MB at 48 kHz. */
     static constexpr double defaultSeconds = 10.0;
 
+    /** What counts as audio reaching this plugin: -60 dBFS as a magnitude.
+
+        The processor gates capture on it and the chat panel says so in words, and
+        those two have to mean the same thing or the panel will claim the plugin
+        is deaf while the ring is filling.
+    */
+    static constexpr float silenceThreshold = 0.001f;
+
     /** Slack at the end of the ring that is written but never handed out.
 
         A reader that asks for the whole ring cannot win: the oldest sample it
@@ -93,6 +101,16 @@ public:
 
 private:
     juce::AudioBuffer<float> ring;
+
+    /** Held by prepare() and by read(), and by nothing on the audio thread.
+
+        prepare() reallocates the ring, and a reader part way through copying out
+        of it would be reading freed memory - a sample rate change or a bus
+        reconfiguration while a chat turn is measuring. write() is deliberately
+        not a party to this: the host does not call prepareToPlay and processBlock
+        at the same time, so the audio thread never has to wait for anything.
+    */
+    mutable juce::CriticalSection allocationLock;
 
     double sampleRate = 44100.0;
     int    capacity   = 0;   // what is allocated

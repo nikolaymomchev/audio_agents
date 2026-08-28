@@ -8,6 +8,7 @@
     catch it.
 */
 
+#include "Checks.h"
 #include "dsp/CaptureBuffer.h"
 #include "dsp/OfflineAnalysis.h"
 #include "dsp/SpectrumAnalyser.h"
@@ -26,43 +27,6 @@ namespace
     constexpr double pi         = 3.14159265358979323846;
     constexpr double sampleRate = 48000.0;
     constexpr int    blockSize  = 512;
-
-    int checksRun    = 0;
-    int checksFailed = 0;
-
-    void check (bool condition, const std::string& what)
-    {
-        ++checksRun;
-
-        if (! condition)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s\n", what.c_str());
-        }
-    }
-
-    void checkEqual (int actual, int expected, const std::string& what)
-    {
-        ++checksRun;
-
-        if (actual != expected)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s: expected %d, got %d\n", what.c_str(), expected, actual);
-        }
-    }
-
-    void checkClose (double actual, double expected, double tolerance, const std::string& what)
-    {
-        ++checksRun;
-
-        if (std::abs (actual - expected) > tolerance)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s: expected %.2f, got %.2f (delta %.2f, tol %.2f)\n",
-                         what.c_str(), expected, actual, std::abs (actual - expected), tolerance);
-        }
-    }
 
     /** Level of the band that actually contains a frequency.
 
@@ -91,20 +55,25 @@ namespace
     }
 
     //--- Buffer builders, for the offline pass ------------------------------
-    juce::AudioBuffer<float> makeSine (double frequency, double amplitude, double seconds)
+    juce::AudioBuffer<float> makeSineAt (double rate, double frequency, double amplitude, double seconds)
     {
-        juce::AudioBuffer<float> buffer (2, static_cast<int> (seconds * sampleRate));
+        juce::AudioBuffer<float> buffer (2, static_cast<int> (seconds * rate));
 
         for (int i = 0; i < buffer.getNumSamples(); ++i)
         {
             const auto value = static_cast<float> (amplitude
-                                 * std::sin (2.0 * pi * frequency * i / sampleRate));
+                                 * std::sin (2.0 * pi * frequency * i / rate));
 
             buffer.setSample (0, i, value);
             buffer.setSample (1, i, value);
         }
 
         return buffer;
+    }
+
+    juce::AudioBuffer<float> makeSine (double frequency, double amplitude, double seconds)
+    {
+        return makeSineAt (sampleRate, frequency, amplitude, seconds);
     }
 
     /** A hit every interval: a short decaying burst, which is what a drum looks
@@ -364,6 +333,62 @@ int main()
                     "a steady tone's peak and average agree");
     }
 
+    // --- The ten octave bands the model is actually told about --------------
+    {
+        /*
+            This is the table the agent reasons from, and it used to be folded
+            down from the 48 display bands. That could not work at the bottom: a
+            display band down there is narrower than an FFT bin is wide, so
+            several held no bin at all and sat at the floor, and the octave
+            averaged over them read far below what was playing. At 96 kHz the
+            63 Hz octave came out empty whatever was fed to it - so the checks
+            below run at both rates, and the 96 kHz half is the one that mattered.
+
+            The tolerance is wide on purpose: a Hann window spreads a tone across
+            its neighbouring bins, so summing power inside the octave reads a
+            decibel or two above the tone itself. What must not happen is a hole
+            or a shift into the wrong octave.
+        */
+        for (const auto rate : { 48000.0, 96000.0 })
+        {
+            const auto rateName = std::to_string (static_cast<int> (rate)) + " Hz";
+
+            for (int band = 0; band < aa::dsp::WindowAnalysis::numOctaveBands; ++band)
+            {
+                const auto centre = aa::dsp::WindowAnalysis::lowestOctaveHz
+                                      * std::pow (2.0f, static_cast<float> (band));
+
+                if (centre * 2.0f > rate * 0.5f)
+                    continue;   // above this rate's Nyquist there is nothing to measure
+
+                const auto analysis = analyseWindow (makeSineAt (rate, centre, 0.5, 4.0), rate);
+
+                check (analysis.valid, "a window at " + rateName + " is measurable");
+
+                const auto here = analysis.octaveAverageDb[static_cast<size_t> (band)];
+
+                check (here > -12.0f && here < -2.0f,
+                       "a -6 dBFS tone at " + std::to_string (static_cast<int> (centre))
+                           + " Hz reads its own level in its own octave at " + rateName);
+
+                if (band > 0)
+                    check (analysis.octaveAverageDb[static_cast<size_t> (band - 1)] < here - 10.0f,
+                           "and the octave below it is well down, at " + rateName);
+
+                if (band + 1 < aa::dsp::WindowAnalysis::numOctaveBands)
+                    check (analysis.octaveAverageDb[static_cast<size_t> (band + 1)] < here - 10.0f,
+                           "and so is the octave above, at " + rateName);
+            }
+        }
+
+        // A band reading the floor has to mean silence, not "no bin landed here".
+        const auto wideband = analyseWindow (makeClicks (4.0, 4.0), sampleRate);
+
+        for (int band = 0; band < aa::dsp::WindowAnalysis::numOctaveBands; ++band)
+            check (wideband.octaveAverageDb[static_cast<size_t> (band)] > -100.0f,
+                   "broadband material puts something in every octave");
+    }
+
     // --- Silence is a fact, not a very quiet mix ---------------------------
     {
         juce::AudioBuffer<float> silence (2, static_cast<int> (sampleRate * 4.0));
@@ -486,7 +511,5 @@ int main()
                     "and sits 3 dB above the RMS meter, as a sine does");
     }
 
-    std::printf ("\n%d checks, %d failed\n", checksRun, checksFailed);
-
-    return checksFailed == 0 ? 0 : 1;
+    return reportChecks();
 }

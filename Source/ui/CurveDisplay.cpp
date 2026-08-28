@@ -1,17 +1,11 @@
 #include "CurveDisplay.h"
 
+using namespace aa::ui;
+
 #include <cmath>
 
 namespace
 {
-    const juce::Colour backgroundColour { 0xff1b1e24 };
-    const juce::Colour gridColour       { 0xff2b303a };
-    const juce::Colour gridStrongColour { 0xff3a414e };
-    const juce::Colour textColour       { 0xff6e7787 };
-    const juce::Colour summedColour     { 0xff7fd1ff };
-    const juce::Colour bandColour       { 0xff5a86a8 };
-    const juce::Colour spectrumColour   { 0xff8fa3b8 };
-
     constexpr float labelStripHeight = 16.0f;
 
     const float gridFrequencies[] = { 20.0f, 30.0f, 50.0f, 100.0f, 200.0f, 300.0f, 500.0f,
@@ -39,15 +33,9 @@ CurveDisplay::CurveDisplay (juce::AudioProcessorValueTreeState& stateToUse,
 {
     for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
     {
-        auto& cached = bandParameters[static_cast<size_t> (band)];
+        bandParameters[static_cast<size_t> (band)].cache (apvts, band);
 
-        cached.enabled   = apvts.getRawParameterValue (aa::params::bandId (band, "enabled"));
-        cached.type      = apvts.getRawParameterValue (aa::params::bandId (band, "type"));
-        cached.frequency = apvts.getRawParameterValue (aa::params::bandId (band, "freq"));
-        cached.gain      = apvts.getRawParameterValue (aa::params::bandId (band, "gain"));
-        cached.q         = apvts.getRawParameterValue (aa::params::bandId (band, "q"));
-
-        for (auto* suffix : { "enabled", "type", "freq", "gain", "q" })
+        for (auto* suffix : aa::params::bandSuffixes)
             apvts.addParameterListener (aa::params::bandId (band, suffix), this);
     }
 
@@ -58,7 +46,7 @@ CurveDisplay::CurveDisplay (juce::AudioProcessorValueTreeState& stateToUse,
 CurveDisplay::~CurveDisplay()
 {
     for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
-        for (auto* suffix : { "enabled", "type", "freq", "gain", "q" })
+        for (auto* suffix : aa::params::bandSuffixes)
             apvts.removeParameterListener (aa::params::bandId (band, suffix), this);
 }
 
@@ -141,10 +129,7 @@ CurveDisplay::BandSnapshot CurveDisplay::readBand (int index) const
 
     BandSnapshot snapshot;
     snapshot.enabled   = cached.enabled->load() > 0.5f;
-    snapshot.type      = static_cast<aa::dsp::BandType> (
-                             juce::jlimit (0,
-                                           static_cast<int> (aa::dsp::BandType::numTypes) - 1,
-                                           juce::roundToInt (cached.type->load())));
+    snapshot.type      = aa::params::bandTypeFromValue (cached.type->load());
     snapshot.frequency = cached.frequency->load();
     snapshot.gainDb    = cached.gain->load();
     snapshot.q         = cached.q->load();
@@ -152,18 +137,11 @@ CurveDisplay::BandSnapshot CurveDisplay::readBand (int index) const
     return snapshot;
 }
 
-bool CurveDisplay::typeHasGain (aa::dsp::BandType type)
-{
-    return type == aa::dsp::BandType::bell
-        || type == aa::dsp::BandType::lowShelf
-        || type == aa::dsp::BandType::highShelf;
-}
-
 juce::Point<float> CurveDisplay::nodePosition (const BandSnapshot& snapshot) const
 {
     // High-pass, low-pass and notch have no gain, so their node rides the 0 dB
     // line at the cutoff — the usual convention.
-    const auto decibels = typeHasGain (snapshot.type) ? snapshot.gainDb : 0.0f;
+    const auto decibels = aa::dsp::bandTypeUsesGain (snapshot.type) ? snapshot.gainDb : 0.0f;
 
     return { frequencyToX (snapshot.frequency), decibelsToY (decibels) };
 }
@@ -219,28 +197,27 @@ int CurveDisplay::findFreeBandNear (float frequencyHz) const
 }
 
 //==============================================================================
+// The band-keyed overloads of the shared parameter helpers: everything a drag
+// touches is one band and one suffix.
 void CurveDisplay::setBandParameter (int band, const char* suffix, float value)
 {
-    if (auto* parameter = apvts.getParameter (aa::params::bandId (band, suffix)))
-        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    theme::setParameter (apvts, aa::params::bandId (band, suffix), value);
 }
 
 void CurveDisplay::beginGesture (int band, const char* suffix)
 {
-    if (auto* parameter = apvts.getParameter (aa::params::bandId (band, suffix)))
-        parameter->beginChangeGesture();
+    theme::beginGesture (apvts, aa::params::bandId (band, suffix));
 }
 
 void CurveDisplay::endGesture (int band, const char* suffix)
 {
-    if (auto* parameter = apvts.getParameter (aa::params::bandId (band, suffix)))
-        parameter->endChangeGesture();
+    theme::endGesture (apvts, aa::params::bandId (band, suffix));
 }
 
 //==============================================================================
 void CurveDisplay::paint (juce::Graphics& g)
 {
-    g.fillAll (backgroundColour);
+    g.fillAll (theme::panel);
 
     drawSpectrum (g);
     drawGrid (g);
@@ -259,7 +236,7 @@ void CurveDisplay::paint (juce::Graphics& g)
                                              plotArea.getY() + 4.0f,
                                              74.0f, 14.0f };
 
-        g.setColour (textColour.withAlpha (0.8f));
+        g.setColour (theme::label.withAlpha (0.8f));
         g.setFont (10.5f);
         g.drawText ("no audio", label, juce::Justification::centredRight);
     }
@@ -281,14 +258,16 @@ void CurveDisplay::drawEmptyStateHint (juce::Graphics& g) const
     // gesture exists.
     auto area = plotArea.withHeight (46.0f).withCentre (plotArea.getCentre().translated (0.0f, 36.0f));
 
-    g.setColour (textColour.brighter (0.5f));
+    g.setColour (theme::label.brighter (0.5f));
     g.setFont (15.0f);
     g.drawText ("Double-click to add a band",
                 area.removeFromTop (22.0f), juce::Justification::centred);
 
-    g.setColour (textColour);
+    g.setColour (theme::label);
     g.setFont (11.5f);
-    g.drawText ("drag to move  \xc2\xb7  scroll for Q  \xc2\xb7  right-click for type  \xc2\xb7  double-click a node to remove",
+    // Separators stay ASCII: juce::String (const char*) reads bytes as codepoints,
+    // so a UTF-8 middot here would paint as two characters.
+    g.drawText ("drag to move  |  scroll for Q  |  right-click for type  |  double-click a node to remove",
                 area, juce::Justification::centred);
 }
 
@@ -313,10 +292,10 @@ void CurveDisplay::drawSpectrum (juce::Graphics& g) const
     path.lineTo (plotArea.getRight(), plotArea.getBottom());
     path.closeSubPath();
 
-    g.setColour (spectrumColour.withAlpha (0.22f));
+    g.setColour (theme::spectrum.withAlpha (0.22f));
     g.fillPath (path);
 
-    g.setColour (spectrumColour.withAlpha (0.45f));
+    g.setColour (theme::spectrum.withAlpha (0.45f));
     g.strokePath (path, juce::PathStrokeType (1.0f));
 }
 
@@ -328,12 +307,12 @@ void CurveDisplay::drawGrid (juce::Graphics& g) const
     {
         const auto x = frequencyToX (frequency);
 
-        g.setColour (isLabelledFrequency (frequency) ? gridStrongColour : gridColour);
+        g.setColour (isLabelledFrequency (frequency) ? theme::gridStrong : theme::grid);
         g.drawVerticalLine (juce::roundToInt (x), plotArea.getY(), plotArea.getBottom());
 
         if (isLabelledFrequency (frequency) || juce::approximatelyEqual (frequency, 20.0f))
         {
-            g.setColour (textColour);
+            g.setColour (theme::label);
             g.drawText (frequencyLabel (frequency),
                         juce::Rectangle<float> (x - 20.0f, plotArea.getBottom() + 2.0f,
                                                 40.0f, labelStripHeight - 2.0f),
@@ -346,12 +325,12 @@ void CurveDisplay::drawGrid (juce::Graphics& g) const
         const auto y       = decibelsToY (decibels);
         const bool isZero  = juce::approximatelyEqual (decibels, 0.0f);
 
-        g.setColour (isZero ? gridStrongColour : gridColour);
+        g.setColour (isZero ? theme::gridStrong : theme::grid);
         g.drawHorizontalLine (juce::roundToInt (y), plotArea.getX(), plotArea.getRight());
 
         if (! isZero)
         {
-            g.setColour (textColour);
+            g.setColour (theme::label);
             g.drawText (juce::String (decibels > 0.0f ? "+" : "") + juce::String ((int) decibels),
                         juce::Rectangle<float> (plotArea.getX() + 2.0f, y - 7.0f, 30.0f, 14.0f),
                         juce::Justification::centredLeft);
@@ -406,7 +385,7 @@ void CurveDisplay::drawCurves (juce::Graphics& g) const
             else        path.lineTo (point);
         }
 
-        g.setColour (bandColour.withAlpha (band == selectedBand ? 0.85f : 0.35f));
+        g.setColour (theme::band.withAlpha (band == selectedBand ? 0.85f : 0.35f));
         g.strokePath (path, juce::PathStrokeType (1.0f));
     }
 
@@ -430,7 +409,7 @@ void CurveDisplay::drawCurves (juce::Graphics& g) const
         else        summed.lineTo (point);
     }
 
-    g.setColour (summedColour);
+    g.setColour (theme::curve);
     g.strokePath (summed, juce::PathStrokeType (2.0f));
 }
 
@@ -447,17 +426,17 @@ void CurveDisplay::drawNodes (juce::Graphics& g) const
         const bool highlight = (band == selectedBand || band == hoveredBand);
         const auto radius    = highlight ? nodeRadius + 1.5f : nodeRadius;
 
-        g.setColour (backgroundColour);
+        g.setColour (theme::panel);
         g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre));
 
-        g.setColour (highlight ? summedColour : summedColour.withAlpha (0.7f));
+        g.setColour (highlight ? theme::curve : theme::curve.withAlpha (0.7f));
         g.drawEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre),
                        2.0f);
 
         if (band == selectedBand)
         {
             g.setFont (11.0f);
-            g.setColour (textColour.brighter (0.4f));
+            g.setColour (theme::label.brighter (0.4f));
             g.drawText (juce::String (band + 1),
                         juce::Rectangle<float> (24.0f, 14.0f).withCentre (centre.translated (0.0f, -radius - 10.0f)),
                         juce::Justification::centred);
@@ -496,7 +475,7 @@ void CurveDisplay::mouseDown (const juce::MouseEvent& event)
     draggingBand = band;
     beginGesture (band, "freq");
 
-    if (typeHasGain (readBand (band).type))
+    if (aa::dsp::bandTypeUsesGain (readBand (band).type))
         beginGesture (band, "gain");
 
     repaint();
@@ -509,7 +488,7 @@ void CurveDisplay::mouseDrag (const juce::MouseEvent& event)
 
     setBandParameter (draggingBand, "freq", xToFrequency (event.position.x));
 
-    if (typeHasGain (readBand (draggingBand).type))
+    if (aa::dsp::bandTypeUsesGain (readBand (draggingBand).type))
         setBandParameter (draggingBand, "gain", yToDecibels (event.position.y));
 }
 
@@ -520,7 +499,7 @@ void CurveDisplay::mouseUp (const juce::MouseEvent&)
 
     endGesture (draggingBand, "freq");
 
-    if (typeHasGain (readBand (draggingBand).type))
+    if (aa::dsp::bandTypeUsesGain (readBand (draggingBand).type))
         endGesture (draggingBand, "gain");
 
     draggingBand = -1;

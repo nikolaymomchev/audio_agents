@@ -57,13 +57,6 @@ namespace
         return {};
     }
 
-    juce::DynamicObject* newObject (juce::var& value)
-    {
-        auto* object = new juce::DynamicObject();
-        value = juce::var (object);
-        return object;
-    }
-
     bool isToolResultTurn (const Turn& turn)
     {
         for (const auto& block : turn.content)
@@ -279,6 +272,16 @@ void ChatAgent::handleResponse (Response response)
 
     if (++toolRounds > maximumToolRounds)
     {
+        /*
+            The assistant turn above carries tool_use blocks, and both wires reject
+            a conversation in which one is never answered. Stopping here without
+            closing them would leave the transcript in a shape that 400s on the
+            user's next message - and getStateInformation would save that shape, so
+            reopening the project would not clear it either. Answer them, then stop.
+        */
+        closeUnansweredToolCalls (response, "Stopped after " + juce::String (maximumToolRounds)
+                                                + " rounds of tool calls without a final answer.");
+
         fail ("The agent kept calling tools without finishing. Stopped after "
                   + juce::String (maximumToolRounds) + " rounds.");
         return;
@@ -349,6 +352,19 @@ void ChatAgent::accumulate (const Response& response)
                              + response.outputTokens        * pricing.outputPerMTok
                              + response.cacheReadTokens     * pricing.inputPerMTok * cacheReadMultiplier
                              + response.cacheCreationTokens * pricing.inputPerMTok * cacheWriteMultiplier);
+}
+
+void ChatAgent::closeUnansweredToolCalls (const Response& response, const juce::String& reason)
+{
+    Turn results;
+    results.role = Role::user;
+
+    for (const auto& block : response.content)
+        if (block.type == ContentBlock::Type::toolUse)
+            results.content.push_back (ContentBlock::makeToolResult (block.toolUseId, reason, true, {}));
+
+    if (! results.content.empty())
+        transcript.push_back (std::move (results));
 }
 
 void ChatAgent::fail (const juce::String& message)

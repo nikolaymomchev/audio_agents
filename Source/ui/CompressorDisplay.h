@@ -3,6 +3,7 @@
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "Theme.h"
 #include "../Parameters.h"
 #include "../dsp/CompressorModule.h"
 
@@ -11,7 +12,7 @@
     The compressor's half of the plugin: a transfer curve with a draggable knee
     point, and a gain reduction meter.
 
-    The curve is drawn from CompressorModule::computeReductionDb - the same static
+    The curve is drawn from CompressorModule::computeGainDb - the same static
     gain law the DSP applies and the tests assert against - rather than from a
     second copy of the maths here. A transfer curve that disagreed with the audio
     would be worse than none at all, and a display is exactly where that kind of
@@ -49,6 +50,8 @@ private:
     */
     static constexpr float lowestDb = -60.0f;
 
+    juce::Point<float> kneePointPosition (const aa::dsp::CompressorSettings&) const;
+
     float dbToX (float decibels) const;
     float xToDb (float x) const;
     float dbToY (float decibels) const;
@@ -77,8 +80,8 @@ private:
         that lasts one block would otherwise be invisible; the hold falls back
         slowly enough to read and fast enough not to lie about the present.
     */
-    float displayedReductionDb = 0.0f;
-    float heldReductionDb      = 0.0f;
+    float displayedGainDb = 0.0f;
+    float heldGainDb      = 0.0f;
     int   holdCountdown        = 0;
 
     //--- dragging the knee point ---------------------------------------------

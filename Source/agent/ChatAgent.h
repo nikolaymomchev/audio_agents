@@ -121,6 +121,11 @@ private:
     void accumulate (const Response&);
     void fail (const juce::String& message);
 
+    /** Appends a tool_result for every tool_use in `response` that we are not
+        going to run, so the transcript never ends on an unanswered call.
+    */
+    void closeUnansweredToolCalls (const Response& response, const juce::String& reason);
+
     /** Enough rounds for "look at the settings, make a move, say something", and
         not enough to spin.
     */

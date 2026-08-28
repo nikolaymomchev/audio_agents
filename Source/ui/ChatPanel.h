@@ -4,6 +4,7 @@
 #include <memory>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Theme.h"
 #include "../ApvtsEqAccess.h"
 #include "../agent/ChatAgent.h"
 

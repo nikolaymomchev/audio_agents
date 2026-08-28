@@ -14,8 +14,8 @@ cmake --build build --config Debug --target AudioAgents_All
 ctest --test-dir build -C Debug
 ```
 
-Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `SpectrumTests`, `CompressorTests`,
-`AgentTests`, `ChatProbe`. The VST3 auto-installs to
+Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `EqTests`, `SpectrumTests`,
+`CompressorTests`, `AgentTests`, `ChatProbe`. The VST3 auto-installs to
 `%LOCALAPPDATA%\Programs\Common\VST3` on build — the JUCE default is `Program Files` and
 needs elevation, so `CMakeLists.txt` overrides it.
 
@@ -48,15 +48,18 @@ Source/
                               params, trim, bypass
   dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
   dsp/EqModule, SpectrumAnalyser  the display.s live meter, drained by the processors timer
-  dsp/CompressorModule        feedforward, soft knee, stereo-linked, program-dependent
-                              release; computeReductionDb is the shared gain law
+  dsp/CompressorModule        one gain law for all four dynamics quadrants: feedforward,
+                              soft knee, stereo-linked, program-dependent release;
+                              computeGainDb is the shared law
   dsp/CaptureBuffer           10 s of pre-EQ audio, written while signal or transport says
                               audio is flowing
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
                               transients - everything the agent is told
+  ui/Theme.h                  the palette and the shared furniture: captions, bar
+                              sliders, and the parameter read/write helpers
   ui/CurveDisplay, BandStrip     the EQ tab: draggable nodes over the spectrum
-  ui/CompressorDisplay, CompressorStrip  the compressor tab: transfer curve with a
-                              draggable knee point, gain reduction meter
+  ui/CompressorDisplay, CompressorStrip  the dynamics tab: transfer curve with a
+                              draggable knee point, gain change meter
   ui/ChatPanel, SettingsPanel
   agent/
     Message.{h,cpp}           provider-neutral transcript types + state JSON
@@ -72,10 +75,20 @@ Source/
     BandAllocator.{h,cpp}     region -> band slot; folds repeats into one band
     SystemPrompt.{h,cpp}      fixed prompt + volatile per-turn context
     ApiKeyStore.{h,cpp}       per-provider keys in user app-data
-Tests/                        BiquadTests, SpectrumTests, AgentTests, CompressorTests, ChatProbe
+Tests/                        BiquadTests, EqTests, SpectrumTests, AgentTests, CompressorTests,
+                              ChatProbe. Checks.h is the shared check harness and
+                              FakeEq.h the shared three-seam fake - both were copied
+                              per file before
 ```
 
 ## Things that will bite you
+
+**Each shape, colour and JSON helper has exactly one definition.** `dsp/Biquad.h` owns the
+band-type names and whether a shape has a gain or a Q; `ui/Theme.h` owns the palette and the
+caption / bar-slider / parameter helpers; `agent/Message.h` owns `newObject`, the content
+block codec and the HTTP error ladder that both wires run; `Parameters.h` owns the band
+parameter cache and the type clamp. Adding a shape, a colour or a band field should be one
+edit. Before writing a small helper, check whether one of those four already has it.
 
 **String literals must stay ASCII.** `juce::String(const char*)` constructs via
 `CharPointer_ASCII`, which maps each byte to a codepoint — so any non-ASCII character in a
@@ -101,6 +114,23 @@ switched-off compressor would change nothing, report success and leave the model
 it worked — the same silent no-op a zero-gain EQ move would be. Sending `enabled: false`
 explicitly still switches it off.
 
+**One gain law, four quadrants.** `acts_on` plus a ratio that may fall either side of 1:1
+turns the same processor into a compressor, an expander, a gate, an upward compressor or an
+upward expander - there is no mode switch and no second module. Three things follow that
+are easy to get wrong. Everything inside `computeGainDb` is written in terms of *distance*
+into the processed region, positive inside it whichever side of the threshold that is, so
+one knee serves all four. **The attack is not "away from unity"**: on the quiet side the
+gain moving *up* is the attack in both readings that matter - a gate opening, an upward
+compressor lifting - and getting it wrong swaps the two time controls against every other
+gate in the world. And the program-dependent release scales its reference with `rangeDb`
+rather than a fixed 6 dB, because a gate routinely moves thirty or sixty and a fixed
+reference would pin it at "working flat out" forever.
+
+**Boost is capped at 24 dB, separately from `range_db`.** 60 dB is the range default and
+means "no limit", which is right for anything pulling gain down. Pointed upward the same
+number is a monitor hazard: an upward expander at 1:10 has a slope of +9 dB per dB, so a
+signal 10 dB over its threshold asks for +90 before makeup and trim.
+
 **Parameters glide for 50 ms**, which will break any DSP step-response test written the
 obvious way: `prepare()` seeds the smoothers at their targets, `setSettings()` ramps to
 them. A test that prepares first and sets after is measuring the parameter ramp and the
@@ -114,10 +144,39 @@ playhead that never sets `isPlaying` at all. The gate in `processBlock` is there
 above -60 dBFS with a one second hold-off **or** `getIsPlaying()`. This was found the hard
 way: the plugin sat deaf while the user was listening to their track.
 
+**A band that is switched off still has to be told when to rebuild.** `process()` skips a
+silent band's smoothers, so a band retuned more than a ramp ago has already settled and
+comes back with `isSmoothing()` false. `setBand` therefore sets `needsCoefficientUpdate`
+alongside `needsFilterReset` on the disabled -> enabled edge; without it the band faded back
+in wearing the curve it had when it was switched off, silently and permanently, while
+`CurveDisplay` drew the new one. `EqTests` is that regression, and exists because `EqModule`
+had no test target at all.
+
+**The agent's ten octave bands are measured from FFT bins, not folded from the display
+bands.** A display band below about 150 Hz is narrower than a bin is wide, so several hold
+no bin, sit at the floor, and drag the octave average down - at 96 kHz the 63 Hz octave read
+`-100` for every possible input. `OfflineAnalysis` sums bin power inside each octave's own
+edges instead, and buys the resolution to do it: the FFT order scales with the sample rate
+so a bin is never wider than 12 Hz. The display's own 2048-point map is unchanged; it
+redraws sixty times a second and only has to draw a curve.
+
 **A lock-free reader cannot ask for the whole ring.** The oldest sample it copies is the
 next one the writer overwrites, so `CaptureBuffer` allocates half a second more than it ever
 hands out. Single-threaded tests all passed while the feature was completely broken on a
 real machine; `SpectrumTests` now runs a writer thread against a reader.
+
+**A tool round that ends without a `tool_result` bricks the conversation.** Both wires
+reject a transcript whose last assistant turn has a `tool_use` nobody answered, and
+`getStateInformation` saves that shape, so a reopened project stays broken and Clear is the
+only way out. `ChatAgent::closeUnansweredToolCalls` answers them before the round cap stops
+the loop. Any new early return that happens *after* the assistant turn is pushed has to do
+the same.
+
+**The analysis is post-EQ and pre-compressor, and every label says so.** Calling it the
+output would be a lie the model cannot detect - it would set a threshold, read back an
+unchanged table and conclude the move did nothing. The `where` description in `Tools.cpp`,
+the `whereLabel` on `get_analysis`, and the per-turn label in `SystemPrompt.cpp` are the
+three places that have to agree. Gain reduction in the analysis is stage 4 step 6.
 
 **Keys never enter `getStateInformation`.** Plugin state goes into the DAW project file and
 project files get mailed to collaborators. Keys live in
@@ -189,33 +248,50 @@ Step 6 is calibration, which needs ears rather than tests: does the model reach 
 spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
 live turns through ChatProbe.
 
-Stage 4 (the compressor) is through steps 1 to 5 of seven - see `STAGE4.md`. The
-compressor exists, is in the chain, has a view, and the agent can drive it; all four suites
-pass.
+Stage 4 (the compressor) is through steps 1 to 5 of seven - see `STAGE4.md` - and the
+compressor grew past what that plan describes: it is now a general **dynamics processor**.
+`acts_on` says which side of the threshold is worked on and the ratio is allowed below 1:1,
+so the same module is a compressor, an expander, a gate, an upward compressor or an upward
+expander, and `range_db` is what makes a usable gate out of an expander. Ten parameters sit
+in the tree. The tab, the strip, the tool, the system prompt and the tests all say
+"dynamics" rather than "compressor"; `CompressorModule` keeps its filename.
+
+The agent also has **`reset_settings`** - scope `all`, `eq` or `dynamics` - because "start
+over" was otherwise eight tool calls or a walk down the undo stack. It is driven off each
+parameter's own default rather than a second table of starting values, and it takes an undo
+snapshot and an A/B hold like any other move.
 
 `EqAccess` has been split into `EqAccess` (bands), `DynamicsAccess` (the compressor) and
-`PluginAccess` (undo, A/B, bypass, measurement), bundled as a `ToolContext` that
+`PluginAccess` (undo, A/B, bypass, reset, measurement), bundled as a `ToolContext` that
 `executeTool` and `turnContext` take. `ApvtsEqAccess` implements all three and hands one
-out through `toolContext()`; the two test fakes do the same.
+out through `toolContext()`; `Tests/FakeEq.h` is the one fake that does the same.
+
+The furniture the second module needed is now shared rather than copied: `ui/Theme.h` holds
+the palette and the caption / bar-slider / parameter helpers the four UI files each had
+their own copy of, `ui/ValueSlider` is the bar slider that resets on double-click and types
+on right-click, `Tests/Checks.h` is the one check harness and `Tests/FakeEq.h` the one
+three-seam fake that `AgentTests` and `ChatProbe` share.
 
 `dsp/CompressorModule` is feedforward with a soft knee, stereo-linked, and its release
-stretches with how hard it has been working. `computeReductionDb` is a static gain law
-shared by the tests, and later by the transfer curve and the offline pass, so those cannot
-drift apart. Eight parameters sit in the tree, so automation, session state, undo and A/B
-all came along free.
+stretches with how hard it has been working. `computeGainDb` is the one static gain law,
+shared by the tests, the transfer curve and the offline pass, so those cannot drift apart.
+Every parameter sits in the tree, so automation, session state, undo and A/B all came along
+free.
 
 Step 4, the view, is in: tabs in the header switch the left-hand panel between the EQ and
 the compressor, and both modules get the same rectangle so nothing moves when you switch.
 `ui/CompressorDisplay` draws a square transfer curve with a draggable knee point - sideways
 is the threshold, downwards is the ratio - over a shaded knee and a dashed unity line, with
 a gain reduction meter and peak hold beside it. `ui/CompressorStrip` matches `BandStrip`'s
-shape. The curve is drawn from `CompressorModule::computeReductionDb`, the same static gain
+shape. The curve is drawn from `CompressorModule::computeGainDb`, the same static gain
 law the DSP applies, so the picture cannot drift from the audio.
 
 **The tab is a view, not a mode.** If the agent moves the module you are not looking at,
-its tab lights up; looking at it clears the light. The editor works this out by comparing
-snapshots of the bands and the dynamics state on the agent's change broadcast, which is why
-a move made by hand on the visible tab never raises an alert.
+its tab lights up; looking at it clears the light. Which module moved is read off the
+transcript - the `tool_use` block already carries `adjust_eq` or `adjust_dynamics` - rather
+than inferred by diffing the parameter tree, because a diff cannot tell the agent apart from
+host automation or a hand edit made while the model was thinking, and lit the wrong tab for
+both.
 
 **Still to do in stage 4:** chips do not name the module they moved, so clicking one cannot
 switch tabs - that needs a field on `ContentBlock` and a state-format change, and was left

@@ -33,7 +33,7 @@ float regionCentreHz (const juce::String& name);
 bool shapeFromName (const juce::String& name, dsp::BandType& type);
 
 //==============================================================================
-/** The compressor's settings, as the agent layer sees them.
+/** The dynamics processor's settings, as the agent layer sees them.
 
     Its own type rather than dsp::CompressorSettings, for the same reason
     agent::BandState is not dsp::BandSettings: everything above the bridge is
@@ -50,6 +50,18 @@ struct DynamicsState
     float kneeDb        = 6.0f;
     float makeupDb      = 0.0f;
     float sidechainHpHz = 0.0f;     ///< 0 means off
+
+    /** True when the processor works on everything *below* the threshold - an
+        expander or a gate - rather than above it. With a ratio that may sit
+        either side of 1:1 these two fields decide which of the four dynamics
+        processors this is.
+    */
+    bool  actsOnQuiet   = false;
+
+    /** The furthest the gain is ever moved, in dB. 60 is the maximum and is
+        effectively no limit; it is what stops an expander being a gate.
+    */
+    float rangeDb       = 60.0f;
 };
 
 //==============================================================================
@@ -117,6 +129,22 @@ public:
         is louder, and without this the A/B is dishonest.
     */
     virtual void applyAutoGain() = 0;
+
+    /** What a reset covers. */
+    enum class ResetScope
+    {
+        all = 0,    ///< every parameter, including the output trim and bypass
+        eq,         ///< the eight band slots only
+        dynamics    ///< the dynamics processor only
+    };
+
+    /** Puts the parameters in `scope` back to the defaults the layout declares.
+
+        Driven off each parameter's own default rather than a second table of
+        starting values, so it cannot drift from Parameters.cpp. Like every other
+        move, the caller is expected to have taken an undo snapshot first.
+    */
+    virtual void resetToDefaults (ResetScope scope) = 0;
 
     /** The meters as they read now. `preChain` asks for the signal arriving at the
         plugin rather than the one leaving it, which is how the agent sees what its

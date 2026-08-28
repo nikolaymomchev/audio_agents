@@ -27,27 +27,6 @@ namespace
         std::snprintf (buffer, sizeof (buffer), "%+.1f dB", db);
         return buffer;
     }
-
-    const char* shapeName (dsp::BandType type)
-    {
-        switch (type)
-        {
-            case dsp::BandType::bell:      return "bell";
-            case dsp::BandType::lowShelf:  return "low shelf";
-            case dsp::BandType::highShelf: return "high shelf";
-            case dsp::BandType::highPass:  return "high pass";
-            case dsp::BandType::lowPass:   return "low pass";
-            case dsp::BandType::notch:     return "notch";
-            default:                       return "band";
-        }
-    }
-
-    bool shapeUsesGain (dsp::BandType type)
-    {
-        return type == dsp::BandType::bell
-            || type == dsp::BandType::lowShelf
-            || type == dsp::BandType::highShelf;
-    }
 }
 
 //==============================================================================
@@ -69,11 +48,6 @@ float BandAllocator::octaveDistance (float a, float b)
         return 1.0e9f;
 
     return std::abs (std::log2 (a / b));
-}
-
-bool BandAllocator::shapesMatch (dsp::BandType a, dsp::BandType b)
-{
-    return a == b;
 }
 
 //==============================================================================
@@ -99,7 +73,7 @@ Allocation BandAllocator::allocate (const BandStates& bands, const MoveRequest& 
     {
         const auto& band = bands[static_cast<size_t> (i)];
 
-        if (! band.enabled || ! shapesMatch (band.type, request.shape))
+        if (! band.enabled || band.type != request.shape)
             continue;
 
         const auto distance = octaveDistance (band.frequencyHz, request.frequencyHz);
@@ -154,7 +128,7 @@ Allocation BandAllocator::allocate (const BandStates& bands, const MoveRequest& 
         allocation.result.enabled     = true;
         allocation.result.type        = request.shape;
         allocation.result.frequencyHz = request.frequencyHz;
-        allocation.result.gainDb      = shapeUsesGain (request.shape) ? requested : 0.0f;
+        allocation.result.gainDb      = dsp::bandTypeUsesGain (request.shape) ? requested : 0.0f;
         allocation.result.q           = request.q;
 
         return allocation;
@@ -170,7 +144,7 @@ Allocation BandAllocator::allocate (const BandStates& bands, const MoveRequest& 
     {
         const auto& band = bands[static_cast<size_t> (i)];
 
-        if (! shapeUsesGain (band.type))
+        if (! dsp::bandTypeUsesGain (band.type))
             continue;   // a high-pass carries no gain, so "quiet" says nothing about it
 
         const auto magnitude = std::abs (band.gainDb);
@@ -190,7 +164,7 @@ Allocation BandAllocator::allocate (const BandStates& bands, const MoveRequest& 
         allocation.result.enabled     = true;
         allocation.result.type        = request.shape;
         allocation.result.frequencyHz = request.frequencyHz;
-        allocation.result.gainDb      = shapeUsesGain (request.shape) ? requested : 0.0f;
+        allocation.result.gainDb      = dsp::bandTypeUsesGain (request.shape) ? requested : 0.0f;
         allocation.result.q           = request.q;
 
         return allocation;
@@ -211,7 +185,7 @@ std::string BandAllocator::describe (const Allocation& allocation)
                "Undo a previous move or ask the user which band to replace.";
 
     const auto& band  = allocation.result;
-    const auto  label = std::string (shapeName (band.type)) + " at " + formatHz (band.frequencyHz);
+    const auto  label = std::string (dsp::bandTypeName (band.type)) + " at " + formatHz (band.frequencyHz);
 
     std::string text;
 

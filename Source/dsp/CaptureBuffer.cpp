@@ -7,6 +7,8 @@ namespace aa::dsp
 
 void CaptureBuffer::prepare (double newSampleRate, double seconds)
 {
+    const juce::ScopedLock lock (allocationLock);
+
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
     readable   = juce::jmax (1, static_cast<int> (sampleRate * seconds));
     capacity   = readable + juce::jmax (1, static_cast<int> (sampleRate * guardSeconds));
@@ -107,6 +109,8 @@ int CaptureBuffer::getNumSamplesHeld() const noexcept
 
 int CaptureBuffer::read (juce::AudioBuffer<float>& destination, int maxSamples) const
 {
+    const juce::ScopedLock lock (allocationLock);
+
     if (capacity <= 0)
         return 0;
 

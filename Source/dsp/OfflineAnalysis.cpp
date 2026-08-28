@@ -101,6 +101,10 @@ namespace
 //==============================================================================
 WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sampleRate)
 {
+    // The K-weighting filters and the FFT run over a decaying tail like any other
+    // audio, and this is the message thread, which has no such guard of its own.
+    juce::ScopedNoDenormals noDenormals;
+
     WindowAnalysis analysis;
 
     analysis.averageDb.fill (SpectrumAnalyser::floorDb);
@@ -184,15 +188,34 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
 
     //--- spectrum -------------------------------------------------------------
     {
-        juce::dsp::FFT fft { SpectrumAnalyser::fftOrder };
-        juce::dsp::WindowingFunction<float> window { SpectrumAnalyser::fftSize,
+        // The display's 2048 points are a fixed size because it redraws sixty
+        // times a second. This pass runs once a turn, so it can afford to buy
+        // resolution instead: a bin has to be narrower than the lowest octave we
+        // report or that octave has nothing in it to measure. 2048 points give
+        // 23.4 Hz at 48 kHz and 46.9 Hz at 96 kHz - the second of which is wider
+        // than the whole 31 Hz band.
+        //
+        // The target is a quarter of the lowest octave's width rather than merely
+        // fitting inside it: an octave measured by two bins is mostly the window's
+        // skirt, and a 31 Hz tone would report almost as loudly at 63 Hz.
+        constexpr double widestBinHz = 12.0;
+
+        int fftOrder = SpectrumAnalyser::fftOrder;
+
+        while (fftOrder < 15 && sampleRate / static_cast<double> (1 << fftOrder) > widestBinHz)
+            ++fftOrder;
+
+        const int fftSize = 1 << fftOrder;
+        const int numBins = fftSize / 2 + 1;
+
+        juce::dsp::FFT fft { fftOrder };
+        juce::dsp::WindowingFunction<float> window { static_cast<size_t> (fftSize),
                                                      juce::dsp::WindowingFunction<float>::hann };
 
-        constexpr int fftSize = SpectrumAnalyser::fftSize;
-        constexpr int numBins = fftSize / 2 + 1;
-
-        // Same geometric bin-to-band map the display builds, so a level measured
-        // here and a level drawn there mean the same thing.
+        // The same geometric band edges the display uses, so a level measured
+        // here and a level drawn there mean the same thing. The bins underneath
+        // them are finer than the display's, which only makes the same bands
+        // better resolved.
         std::vector<int> binToBand (static_cast<size_t> (numBins), -1);
 
         const auto logMin = std::log (SpectrumAnalyser::minFrequency);
@@ -212,13 +235,34 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
                               static_cast<int> (proportion * WindowAnalysis::numBands));
         }
 
+        // The octave map is built from the bands' own edges - half an octave
+        // either side of the centre - rather than by rounding a bin into the
+        // nearest display band. A bin belongs to the octave it falls in, and an
+        // octave that holds bins can never read as silence.
+        std::vector<int> binToOctave (static_cast<size_t> (numBins), -1);
+
+        for (int bin = 1; bin < numBins; ++bin)
+        {
+            const auto frequency = static_cast<float> (bin * sampleRate / fftSize);
+            const auto octave    = std::log2 (frequency / WindowAnalysis::lowestOctaveHz);
+            const auto index     = static_cast<int> (std::floor (octave + 0.5f));
+
+            if (index >= 0 && index < WindowAnalysis::numOctaveBands)
+                binToOctave[static_cast<size_t> (bin)] = index;
+        }
+
         std::vector<float> fftData (static_cast<size_t> (fftSize) * 2, 0.0f);
 
         std::array<double, WindowAnalysis::numBands> bandPower {};
         std::array<float,  WindowAnalysis::numBands> bandPeak  {};
 
+        std::array<double, WindowAnalysis::numOctaveBands> octavePower {};
+        std::array<double, WindowAnalysis::numOctaveBands> octavePeak  {};
+
         bandPower.fill (0.0);
         bandPeak .fill (0.0f);
+        octavePower.fill (0.0);
+        octavePeak .fill (0.0);
 
         int frames = 0;
 
@@ -233,22 +277,43 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
             window.multiplyWithWindowingTable (fftData.data(), static_cast<size_t> (fftSize));
             fft.performFrequencyOnlyForwardTransform (fftData.data());
 
-            std::array<float, WindowAnalysis::numBands> peakMagnitude {};
+            std::array<float,  WindowAnalysis::numBands>       peakMagnitude {};
+            std::array<double, WindowAnalysis::numOctaveBands> framePower    {};
 
             for (int bin = 1; bin < numBins; ++bin)
             {
-                const auto band = binToBand[static_cast<size_t> (bin)];
+                const auto magnitude = fftData[static_cast<size_t> (bin)];
 
-                if (band < 0)
-                    continue;
+                if (const auto band = binToBand[static_cast<size_t> (bin)]; band >= 0)
+                    peakMagnitude[static_cast<size_t> (band)] =
+                        std::max (peakMagnitude[static_cast<size_t> (band)], magnitude);
 
-                peakMagnitude[static_cast<size_t> (band)] =
-                    std::max (peakMagnitude[static_cast<size_t> (band)], fftData[static_cast<size_t> (bin)]);
+                // The display band takes the loudest bin in it; the octave takes
+                // all of them. A peak says how tall the tallest thing in the band
+                // is, which is what a curve should draw, but an octave the model
+                // is asked to reason about is a quantity of energy, and one bin
+                // out of a hundred is not it.
+                if (const auto octave = binToOctave[static_cast<size_t> (bin)]; octave >= 0)
+                    framePower[static_cast<size_t> (octave)] +=
+                        static_cast<double> (magnitude) * magnitude;
             }
 
             // The same scaling the streaming analyser uses, and for the same
             // reason: a sine of amplitude A peaks at A * fftSize / 2.
             constexpr float magnitudeScale = 2.0f;
+
+            {
+                const auto scale = static_cast<double> (magnitudeScale) / fftSize;
+
+                for (int octave = 0; octave < WindowAnalysis::numOctaveBands; ++octave)
+                {
+                    const auto power = framePower[static_cast<size_t> (octave)] * scale * scale;
+
+                    octavePower[static_cast<size_t> (octave)] += power;
+                    octavePeak [static_cast<size_t> (octave)] =
+                        std::max (octavePeak[static_cast<size_t> (octave)], power);
+                }
+            }
 
             for (int band = 0; band < WindowAnalysis::numBands; ++band)
             {
@@ -274,6 +339,15 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
                 toDecibels (static_cast<double> (bandPeak[static_cast<size_t> (band)])
                                 * bandPeak[static_cast<size_t> (band)],
                             SpectrumAnalyser::floorDb);
+        }
+
+        for (int octave = 0; octave < WindowAnalysis::numOctaveBands; ++octave)
+        {
+            analysis.octaveAverageDb[static_cast<size_t> (octave)] =
+                toDecibels (octavePower[static_cast<size_t> (octave)] / frames, SpectrumAnalyser::floorDb);
+
+            analysis.octavePeakDb[static_cast<size_t> (octave)] =
+                toDecibels (octavePeak[static_cast<size_t> (octave)], SpectrumAnalyser::floorDb);
         }
     }
 

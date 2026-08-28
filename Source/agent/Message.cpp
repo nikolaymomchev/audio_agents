@@ -3,23 +3,6 @@
 namespace aa::agent
 {
 
-namespace
-{
-    juce::DynamicObject* newObject (juce::var& holder)
-    {
-        auto* object = new juce::DynamicObject();
-        holder = juce::var (object);
-        return object;
-    }
-
-    const char* roleName (Role role) { return role == Role::user ? "user" : "assistant"; }
-
-    Role roleFromName (const juce::String& name)
-    {
-        return name == "assistant" ? Role::assistant : Role::user;
-    }
-}
-
 //==============================================================================
 ContentBlock ContentBlock::makeText (const juce::String& text)
 {
@@ -69,6 +52,63 @@ bool Turn::hasToolUse() const
 }
 
 //==============================================================================
+juce::var toVar (const ContentBlock& block, bool includeChipLabel)
+{
+    juce::var blockVar;
+    auto* object = newObject (blockVar);
+
+    switch (block.type)
+    {
+        case ContentBlock::Type::text:
+            object->setProperty ("type", "text");
+            object->setProperty ("text", block.text);
+            break;
+
+        case ContentBlock::Type::toolUse:
+            object->setProperty ("type", "tool_use");
+            object->setProperty ("id", block.toolUseId);
+            object->setProperty ("name", block.toolName);
+            object->setProperty ("input", block.input);
+            break;
+
+        case ContentBlock::Type::toolResult:
+            object->setProperty ("type", "tool_result");
+            object->setProperty ("tool_use_id", block.toolUseId);
+            object->setProperty ("content", block.text);
+
+            // Only set is_error when it is true: a failed tool must still come
+            // back as a tool_result rather than being dropped, or the model is
+            // left waiting for an answer that never arrives.
+            if (block.isError)
+                object->setProperty ("is_error", true);
+
+            if (includeChipLabel && block.chipLabel.isNotEmpty())
+                object->setProperty ("chip", block.chipLabel);
+            break;
+    }
+
+    return blockVar;
+}
+
+ContentBlock blockFromVar (const juce::var& blockVar)
+{
+    const auto type = blockVar.getProperty ("type", "").toString();
+
+    if (type == "tool_use")
+        return ContentBlock::makeToolUse (blockVar.getProperty ("id", "").toString(),
+                                          blockVar.getProperty ("name", "").toString(),
+                                          blockVar.getProperty ("input", {}));
+
+    if (type == "tool_result")
+        return ContentBlock::makeToolResult (blockVar.getProperty ("tool_use_id", "").toString(),
+                                             blockVar.getProperty ("content", "").toString(),
+                                             static_cast<bool> (blockVar.getProperty ("is_error", false)),
+                                             blockVar.getProperty ("chip", "").toString());
+
+    return ContentBlock::makeText (blockVar.getProperty ("text", "").toString());
+}
+
+//==============================================================================
 juce::var toStateJson (const Transcript& transcript)
 {
     /*
@@ -85,41 +125,7 @@ juce::var toStateJson (const Transcript& transcript)
         juce::Array<juce::var> blocks;
 
         for (const auto& block : turn.content)
-        {
-            juce::var blockVar;
-            auto* object = newObject (blockVar);
-
-            switch (block.type)
-            {
-                case ContentBlock::Type::text:
-                    object->setProperty ("type", "text");
-                    object->setProperty ("text", block.text);
-                    break;
-
-                case ContentBlock::Type::toolUse:
-                    object->setProperty ("type", "tool_use");
-                    object->setProperty ("id", block.toolUseId);
-                    object->setProperty ("name", block.toolName);
-                    object->setProperty ("input", block.input);
-                    break;
-
-                case ContentBlock::Type::toolResult:
-                    object->setProperty ("type", "tool_result");
-                    object->setProperty ("tool_use_id", block.toolUseId);
-                    object->setProperty ("content", block.text);
-
-                    if (block.isError)
-                        object->setProperty ("is_error", true);
-
-                    // Ours, not a wire field: the transcript has to redraw its chips
-                    // after a session reload.
-                    if (block.chipLabel.isNotEmpty())
-                        object->setProperty ("chip", block.chipLabel);
-                    break;
-            }
-
-            blocks.add (blockVar);
-        }
+            blocks.add (toVar (block, true));
 
         juce::var turnVar;
         auto* turnObject = newObject (turnVar);
@@ -146,21 +152,7 @@ Transcript transcriptFromStateJson (const juce::var& state)
             if (const auto* blocks = turnVar.getProperty ("content", {}).getArray())
             {
                 for (const auto& blockVar : *blocks)
-                {
-                    const auto type = blockVar.getProperty ("type", "").toString();
-
-                    if (type == "text")
-                        turn.content.push_back (ContentBlock::makeText (blockVar.getProperty ("text", "").toString()));
-                    else if (type == "tool_use")
-                        turn.content.push_back (ContentBlock::makeToolUse (blockVar.getProperty ("id", "").toString(),
-                                                                          blockVar.getProperty ("name", "").toString(),
-                                                                          blockVar.getProperty ("input", {})));
-                    else if (type == "tool_result")
-                        turn.content.push_back (ContentBlock::makeToolResult (blockVar.getProperty ("tool_use_id", "").toString(),
-                                                                             blockVar.getProperty ("content", "").toString(),
-                                                                             static_cast<bool> (blockVar.getProperty ("is_error", false)),
-                                                                             blockVar.getProperty ("chip", "").toString()));
-                }
+                    turn.content.push_back (blockFromVar (blockVar));
             }
 
             if (! turn.content.empty())
@@ -180,15 +172,53 @@ Turn Response::asAssistantTurn() const
     return turn;
 }
 
-juce::String Response::plainText() const
+bool applyHttpError (Response& response, int httpStatus,
+                     const juce::String& apiMessage, const HttpErrorText& text)
+{
+    if (httpStatus == 0)
+    {
+        response.errorMessage = text.unreachable;
+        response.retryable    = true;
+        return true;
+    }
+
+    if (httpStatus == 200)
+        return false;
+
+    // Worth retrying only when the failure is about timing or the server, never
+    // when it is about the key or the request.
+    response.retryable = httpStatus == 429 || httpStatus >= 500;
+
+    if (httpStatus == 401)
+        response.errorMessage = "That API key was rejected. Check it in settings.";
+    else if (httpStatus == 403)
+        response.errorMessage = text.forbidden;
+    else if (httpStatus == 404 && text.notFound.isNotEmpty())
+        response.errorMessage = apiMessage.isNotEmpty() ? apiMessage : text.notFound;
+    else if (httpStatus == 429)
+        response.errorMessage = "Rate limited by the API - try again in a moment.";
+    else if (apiMessage.isNotEmpty())
+        response.errorMessage = apiMessage;
+    else
+        response.errorMessage = "The API returned HTTP " + juce::String (httpStatus) + ".";
+
+    return true;
+}
+
+juce::String joinTextBlocks (const std::vector<ContentBlock>& blocks)
 {
     juce::StringArray parts;
 
-    for (const auto& block : content)
+    for (const auto& block : blocks)
         if (block.type == ContentBlock::Type::text && block.text.isNotEmpty())
             parts.add (block.text);
 
     return parts.joinIntoString ("\n\n");
+}
+
+juce::String Response::plainText() const
+{
+    return joinTextBlocks (content);
 }
 
 } // namespace aa::agent

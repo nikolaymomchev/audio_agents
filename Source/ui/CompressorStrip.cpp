@@ -1,55 +1,50 @@
 #include "CompressorStrip.h"
 
-namespace
-{
-    const juce::Colour panelColour   { 0xff14171c };
-    const juce::Colour captionColour { 0xff6e7787 };
-    const juce::Colour valueColour   { 0xff9fb3c8 };
-    const juce::Colour barColour     { 0xff273040 };
-
-    void styleCaption (juce::Label& label, const juce::String& text)
-    {
-        label.setText (text, juce::dontSendNotification);
-        label.setColour (juce::Label::textColourId, captionColour);
-        label.setJustificationType (juce::Justification::centredLeft);
-        label.setFont (juce::Font (juce::FontOptions (10.5f)));
-    }
-}
+using namespace aa::ui;
 
 //==============================================================================
 CompressorStrip::CompressorStrip (juce::AudioProcessorValueTreeState& stateToUse)
     : apvts (stateToUse)
 {
-    titleLabel.setText ("Compressor", juce::dontSendNotification);
-    titleLabel.setColour (juce::Label::textColourId, valueColour);
-    titleLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
-    titleLabel.setJustificationType (juce::Justification::centredLeft);
+    titleLabel.setText ("Dynamics", juce::dontSendNotification);
+    theme::styleTitle (titleLabel);
     addAndMakeVisible (titleLabel);
 
-    enableButton.setColour (juce::ToggleButton::textColourId, captionColour);
-    enableButton.setColour (juce::ToggleButton::tickDisabledColourId, captionColour);
+    enableButton.setColour (juce::ToggleButton::textColourId, theme::label);
+    enableButton.setColour (juce::ToggleButton::tickDisabledColourId, theme::label);
     addAndMakeVisible (enableButton);
 
+    // Item ids must be index + 1: that is the mapping ComboBoxAttachment assumes.
+    const auto targetNames = aa::params::dynamicsTargetNames();
+
+    for (int i = 0; i < targetNames.size(); ++i)
+        actsOnBox.addItem (targetNames[i], i + 1);
+
+    actsOnBox.setColour (juce::ComboBox::backgroundColourId, theme::control);
+    actsOnBox.setColour (juce::ComboBox::textColourId, theme::value);
+    actsOnBox.setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    addAndMakeVisible (actsOnBox);
+
     for (auto* slider : { &thresholdSlider, &ratioSlider, &attackSlider, &releaseSlider,
-                          &kneeSlider, &makeupSlider, &sidechainSlider })
+                          &kneeSlider, &makeupSlider, &rangeSlider, &sidechainSlider })
     {
-        slider->setSliderStyle (juce::Slider::LinearBar);
-        slider->setColour (juce::Slider::trackColourId, barColour);
-        slider->setColour (juce::Slider::textBoxTextColourId, valueColour);
-        slider->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+        theme::styleBarSlider (*slider);
         addAndMakeVisible (*slider);
     }
 
-    styleCaption (thresholdCaption, "Threshold");
-    styleCaption (ratioCaption,     "Ratio");
-    styleCaption (attackCaption,    "Attack");
-    styleCaption (releaseCaption,   "Release");
-    styleCaption (kneeCaption,      "Knee");
-    styleCaption (makeupCaption,    "Makeup");
-    styleCaption (sidechainCaption, "Sidechain HP");
+    theme::styleCaption (actsOnCaption,    "Acts on");
+    theme::styleCaption (thresholdCaption, "Threshold");
+    theme::styleCaption (ratioCaption,     "Ratio");
+    theme::styleCaption (attackCaption,    "Attack");
+    theme::styleCaption (releaseCaption,   "Release");
+    theme::styleCaption (kneeCaption,      "Knee");
+    theme::styleCaption (makeupCaption,    "Makeup");
+    theme::styleCaption (rangeCaption,     "Range");
+    theme::styleCaption (sidechainCaption, "Sidechain HP");
 
-    for (auto* caption : { &thresholdCaption, &ratioCaption, &attackCaption, &releaseCaption,
-                           &kneeCaption, &makeupCaption, &sidechainCaption })
+    for (auto* caption : { &actsOnCaption, &thresholdCaption, &ratioCaption, &attackCaption,
+                           &releaseCaption, &kneeCaption, &makeupCaption, &rangeCaption,
+                           &sidechainCaption })
         addAndMakeVisible (*caption);
 
     enableAttachment    = std::make_unique<ButtonAttachment> (apvts, aa::params::compEnabledId,     enableButton);
@@ -59,13 +54,26 @@ CompressorStrip::CompressorStrip (juce::AudioProcessorValueTreeState& stateToUse
     releaseAttachment   = std::make_unique<SliderAttachment> (apvts, aa::params::compReleaseId,     releaseSlider);
     kneeAttachment      = std::make_unique<SliderAttachment> (apvts, aa::params::compKneeId,        kneeSlider);
     makeupAttachment    = std::make_unique<SliderAttachment> (apvts, aa::params::compMakeupId,      makeupSlider);
+    rangeAttachment     = std::make_unique<SliderAttachment> (apvts, aa::params::compRangeId,       rangeSlider);
     sidechainAttachment = std::make_unique<SliderAttachment> (apvts, aa::params::compSidechainHpId, sidechainSlider);
+    actsOnAttachment    = std::make_unique<ComboBoxAttachment> (apvts, aa::params::compActsOnId,    actsOnBox);
+
+    // After the attachments, so each slider is already carrying its parameter's
+    // range when it is told what its default is.
+    thresholdSlider.followParameterDefault (apvts, aa::params::compThresholdId);
+    ratioSlider    .followParameterDefault (apvts, aa::params::compRatioId);
+    attackSlider   .followParameterDefault (apvts, aa::params::compAttackId);
+    releaseSlider  .followParameterDefault (apvts, aa::params::compReleaseId);
+    kneeSlider     .followParameterDefault (apvts, aa::params::compKneeId);
+    makeupSlider   .followParameterDefault (apvts, aa::params::compMakeupId);
+    rangeSlider    .followParameterDefault (apvts, aa::params::compRangeId);
+    sidechainSlider.followParameterDefault (apvts, aa::params::compSidechainHpId);
 }
 
 //==============================================================================
 void CompressorStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (panelColour);
+    g.fillAll (theme::chrome);
 }
 
 void CompressorStrip::resized()
@@ -75,33 +83,66 @@ void CompressorStrip::resized()
     auto captionRow = area.removeFromTop (13);
     auto controlRow = area;
 
-    // Caption above, control below, in matching columns - the same shape as
-    // BandStrip, so switching tabs does not move the eye.
-    auto layoutColumn = [&] (juce::Label& caption, juce::Component& control, int width, int gap)
-    {
-        caption.setBounds (captionRow.removeFromLeft (width));
-        control.setBounds (controlRow.removeFromLeft (width).reduced (0, 1));
-
-        captionRow.removeFromLeft (gap);
-        controlRow.removeFromLeft (gap);
-    };
-
-    titleLabel  .setBounds (captionRow.removeFromLeft (86));
-    enableButton.setBounds (controlRow.removeFromLeft (86));
-
-    captionRow.removeFromLeft (10);
-    controlRow.removeFromLeft (10);
-
     /*
         Threshold and ratio get the widest columns because they are the two the
         user reaches for, and the two the agent talks about. The sidechain
         high-pass is last because it is the one nobody touches most days.
+
+        The widths are preferences rather than demands. Laid out as fixed pixels
+        they add up to more than the strip gets on a narrowed window, and
+        removeFromLeft on an exhausted rectangle returns nothing - so the last
+        controls were being laid out at zero width, with no scroll and no sign
+        anything was missing. A parameter the agent can set has to stay on screen
+        for the user to see and undo, so everything shrinks together instead.
     */
-    layoutColumn (thresholdCaption, thresholdSlider, 120, 8);
-    layoutColumn (ratioCaption,     ratioSlider,     100, 8);
-    layoutColumn (attackCaption,    attackSlider,     96, 8);
-    layoutColumn (releaseCaption,   releaseSlider,    96, 8);
-    layoutColumn (kneeCaption,      kneeSlider,       84, 8);
-    layoutColumn (makeupCaption,    makeupSlider,     92, 8);
-    layoutColumn (sidechainCaption, sidechainSlider, 104, 0);
+    struct Column { juce::Label& caption; juce::Component& control; int width; };
+
+    const Column columns[] =
+    {
+        { actsOnCaption,    actsOnBox,        76 },
+        { thresholdCaption, thresholdSlider, 116 },
+        { ratioCaption,     ratioSlider,     100 },
+        { attackCaption,    attackSlider,     96 },
+        { releaseCaption,   releaseSlider,    96 },
+        { kneeCaption,      kneeSlider,       84 },
+        { makeupCaption,    makeupSlider,     92 },
+        { rangeCaption,     rangeSlider,      84 },
+        { sidechainCaption, sidechainSlider, 104 }
+    };
+
+    constexpr int titleWidth = 86;
+    constexpr int titleGap   = 10;
+    constexpr int gap        = 8;
+
+    const auto numColumns = static_cast<int> (std::size (columns));
+
+    int preferred = 0;
+
+    for (const auto& column : columns)
+        preferred += column.width;
+
+    const auto fixed     = titleWidth + titleGap + gap * (numColumns - 1);
+    const auto available = juce::jmax (1, controlRow.getWidth() - fixed);
+    const auto scale     = juce::jmin (1.0, static_cast<double> (available) / preferred);
+
+    titleLabel  .setBounds (captionRow.removeFromLeft (titleWidth));
+    enableButton.setBounds (controlRow.removeFromLeft (titleWidth));
+
+    captionRow.removeFromLeft (titleGap);
+    controlRow.removeFromLeft (titleGap);
+
+    for (int index = 0; index < numColumns; ++index)
+    {
+        const auto& column = columns[index];
+        const auto  width  = juce::jmax (28, juce::roundToInt (column.width * scale));
+
+        column.caption.setBounds (captionRow.removeFromLeft (width));
+        column.control.setBounds (controlRow.removeFromLeft (width).reduced (0, 1));
+
+        if (index + 1 < numColumns)
+        {
+            captionRow.removeFromLeft (gap);
+            controlRow.removeFromLeft (gap);
+        }
+    }
 }

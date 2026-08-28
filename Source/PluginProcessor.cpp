@@ -10,15 +10,7 @@ AudioAgentsProcessor::AudioAgentsProcessor()
       apvts (*this, nullptr, "PARAMETERS", aa::params::createLayout())
 {
     for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
-    {
-        auto& cached = bandParameters[static_cast<size_t> (band)];
-
-        cached.enabled   = apvts.getRawParameterValue (aa::params::bandId (band, "enabled"));
-        cached.type      = apvts.getRawParameterValue (aa::params::bandId (band, "type"));
-        cached.frequency = apvts.getRawParameterValue (aa::params::bandId (band, "freq"));
-        cached.gain      = apvts.getRawParameterValue (aa::params::bandId (band, "gain"));
-        cached.q         = apvts.getRawParameterValue (aa::params::bandId (band, "q"));
-    }
+        bandParameters[static_cast<size_t> (band)].cache (apvts, band);
 
     compressorParameters.enabled     = apvts.getRawParameterValue (aa::params::compEnabledId);
     compressorParameters.threshold   = apvts.getRawParameterValue (aa::params::compThresholdId);
@@ -28,6 +20,8 @@ AudioAgentsProcessor::AudioAgentsProcessor()
     compressorParameters.knee        = apvts.getRawParameterValue (aa::params::compKneeId);
     compressorParameters.makeup      = apvts.getRawParameterValue (aa::params::compMakeupId);
     compressorParameters.sidechainHp = apvts.getRawParameterValue (aa::params::compSidechainHpId);
+    compressorParameters.actsOn      = apvts.getRawParameterValue (aa::params::compActsOnId);
+    compressorParameters.range       = apvts.getRawParameterValue (aa::params::compRangeId);
 
     outputTrimParameter = apvts.getRawParameterValue (aa::params::outputTrimId);
     bypassParameter     = apvts.getRawParameterValue (aa::params::bypassId);
@@ -53,6 +47,8 @@ void AudioAgentsProcessor::prepareToPlay (double sampleRate, int maximumExpected
     dryBuffer.setSize (juce::jmax (1, getTotalNumOutputChannels()),
                        juce::jmax (1, maximumExpectedSamplesPerBlock),
                        false, false, true);
+
+    silentSamples = 0;
 
     bypassMix.reset (sampleRate, 0.02);
     bypassMix.setCurrentAndTargetValue (bypassParameter->load() > 0.5f ? 0.0f : 1.0f);
@@ -106,14 +102,19 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         again after that clears the ring, because audio either side of a real gap
         is not one continuous take.
     */
-    constexpr float silenceThreshold = 0.001f;   // -60 dBFS
+    constexpr auto silenceThreshold = aa::dsp::CaptureBuffer::silenceThreshold;
+
+    // Counted, not accumulated without end: the gate only cares whether the
+    // silence has run past a second, and an unbounded int overflows after about
+    // half a day of quiet and re-opens the gate when it wraps negative.
+    const auto holdOffSamples = static_cast<int> (getSampleRate());
 
     if (buffer.getMagnitude (0, numSamples) > silenceThreshold)
         silentSamples = 0;
     else
-        silentSamples += numSamples;
+        silentSamples = juce::jmin (silentSamples + numSamples, holdOffSamples + 1);
 
-    auto shouldCapture = static_cast<double> (silentSamples) < getSampleRate();
+    auto shouldCapture = silentSamples < holdOffSamples;
 
     if (auto* playHead = getPlayHead())
         if (const auto position = playHead->getPosition())
@@ -138,7 +139,16 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         return;
     }
 
-    const bool crossfading = bypassMix.isSmoothing();
+    /*
+        maximumExpectedSamplesPerBlock is a hint, not a contract: a host is
+        allowed to hand over a longer block than it promised, and this buffer was
+        sized from the promise. Growing it here would allocate on the audio
+        thread, so the crossfade is skipped instead for a block that does not
+        fit - the bypass lands one block early rather than writing past the end.
+    */
+    const bool crossfading = bypassMix.isSmoothing()
+                          && numSamples <= dryBuffer.getNumSamples()
+                          && numChannels <= dryBuffer.getNumChannels();
 
     if (crossfading)
         for (int channel = 0; channel < numChannels; ++channel)
@@ -150,10 +160,7 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
         aa::dsp::BandSettings settings;
         settings.enabled     = cached.enabled->load() > 0.5f;
-        settings.type        = static_cast<aa::dsp::BandType> (
-                                   juce::jlimit (0,
-                                                 static_cast<int> (aa::dsp::BandType::numTypes) - 1,
-                                                 juce::roundToInt (cached.type->load())));
+        settings.type        = aa::params::bandTypeFromValue (cached.type->load());
         settings.frequencyHz = cached.frequency->load();
         settings.gainDb      = cached.gain->load();
         settings.q           = cached.q->load();
@@ -182,6 +189,11 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         settings.kneeDb        = compressorParameters.knee->load();
         settings.makeupDb      = compressorParameters.makeup->load();
         settings.sidechainHpHz = compressorParameters.sidechainHp->load();
+        settings.rangeDb       = compressorParameters.range->load();
+
+        // A choice parameter reads back as its index.
+        settings.actsOn        = compressorParameters.actsOn->load() > 0.5f ? aa::dsp::DynamicsTarget::quiet
+                                                                            : aa::dsp::DynamicsTarget::loud;
 
         compressor.setSettings (settings);
         compressor.process (buffer);

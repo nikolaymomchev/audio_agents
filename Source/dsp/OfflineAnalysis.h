@@ -34,6 +34,23 @@ struct WindowAnalysis
     std::array<float, numBands> averageDb {};
     std::array<float, numBands> peakDb    {};
 
+    /** The ten octave bands the agent is actually told about, 31 Hz to 16 kHz.
+
+        Measured straight from the FFT bins rather than folded down from the
+        48 display bands above. Folding cannot work at the bottom: a display band
+        down there is narrower than a bin is wide, so several of them contain no
+        bin at all and sit at the floor, and an octave averaged over them reads
+        far below what is playing - at 96 kHz the 63 Hz octave came out empty for
+        every possible input. Summing bin power inside the octave's own edges has
+        no such holes and is the energy in the octave, which is what the number
+        claims to be.
+    */
+    static constexpr int   numOctaveBands = 10;
+    static constexpr float lowestOctaveHz = 31.25f;   // mirrors AnalysisSnapshot::bandCentreHz
+
+    std::array<float, numOctaveBands> octaveAverageDb {};
+    std::array<float, numOctaveBands> octavePeakDb    {};
+
     /** Peak-to-RMS over the whole window, unweighted. */
     float crestDb = 0.0f;
 

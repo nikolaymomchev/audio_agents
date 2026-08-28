@@ -8,6 +8,7 @@
     "10 ms" is not 10 ms there is nothing anywhere to catch it.
 */
 
+#include "Checks.h"
 #include "dsp/CompressorModule.h"
 
 #include <cmath>
@@ -20,32 +21,6 @@ namespace
 {
     constexpr double pi         = 3.14159265358979323846;
     constexpr double sampleRate = 48000.0;
-
-    int checksRun    = 0;
-    int checksFailed = 0;
-
-    void check (bool condition, const std::string& what)
-    {
-        ++checksRun;
-
-        if (! condition)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s\n", what.c_str());
-        }
-    }
-
-    void checkClose (double actual, double expected, double tolerance, const std::string& what)
-    {
-        ++checksRun;
-
-        if (std::abs (actual - expected) > tolerance)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s: expected %.2f, got %.2f (delta %.2f, tol %.2f)\n",
-                         what.c_str(), expected, actual, std::abs (actual - expected), tolerance);
-        }
-    }
 
     CompressorSettings makeSettings()
     {
@@ -139,7 +114,7 @@ namespace
             compressor.process (block);
         }
 
-        return compressor.getGainReductionDb();
+        return compressor.getGainChangeDb();
     }
 
     /** Runs a buffer through a freshly prepared compressor. */
@@ -177,22 +152,22 @@ int main()
     {
         auto settings = makeSettings();
 
-        check (CompressorModule::computeReductionDb (-30.0f, settings) == 0.0f,
+        check (CompressorModule::computeGainDb (-30.0f, settings) == 0.0f,
                "nothing below the threshold is touched");
 
-        check (CompressorModule::computeReductionDb (-20.0f, settings) == 0.0f,
+        check (CompressorModule::computeGainDb (-20.0f, settings) == 0.0f,
                "and nothing exactly at it");
 
         // 10 dB over at 4:1 leaves 2.5 dB over: a reduction of 7.5 dB.
-        checkClose (CompressorModule::computeReductionDb (-10.0f, settings), -7.5, 0.001,
+        checkClose (CompressorModule::computeGainDb (-10.0f, settings), -7.5, 0.001,
                     "4:1, 10 dB over the threshold, reduces by 7.5 dB");
 
         // 20 dB over leaves 5 dB over.
-        checkClose (CompressorModule::computeReductionDb (0.0f, settings), -15.0, 0.001,
+        checkClose (CompressorModule::computeGainDb (0.0f, settings), -15.0, 0.001,
                     "and 20 dB over reduces by 15 dB");
 
         settings.ratio = 1.0f;
-        check (CompressorModule::computeReductionDb (0.0f, settings) == 0.0f,
+        check (CompressorModule::computeGainDb (0.0f, settings) == 0.0f,
                "1:1 is a compressor that does nothing");
     }
 
@@ -201,10 +176,10 @@ int main()
         auto settings   = makeSettings();
         settings.kneeDb = 12.0f;
 
-        check (CompressorModule::computeReductionDb (-27.0f, settings) == 0.0f,
+        check (CompressorModule::computeGainDb (-27.0f, settings) == 0.0f,
                "a 12 dB knee starts 6 dB below the threshold");
 
-        check (CompressorModule::computeReductionDb (-23.0f, settings) < 0.0f,
+        check (CompressorModule::computeGainDb (-23.0f, settings) < 0.0f,
                "and is already working 3 dB below it, where a hard knee would not be");
 
         // At the top of the knee the soft and hard curves have to meet, or the
@@ -212,13 +187,13 @@ int main()
         auto hard   = makeSettings();
         hard.kneeDb = 0.0f;
 
-        checkClose (CompressorModule::computeReductionDb (-14.0f, settings),
-                    CompressorModule::computeReductionDb (-14.0f, hard), 0.001,
+        checkClose (CompressorModule::computeGainDb (-14.0f, settings),
+                    CompressorModule::computeGainDb (-14.0f, hard), 0.001,
                     "the knee rejoins the hard curve at its top");
 
         // At the threshold the quadratic has covered (W/2)^2 / 2W = W/8 of the
         // overshoot, so a 12 dB knee is already reducing by 1.5 x the slope.
-        checkClose (CompressorModule::computeReductionDb (-20.0f, settings), -1.125, 0.01,
+        checkClose (CompressorModule::computeGainDb (-20.0f, settings), -1.125, 0.01,
                     "and is working at the threshold itself, where a hard knee is not");
     }
 
@@ -245,7 +220,7 @@ int main()
         checkClose (settledPeakDb (buffer), -17.5, 1.0,
                     "a -10 dBFS tone comes out at -17.5 dBFS");
 
-        checkClose (compressor.getGainReductionDb(), -7.5, 1.0,
+        checkClose (compressor.getGainChangeDb(), -7.5, 1.0,
                     "and the meter says it is reducing by 7.5 dB");
     }
 
@@ -276,7 +251,7 @@ int main()
         checkClose (settledPeakDb (buffer), -10.0, 0.01,
                     "a disabled compressor passes audio through untouched");
 
-        check (compressor.getGainReductionDb() == 0.0f,
+        check (compressor.getGainChangeDb() == 0.0f,
                "and reports no reduction rather than the last one it applied");
     }
 
@@ -421,7 +396,97 @@ int main()
                     "both channels take the same gain, so the balance is unchanged");
     }
 
-    std::printf ("\n%d checks, %d failed\n", checksRun, checksFailed);
+    // --- The other three quadrants ------------------------------------------
+    {
+        /*
+            One law serves all four, so each one needs an assertion that it points
+            the way it claims. The pairs are: which side of the threshold is acted
+            on, and whether the ratio is above or below 1:1.
+        */
+        auto settings = makeSettings();
 
-    return checksFailed == 0 ? 0 : 1;
+        // loud + ratio > 1: a compressor pulls a signal above the threshold down.
+        check (CompressorModule::computeGainDb (-10.0f, settings) < -1.0f,
+               "a compressor pulls loud signal down");
+        check (juce::approximatelyEqual (CompressorModule::computeGainDb (-40.0f, settings), 0.0f),
+               "and leaves quiet signal alone");
+
+        // loud + ratio < 1: an upward expander pushes it further up.
+        settings.ratio = 0.5f;
+        check (CompressorModule::computeGainDb (-10.0f, settings) > 1.0f,
+               "an upward expander pushes loud signal further up");
+
+        // quiet + ratio > 1: an expander or gate pushes quiet signal down.
+        settings.actsOn = DynamicsTarget::quiet;
+        settings.ratio  = 4.0f;
+        check (CompressorModule::computeGainDb (-40.0f, settings) < -1.0f,
+               "an expander pushes quiet signal down");
+        check (juce::approximatelyEqual (CompressorModule::computeGainDb (-10.0f, settings), 0.0f),
+               "and leaves loud signal alone");
+
+        // quiet + ratio < 1: an upward compressor lifts it.
+        settings.ratio = 0.5f;
+        check (CompressorModule::computeGainDb (-40.0f, settings) > 1.0f,
+               "an upward compressor lifts quiet signal");
+
+        // The range clamps the downward side to what it says.
+        settings.actsOn  = DynamicsTarget::quiet;
+        settings.ratio   = 20.0f;
+        settings.rangeDb = 12.0f;
+
+        check (CompressorModule::computeGainDb (-60.0f, settings) >= -12.01f,
+               "a gate cannot pull further down than its range allows");
+
+        /*
+            Boost is capped tighter than the range, and deliberately: 60 dB is
+            "no limit" for anything pulling down, and the same number pointed
+            upward is a monitor hazard. An upward expander at 0.1:1 has a slope of
+            +9 dB per dB and would otherwise ask for +90.
+        */
+        settings.actsOn  = DynamicsTarget::loud;
+        settings.ratio   = 0.1f;
+        settings.rangeDb = 60.0f;
+
+        check (CompressorModule::computeGainDb (-10.0f, settings) <= 24.01f,
+               "and no setting can boost by more than 24 dB");
+    }
+
+    // --- The time constants are computed from the sample rate ---------------
+    {
+        /*
+            Everything above runs at 48 kHz, so a coefficient that quietly ignored
+            the sample rate would pass every one of those checks. The same attack
+            over the same milliseconds has to land in the same place at 96 kHz.
+        */
+        auto settings = makeSettings();
+        settings.attackMs = 10.0f;
+
+        const auto reductionAfter = [&settings] (double rate)
+        {
+            CompressorModule compressor;
+
+            // Settings before prepare: prepare seeds the smoothers at their
+            // targets, so setting them afterwards measures the parameter ramp on
+            // top of the envelope.
+            compressor.setSettings (settings);
+            compressor.prepare (rate, 2);
+
+            const auto amplitude = static_cast<float> (std::pow (10.0, -6.0 / 20.0));
+
+            juce::AudioBuffer<float> buffer (2, static_cast<int> (0.05 * rate));
+
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                for (int i = 0; i < buffer.getNumSamples(); ++i)
+                    buffer.setSample (channel, i, amplitude);
+
+            compressor.process (buffer);
+
+            return compressor.getGainChangeDb();
+        };
+
+        checkClose (reductionAfter (96000.0), reductionAfter (48000.0), 0.2,
+                    "the same attack in milliseconds lands in the same place at either rate");
+    }
+
+    return reportChecks();
 }

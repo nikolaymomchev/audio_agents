@@ -1,44 +1,12 @@
 #include "PluginEditor.h"
 
+using namespace aa::ui;
+
 namespace
 {
-    const juce::Colour chromeColour { 0xff14171c };
-    const juce::Colour labelColour  { 0xff6e7787 };
-
-    /** The tab of the module that is showing, and of one that has been touched
-        while it was not.
-    */
-    const juce::Colour tabColour      { 0xff273040 };
-    const juce::Colour tabAlertColour { 0xff3f5d76 };
-
     /** Width the chat takes from the curve when it is open. */
     constexpr int chatWidth    = 320;
     constexpr int minimumWidth = 720;
-
-    bool sameDynamics (const aa::agent::DynamicsState& a, const aa::agent::DynamicsState& b)
-    {
-        return a.enabled == b.enabled
-            && juce::approximatelyEqual (a.thresholdDb,   b.thresholdDb)
-            && juce::approximatelyEqual (a.ratio,         b.ratio)
-            && juce::approximatelyEqual (a.attackMs,      b.attackMs)
-            && juce::approximatelyEqual (a.releaseMs,     b.releaseMs)
-            && juce::approximatelyEqual (a.kneeDb,        b.kneeDb)
-            && juce::approximatelyEqual (a.makeupDb,      b.makeupDb)
-            && juce::approximatelyEqual (a.sidechainHpHz, b.sidechainHpHz);
-    }
-
-    bool sameBands (const aa::agent::BandStates& a, const aa::agent::BandStates& b)
-    {
-        for (size_t i = 0; i < a.size(); ++i)
-            if (a[i].enabled != b[i].enabled
-                || a[i].type != b[i].type
-                || ! juce::approximatelyEqual (a[i].frequencyHz, b[i].frequencyHz)
-                || ! juce::approximatelyEqual (a[i].gainDb,      b[i].gainDb)
-                || ! juce::approximatelyEqual (a[i].q,           b[i].q))
-                return false;
-
-        return true;
-    }
 }
 
 //==============================================================================
@@ -63,9 +31,9 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
 
     for (auto* tab : { &eqTab, &compTab })
     {
-        tab->setColour (juce::TextButton::buttonColourId, chromeColour);
-        tab->setColour (juce::TextButton::buttonOnColourId, tabColour);
-        tab->setColour (juce::TextButton::textColourOffId, labelColour);
+        tab->setColour (juce::TextButton::buttonColourId, theme::chrome);
+        tab->setColour (juce::TextButton::buttonOnColourId, theme::control);
+        tab->setColour (juce::TextButton::textColourOffId, theme::label);
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
         addAndMakeVisible (*tab);
@@ -115,15 +83,14 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     audioProcessor.getAgent().addChangeListener (this);
     refreshComparisonButtons();
 
-    // The baseline the tab indicators compare against: whatever the session was
-    // reopened with counts as already seen.
-    lastSeenBands    = audioProcessor.getEqAccess().readBands();
-    lastSeenDynamics = audioProcessor.getEqAccess().readDynamics();
+    // The baseline the tab indicators work from: everything a reopened session
+    // came back with counts as already seen.
+    lastSeenTurnCount = static_cast<int> (audioProcessor.getAgent().getTranscript().size());
 
     setModule (Module::eq);
 
-    bypassButton.setColour (juce::ToggleButton::textColourId, labelColour);
-    bypassButton.setColour (juce::ToggleButton::tickDisabledColourId, labelColour);
+    bypassButton.setColour (juce::ToggleButton::textColourId, theme::label);
+    bypassButton.setColour (juce::ToggleButton::tickDisabledColourId, theme::label);
     addAndMakeVisible (bypassButton);
 
     outputTrimSlider.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -132,7 +99,7 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     addAndMakeVisible (outputTrimSlider);
 
     outputTrimLabel.setText ("Out", juce::dontSendNotification);
-    outputTrimLabel.setColour (juce::Label::textColourId, labelColour);
+    outputTrimLabel.setColour (juce::Label::textColourId, theme::label);
     outputTrimLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (outputTrimLabel);
 
@@ -142,6 +109,8 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
     outputTrimAttachment = std::make_unique<SliderAttachment> (audioProcessor.apvts,
                                                                aa::params::outputTrimId,
                                                                outputTrimSlider);
+
+    outputTrimSlider.followParameterDefault (audioProcessor.apvts, aa::params::outputTrimId);
 
     setResizable (true, true);
     setResizeLimits (720, 400, 2200, 1200);
@@ -184,32 +153,62 @@ void AudioAgentsEditor::setModule (Module module)
 
 void AudioAgentsEditor::refreshTabs()
 {
-    eqTab  .setColour (juce::TextButton::buttonColourId,
-                       eqAlert ? tabAlertColour : chromeColour);
-    compTab.setColour (juce::TextButton::buttonColourId,
-                       compAlert ? tabAlertColour : chromeColour);
+    /*
+        An alerting tab is the brightest thing in the header, so its label has to
+        be bright too - the unselected text colour is a dim grey chosen against
+        the chrome, and on the alert background it reads at about 1.5:1. The word
+        was hardest to read at exactly the moment it wanted reading.
+    */
+    const auto styleTab = [] (juce::TextButton& tab, bool alert)
+    {
+        tab.setColour (juce::TextButton::buttonColourId,
+                       alert ? theme::tabAlert : theme::chrome);
+        tab.setColour (juce::TextButton::textColourOffId,
+                       alert ? juce::Colours::white.withAlpha (0.92f) : theme::label);
+    };
+
+    styleTab (eqTab,   eqAlert);
+    styleTab (compTab, compAlert);
 }
 
 void AudioAgentsEditor::noticeModuleActivity()
 {
-    const auto& eqAccess = audioProcessor.getEqAccess();
-
-    const auto bands    = eqAccess.readBands();
-    const auto dynamics = eqAccess.readDynamics();
-
     /*
+        Which module moved is read off the transcript rather than inferred by
+        diffing the parameter tree. The tool_use block already carries the tool
+        name, and a diff cannot tell the agent apart from anything else that
+        moved a parameter - host automation on the hidden module, or a hand edit
+        made while the model was thinking, would both light the wrong tab.
+
         Only the module that is off screen can raise an alert. The one on screen
         has already shown the user what happened - the curve moved under their
         eyes - and lighting its own tab would be noise.
     */
-    if (! sameBands (bands, lastSeenBands) && currentModule != Module::eq)
-        eqAlert = true;
+    const auto& transcript = audioProcessor.getAgent().getTranscript();
+    const auto  turnCount  = static_cast<int> (transcript.size());
 
-    if (! sameDynamics (dynamics, lastSeenDynamics) && currentModule != Module::compressor)
-        compAlert = true;
+    for (int index = lastSeenTurnCount; index < turnCount; ++index)
+    {
+        const auto& turn = transcript[static_cast<size_t> (index)];
 
-    lastSeenBands    = bands;
-    lastSeenDynamics = dynamics;
+        if (turn.role != aa::agent::Role::assistant)
+            continue;
+
+        for (const auto& block : turn.content)
+        {
+            if (block.type != aa::agent::ContentBlock::Type::toolUse)
+                continue;
+
+            if (block.toolName == "adjust_eq" && currentModule != Module::eq)
+                eqAlert = true;
+
+            if (block.toolName == "adjust_dynamics" && currentModule != Module::compressor)
+                compAlert = true;
+        }
+    }
+
+    // A cleared transcript is shorter than what we last saw, and starts again.
+    lastSeenTurnCount = turnCount;
 
     refreshTabs();
 }
@@ -255,7 +254,7 @@ void AudioAgentsEditor::setChatVisible (bool shouldBeVisible)
 //==============================================================================
 void AudioAgentsEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (chromeColour);
+    g.fillAll (theme::chrome);
 }
 
 void AudioAgentsEditor::resized()

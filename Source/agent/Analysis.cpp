@@ -83,51 +83,6 @@ juce::String AnalysisSnapshot::bandLabel (int index)
 }
 
 //==============================================================================
-std::array<float, AnalysisSnapshot::numBands> foldToReportBands (const float* levelsDb,
-                                                                int   count,
-                                                                float lowestHz,
-                                                                float highestHz)
-{
-    std::array<float, AnalysisSnapshot::numBands> folded {};
-    folded.fill (-100.0f);
-
-    if (levelsDb == nullptr || count <= 0 || ! (highestHz > lowestHz))
-        return folded;
-
-    const auto logRange = std::log (highestHz / lowestHz);
-
-    for (int band = 0; band < AnalysisSnapshot::numBands; ++band)
-    {
-        const auto centre = AnalysisSnapshot::bandCentreHz (band);
-
-        // Half an octave either side, so the ten bands tile the range without
-        // gaps and without counting any display band twice.
-        const auto lower = centre * 0.70710678f;
-        const auto upper = centre * 1.41421356f;
-
-        double power    = 0.0;
-        int    included = 0;
-
-        for (int index = 0; index < count; ++index)
-        {
-            const auto proportion    = (static_cast<float> (index) + 0.5f) / static_cast<float> (count);
-            const auto displayCentre = lowestHz * std::exp (proportion * logRange);
-
-            if (displayCentre < lower || displayCentre >= upper)
-                continue;
-
-            power += decibelsToPower (levelsDb[index]);
-            ++included;
-        }
-
-        if (included > 0)
-            folded[static_cast<size_t> (band)] = 10.0f * std::log10 (static_cast<float> (power / included));
-    }
-
-    return folded;
-}
-
-//==============================================================================
 juce::String describeAnalysis (const AnalysisSnapshot& snapshot, const juce::String& whereLabel)
 {
     if (! snapshot.hasAudio)

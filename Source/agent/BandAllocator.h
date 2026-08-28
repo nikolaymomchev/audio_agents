@@ -99,7 +99,6 @@ public:
 
 private:
     static float octaveDistance (float a, float b);
-    static bool  shapesMatch (dsp::BandType a, dsp::BandType b);
 };
 
 } // namespace aa::agent

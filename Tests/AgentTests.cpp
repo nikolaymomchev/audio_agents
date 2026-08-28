@@ -7,6 +7,8 @@
     conversation, which looks like the model being stupid and is actually us.
 */
 
+#include "Checks.h"
+#include "FakeEq.h"
 #include "agent/BandAllocator.h"
 #include "agent/Analysis.h"
 #include "agent/SystemPrompt.h"
@@ -24,45 +26,10 @@
 
 using namespace aa;
 using namespace aa::agent;
+using aa::tests::FakeEq;
 
 namespace
 {
-    int checksRun    = 0;
-    int checksFailed = 0;
-
-    void check (bool condition, const std::string& what)
-    {
-        ++checksRun;
-
-        if (! condition)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s\n", what.c_str());
-        }
-    }
-
-    void checkEqual (int actual, int expected, const std::string& what)
-    {
-        ++checksRun;
-
-        if (actual != expected)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s: expected %d, got %d\n", what.c_str(), expected, actual);
-        }
-    }
-
-    void checkClose (double actual, double expected, double tolerance, const std::string& what)
-    {
-        ++checksRun;
-
-        if (std::abs (actual - expected) > tolerance)
-        {
-            ++checksFailed;
-            std::printf ("  FAIL  %s: expected %.3f, got %.3f\n", what.c_str(), expected, actual);
-        }
-    }
-
     int enabledBandCount (const BandStates& bands)
     {
         int count = 0;
@@ -72,91 +39,6 @@ namespace
                 ++count;
 
         return count;
-    }
-
-    //==========================================================================
-    /** Stands in for the parameter tree, so the tools can be driven without an
-        AudioProcessor.
-    */
-    struct FakeEq final : EqAccess,
-                          DynamicsAccess,
-                          PluginAccess
-    {
-        /** What a tool call is run against. One fake implements all three seams,
-            the same way the parameter tree does on the plugin side.
-        */
-        ToolContext context() noexcept { return { *this, *this, *this }; }
-
-        DynamicsState dynamics {};
-
-        DynamicsState readDynamics() const override                   { return dynamics; }
-        void          writeDynamics (const DynamicsState& d) override { dynamics = d; }
-
-        BandStates              bands {};
-        bool                    bypassed      = false;
-        std::vector<BandStates> undoStack;
-        int                     autoGainCalls = 0;
-        BandStates              held {};
-        int                     holdCalls     = 0;
-
-        BandStates readBands() const override                 { return bands; }
-        void       writeBand (int i, const BandState& s) override { bands[static_cast<size_t> (i)] = s; }
-
-        bool isBypassed() const override    { return bypassed; }
-        void setBypassed (bool b) override  { bypassed = b; }
-
-        void snapshotForUndo() override     { undoStack.push_back (bands); }
-
-        bool undoLastMove() override
-        {
-            if (undoStack.empty())
-                return false;
-
-            bands = undoStack.back();
-            undoStack.pop_back();
-            return true;
-        }
-
-        /** The A/B reference: what the curve looked like before the last move. */
-        void holdComparisonState() override { held = bands; ++holdCalls; }
-
-        void applyAutoGain() override { ++autoGainCalls; }
-
-        /** Stands in for the capture buffer. The numbers are arbitrary but
-            distinct, so a test can tell the pre-EQ measurement from the post-EQ
-            one, and the age can be moved to check what gets said about it.
-        */
-        bool  audioCaptured = true;
-        bool  live          = true;
-        float ageSeconds    = 0.0f;
-        float postLevelDb   = -20.0f;
-        float preLevelDb    = -14.0f;
-
-        AnalysisSnapshot measureAnalysis (bool preChain) const override
-        {
-            AnalysisSnapshot snapshot;
-            snapshot.hasAudio = audioCaptured;
-
-            if (! audioCaptured)
-                return snapshot;
-
-            snapshot.averageDb.fill (preChain ? preLevelDb : postLevelDb);
-            snapshot.peakDb  .fill ((preChain ? preLevelDb : postLevelDb) + 6.0f);
-
-            snapshot.crestDb             = 12.0f;
-            snapshot.loudnessLufs        = -14.0f;
-            snapshot.transientsPerSecond = 4.0f;
-            snapshot.capturedSeconds     = 10.0f;
-            snapshot.isLive              = live;
-            snapshot.secondsSinceCapture = ageSeconds;
-
-            return snapshot;
-        }
-    };
-
-    juce::var parseInput (const juce::String& json)
-    {
-        return juce::JSON::parse (json);
     }
 }
 
@@ -324,7 +206,7 @@ int main()
     {
         FakeEq eq;
 
-        const auto result = executeTool ("adjust_eq", parseInput (R"({
+        const auto result = executeTool ("adjust_eq", juce::JSON::parse (R"({
             "moves": [
                 { "region": "air", "shape": "high_shelf", "gain_db": 1.5 },
                 { "region": "mud", "shape": "bell", "gain_db": -2.5, "q": 1.4 }
@@ -351,14 +233,14 @@ int main()
     {
         FakeEq eq;
 
-        check (executeTool ("adjust_eq", parseInput (R"({"moves": [], "rationale": "x"})"), eq.context()).isError,
+        check (executeTool ("adjust_eq", juce::JSON::parse (R"({"moves": [], "rationale": "x"})"), eq.context()).isError,
                "an empty move list is an error");
 
-        check (executeTool ("adjust_eq", parseInput (
+        check (executeTool ("adjust_eq", juce::JSON::parse (
                    R"({"moves":[{"region":"nowhere","shape":"bell","gain_db":3}],"rationale":"x"})"), eq.context()).isError,
                "an unknown region is an error rather than a crash");
 
-        check (executeTool ("adjust_eq", parseInput (
+        check (executeTool ("adjust_eq", juce::JSON::parse (
                    R"({"moves":[{"region":"air","shape":"comb","gain_db":3}],"rationale":"x"})"), eq.context()).isError,
                "an unknown shape is an error rather than a crash");
 
@@ -368,7 +250,7 @@ int main()
         check (executeTool ("no_such_tool", juce::var(), eq.context()).isError, "an unknown tool is an error");
 
         // center_hz overrides the region, which is what "cut at 3 kHz exactly" needs.
-        executeTool ("adjust_eq", parseInput (
+        executeTool ("adjust_eq", juce::JSON::parse (
             R"({"moves":[{"region":"mid","center_hz":3000,"shape":"bell","gain_db":-3}],"rationale":"x"})"), eq.context());
 
         bool found = false;
@@ -379,7 +261,7 @@ int main()
 
         check (found, "center_hz overrides the region's centre");
 
-        executeTool ("set_bypass", parseInput (R"({"bypassed": true})"), eq.context());
+        executeTool ("set_bypass", juce::JSON::parse (R"({"bypassed": true})"), eq.context());
         check (eq.bypassed, "set_bypass works");
         check (describeCurrentSettings (eq.context()).contains ("bypassed"), "and the settings summary says so");
     }
@@ -395,10 +277,10 @@ int main()
         */
         FakeEq eq;
 
-        check (describeCurrentSettings (eq.context()).contains ("Compressor: off"),
-               "the compressor starts off, and the settings say so");
+        check (describeCurrentSettings (eq.context()).contains ("Dynamics: off"),
+               "the dynamics processor starts off, and the settings say so");
 
-        const auto first = executeTool ("adjust_dynamics", parseInput (
+        const auto first = executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"threshold_db": -24, "ratio": 3, "rationale": "levelling the vocal"})"), eq.context());
 
         check (! first.isError, "a dynamics move succeeds");
@@ -413,7 +295,7 @@ int main()
 
         // Absolute, and only what was named: the second call must not disturb the
         // threshold the first one set.
-        const auto second = executeTool ("adjust_dynamics", parseInput (
+        const auto second = executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"attack_ms": 30, "rationale": "letting the transient through"})"), eq.context());
 
         check (! second.isError, "a second move succeeds");
@@ -424,7 +306,7 @@ int main()
 
         // Out of range is clamped and reported, not refused: the intent is clear
         // even when the number is not reachable.
-        const auto clamped = executeTool ("adjust_dynamics", parseInput (
+        const auto clamped = executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"ratio": 100, "rationale": "squash it"})"), eq.context());
 
         check (! clamped.isError, "an out-of-range value is not an error");
@@ -433,10 +315,10 @@ int main()
 
         // A tool call that would change nothing is worse than an error, because
         // the model believes it worked.
-        check (executeTool ("adjust_dynamics", parseInput (R"({"rationale": "x"})"), eq.context()).isError,
+        check (executeTool ("adjust_dynamics", juce::JSON::parse (R"({"rationale": "x"})"), eq.context()).isError,
                "a call with no parameters is an error");
 
-        check (executeTool ("adjust_dynamics", parseInput (
+        check (executeTool ("adjust_dynamics", juce::JSON::parse (
                    R"({"threshold_db": "quite low", "rationale": "x"})"), eq.context()).isError,
                "and so is a threshold that is not a number");
 
@@ -444,22 +326,22 @@ int main()
                     "a rejected call leaves the settings alone");
 
         // Switching off must not need every other parameter resent.
-        const auto off = executeTool ("adjust_dynamics", parseInput (
+        const auto off = executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"enabled": false, "rationale": "back to flat"})"), eq.context());
 
         check (! off.isError && ! eq.dynamics.enabled, "enabled false switches it off");
         checkClose (eq.dynamics.ratio, 20.0, 0.01, "without disturbing its settings");
 
-        check (describeCurrentSettings (eq.context()).contains ("Compressor: off"),
+        check (describeCurrentSettings (eq.context()).contains ("Dynamics: off"),
                "and the settings say so again");
 
         // Zero is the one out-of-range value that means something.
-        executeTool ("adjust_dynamics", parseInput (
+        executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"sidechain_hp_hz": 0, "rationale": "no need"})"), eq.context());
 
         checkClose (eq.dynamics.sidechainHpHz, 0.0, 0.01, "a sidechain of 0 means off");
 
-        executeTool ("adjust_dynamics", parseInput (
+        executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"sidechain_hp_hz": 80, "rationale": "keep the kick out of it"})"), eq.context());
 
         checkClose (eq.dynamics.sidechainHpHz, 80.0, 0.01, "and a real frequency is kept");
@@ -472,46 +354,11 @@ int main()
         checkEqual (eq.autoGainCalls, 0, "a dynamics move does not touch the auto gain");
     }
 
-    //--- Analysis: the fold, the table, the tool ------------------------------
+    //--- Analysis: the table and the tool -------------------------------------
     {
-        /*
-            These numbers become sentences the model reasons from - "8 kHz is
-            sitting 9 dB below your 4 kHz" - so the fold has to put energy in the
-            band it actually belongs to. A shift of one band here is the model
-            confidently cutting the wrong region.
-        */
-        constexpr int   displayBands = 48;
-        constexpr float lowestHz     = 20.0f;
-        constexpr float highestHz    = 20000.0f;
-
-        auto displayCentre = [=] (int index)
-        {
-            const auto proportion = (static_cast<float> (index) + 0.5f) / static_cast<float> (displayBands);
-            return lowestHz * std::pow (highestHz / lowestHz, proportion);
-        };
-
-        std::array<float, displayBands> levels {};
-        levels.fill (-60.0f);
-
-        // A peak at 1 kHz, which is report band 5.
-        for (int i = 0; i < displayBands; ++i)
-            if (std::abs (std::log2 (displayCentre (i) / 1000.0f)) < 0.25f)
-                levels[static_cast<size_t> (i)] = -20.0f;
-
-        const auto folded = foldToReportBands (levels.data(), displayBands, lowestHz, highestHz);
-
+        // The band centres and labels the model reads; the octave measurement
+        // that fills them is exercised in SpectrumTests, against real audio.
         checkClose (AnalysisSnapshot::bandCentreHz (5), 1000.0, 1.0, "report band 5 is the 1 kHz octave");
-        check (folded[5] > folded[4] + 15.0f && folded[5] > folded[6] + 15.0f,
-               "a peak at 1 kHz lands in the 1 kHz band and not in its neighbours");
-        check (folded[0] < -50.0f && folded[9] < -50.0f, "and the rest stay where they were");
-
-        levels.fill (-30.0f);
-
-        const auto flat = foldToReportBands (levels.data(), displayBands, lowestHz, highestHz);
-
-        for (int band = 0; band < AnalysisSnapshot::numBands; ++band)
-            checkClose (flat[static_cast<size_t> (band)], -30.0, 0.01,
-                        "a flat spectrum folds to a flat table");
 
         // Labels: the unit is said once, and the top of the range is short.
         check (AnalysisSnapshot::bandLabel (0) == "31Hz", "the first band carries the unit");
@@ -601,7 +448,7 @@ int main()
         check (output.chipLabel.isEmpty() && ! output.changedParameters,
                "measuring is not a move, so it leaves no chip");
 
-        const auto input = executeTool ("get_analysis", parseInput (R"({"where": "input"})"), eq.context());
+        const auto input = executeTool ("get_analysis", juce::JSON::parse (R"({"where": "input"})"), eq.context());
 
         check (input.content.contains ("pre-EQ") && input.content.contains ("-14"),
                "and \"input\" reads the other side of the EQ");
@@ -627,7 +474,7 @@ int main()
         const auto tools = toolDefinitions();
         const auto* array = tools.getArray();
 
-        check (array != nullptr && array->size() == 6, "six tools are defined");
+        check (array != nullptr && array->size() == 7, "seven tools are defined");
 
         bool sawAdjust    = false;
         bool sawDynamics  = false;
@@ -711,7 +558,7 @@ int main()
         assistant.role = Role::assistant;
         assistant.content.push_back (ContentBlock::makeText ("Lifting the top end."));
         assistant.content.push_back (ContentBlock::makeToolUse ("toolu_1", "adjust_eq",
-                                                                parseInput (R"({"moves":[],"rationale":"x"})")));
+                                                                juce::JSON::parse (R"({"moves":[],"rationale":"x"})")));
         assistant.content.push_back (ContentBlock::makeToolUse ("toolu_2", "get_current_settings", juce::var()));
         transcript.push_back (assistant);
 
@@ -1011,7 +858,7 @@ int main()
         const auto rejects = [] (const char* json, const char* mustMention)
         {
             FakeEq eq;
-            const auto result = executeTool ("adjust_eq", parseInput (json), eq.context());
+            const auto result = executeTool ("adjust_eq", juce::JSON::parse (json), eq.context());
 
             check (result.isError, std::string ("rejected: ") + mustMention);
             check (result.content.containsIgnoreCase (mustMention),
@@ -1033,7 +880,7 @@ int main()
         {
             FakeEq eq;
             const auto ok = executeTool ("adjust_eq",
-                parseInput (R"({"moves":[{"region":"sub","shape":"high_pass"}],"rationale":"x"})"), eq.context());
+                juce::JSON::parse (R"({"moves":[{"region":"sub","shape":"high_pass"}],"rationale":"x"})"), eq.context());
 
             check (! ok.isError, "a high_pass needs no gain_db");
             checkEqual (enabledBandCount (eq.bands), 1, "and still lands");
@@ -1043,7 +890,7 @@ int main()
         // retries the whole call would apply the good move twice.
         {
             FakeEq eq;
-            const auto partial = executeTool ("adjust_eq", parseInput (
+            const auto partial = executeTool ("adjust_eq", juce::JSON::parse (
                 R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":2},
                              {"region":"nowhere","shape":"bell","gain_db":2}],"rationale":"x"})"), eq.context());
 
@@ -1117,7 +964,5 @@ int main()
         check (resolveEndpoint (request) == request.baseUrl, "an explicit one wins");
     }
 
-    std::printf ("\n%d checks, %d failed\n", checksRun, checksFailed);
-
-    return checksFailed == 0 ? 0 : 1;
+    return reportChecks();
 }

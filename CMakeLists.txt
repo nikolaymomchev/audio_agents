@@ -30,6 +30,22 @@ if (DEFINED AUDIO_AGENTS_VST3_COPY_DIR)
     message(STATUS "VST3 will be installed to: ${AUDIO_AGENTS_VST3_COPY_DIR}")
 endif()
 
+# The agent layer, listed once. The plugin, AgentTests and ChatProbe all build
+# exactly these: a new file here used to mean editing three lists, and forgetting
+# the third only showed up when someone next ran ChatProbe.
+set(AA_AGENT_SOURCES
+    Source/agent/Analysis.cpp
+    Source/agent/AnthropicWire.cpp
+    Source/agent/ApiKeyStore.cpp
+    Source/agent/BandAllocator.cpp
+    Source/agent/ChatAgent.cpp
+    Source/agent/LlmClient.cpp
+    Source/agent/Message.cpp
+    Source/agent/OpenAiWire.cpp
+    Source/agent/Provider.cpp
+    Source/agent/SystemPrompt.cpp
+    Source/agent/Tools.cpp)
+
 juce_add_plugin(AudioAgents
     COMPANY_NAME                "audio_agents"
     BUNDLE_ID                   "com.audioagents.plugin"
@@ -60,19 +76,10 @@ target_sources(AudioAgents PRIVATE
     Source/ui/CompressorStrip.cpp
     Source/ui/CurveDisplay.cpp
     Source/ui/SettingsPanel.cpp
+    Source/ui/ValueSlider.cpp
     # The agent layer. Compiled into the plugin as of the EqAccess bridge: before
     # it, none of this was in the shipped binary at all.
-    Source/agent/Analysis.cpp
-    Source/agent/AnthropicWire.cpp
-    Source/agent/ApiKeyStore.cpp
-    Source/agent/BandAllocator.cpp
-    Source/agent/ChatAgent.cpp
-    Source/agent/LlmClient.cpp
-    Source/agent/Message.cpp
-    Source/agent/OpenAiWire.cpp
-    Source/agent/Provider.cpp
-    Source/agent/SystemPrompt.cpp
-    Source/agent/Tools.cpp)
+    ${AA_AGENT_SOURCES})
 
 target_include_directories(AudioAgents PRIVATE Source)
 
@@ -94,6 +101,23 @@ target_link_libraries(AudioAgents
 # a couple of seconds without an audio device or a host.
 add_executable(BiquadTests Tests/BiquadTests.cpp)
 target_include_directories(BiquadTests PRIVATE Source)
+
+# EqModule around the filters: the mix ramp, the sub-block scheme, and when the
+# coefficients have to be rebuilt. Needs juce_audio_basics for AudioBuffer and
+# SmoothedValue, so it is a console app rather than a bare executable.
+juce_add_console_app(EqTests PRODUCT_NAME "EqTests")
+target_sources(EqTests PRIVATE
+    Tests/EqTests.cpp
+    Source/dsp/EqModule.cpp)
+target_include_directories(EqTests PRIVATE Source)
+target_compile_definitions(EqTests PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(EqTests
+    PRIVATE juce::juce_audio_basics
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
 
 # The compressor needs juce_audio_basics for AudioBuffer and SmoothedValue, so it
 # is a JUCE console app rather than a bare executable like BiquadTests. No FFT, no
@@ -135,17 +159,7 @@ target_link_libraries(SpectrumTests
 juce_add_console_app(AgentTests PRODUCT_NAME "AgentTests")
 target_sources(AgentTests PRIVATE
     Tests/AgentTests.cpp
-    Source/agent/Analysis.cpp
-    Source/agent/AnthropicWire.cpp
-    Source/agent/ApiKeyStore.cpp
-    Source/agent/BandAllocator.cpp
-    Source/agent/ChatAgent.cpp
-    Source/agent/LlmClient.cpp
-    Source/agent/Message.cpp
-    Source/agent/OpenAiWire.cpp
-    Source/agent/Provider.cpp
-    Source/agent/SystemPrompt.cpp
-    Source/agent/Tools.cpp)
+    ${AA_AGENT_SOURCES})
 target_include_directories(AgentTests PRIVATE Source)
 target_compile_definitions(AgentTests PUBLIC
     JUCE_WEB_BROWSER=0
@@ -168,17 +182,7 @@ target_link_libraries(AgentTests
 juce_add_console_app(ChatProbe PRODUCT_NAME "ChatProbe")
 target_sources(ChatProbe PRIVATE
     Tests/ChatProbe.cpp
-    Source/agent/Analysis.cpp
-    Source/agent/AnthropicWire.cpp
-    Source/agent/ApiKeyStore.cpp
-    Source/agent/BandAllocator.cpp
-    Source/agent/ChatAgent.cpp
-    Source/agent/LlmClient.cpp
-    Source/agent/Message.cpp
-    Source/agent/OpenAiWire.cpp
-    Source/agent/Provider.cpp
-    Source/agent/SystemPrompt.cpp
-    Source/agent/Tools.cpp)
+    ${AA_AGENT_SOURCES})
 target_include_directories(ChatProbe PRIVATE Source)
 target_compile_definitions(ChatProbe PUBLIC
     JUCE_WEB_BROWSER=0
@@ -194,6 +198,7 @@ target_link_libraries(ChatProbe
 
 enable_testing()
 add_test(NAME biquad     COMMAND BiquadTests)
+add_test(NAME eq         COMMAND EqTests)
 add_test(NAME spectrum   COMMAND SpectrumTests)
 add_test(NAME agent      COMMAND AgentTests)
 add_test(NAME compressor COMMAND CompressorTests)

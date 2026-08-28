@@ -1,17 +1,18 @@
 #include "SettingsPanel.h"
 
+using namespace aa::ui;
+
 using namespace aa::agent;
 
 namespace
 {
     const juce::Colour panelColour { 0xff161a21 };
     const juce::Colour fieldColour { 0xff1b1f27 };
-    const juce::Colour labelColour { 0xff6e7787 };
 
     void styleCaption (juce::Label& label, const juce::String& text)
     {
         label.setText (text, juce::dontSendNotification);
-        label.setColour (juce::Label::textColourId, labelColour);
+        label.setColour (juce::Label::textColourId, theme::label);
         label.setJustificationType (juce::Justification::centredLeft);
     }
 
@@ -27,7 +28,7 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
     : agent (agentToUse)
 {
     titleLabel.setText ("Settings", juce::dontSendNotification);
-    titleLabel.setColour (juce::Label::textColourId, labelColour);
+    titleLabel.setColour (juce::Label::textColourId, theme::label);
     addAndMakeVisible (titleLabel);
 
     closeButton.onClick = [this]
@@ -76,15 +77,15 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
     descriptionField.setMultiLine (true);
     descriptionField.setReturnKeyStartsNewLine (true);
     descriptionField.setTextToShowWhenEmpty ("e.g. close-mic'd male vocal, slightly boxy",
-                                             labelColour);
+                                             theme::label);
 
     addAndMakeVisible (modelField);
     addAndMakeVisible (baseUrlField);
     addAndMakeVisible (keyField);
     addAndMakeVisible (descriptionField);
 
-    fastModeButton.setColour (juce::ToggleButton::textColourId, labelColour);
-    fastModeButton.setColour (juce::ToggleButton::tickDisabledColourId, labelColour);
+    fastModeButton.setColour (juce::ToggleButton::textColourId, theme::label);
+    fastModeButton.setColour (juce::ToggleButton::tickDisabledColourId, theme::label);
     fastModeButton.onClick = [this] { agent.setFastMode (fastModeButton.getToggleState()); };
     addAndMakeVisible (fastModeButton);
 
@@ -92,7 +93,7 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
     getKeyLink.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (getKeyLink);
 
-    hintLabel.setColour (juce::Label::textColourId, labelColour);
+    hintLabel.setColour (juce::Label::textColourId, theme::label);
     hintLabel.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (hintLabel);
 
@@ -166,11 +167,11 @@ void SettingsPanel::applyProviderAffordances()
     keyField.setEnabled (info.requiresKey || provider == aa::agent::Provider::custom);
 
     if (! info.requiresKey)
-        keyField.setTextToShowWhenEmpty ("not needed", labelColour);
+        keyField.setTextToShowWhenEmpty ("not needed", theme::label);
     else
-        keyField.setTextToShowWhenEmpty (juce::String (info.keyPrefix) + "...", labelColour);
+        keyField.setTextToShowWhenEmpty (juce::String (info.keyPrefix) + "...", theme::label);
 
-    baseUrlField.setTextToShowWhenEmpty (info.defaultBaseUrl, labelColour);
+    baseUrlField.setTextToShowWhenEmpty (info.defaultBaseUrl, theme::label);
 
     hintLabel.setText (provider == aa::agent::Provider::custom
                            ? "Any OpenAI-compatible endpoint: OpenRouter, Groq, LM Studio, vLLM. "

@@ -6,6 +6,20 @@
 namespace aa::agent
 {
 
+//==============================================================================
+/** Makes a fresh JSON object and hands back the pointer to fill in.
+
+    Five files in this layer carried their own copy of these three lines. JSON is
+    what the whole layer speaks, so it belongs with the transcript types rather
+    than once per file that happens to build a request.
+*/
+inline juce::DynamicObject* newObject (juce::var& holder)
+{
+    auto* object = new juce::DynamicObject();
+    holder = juce::var (object);
+    return object;
+}
+
 /*
     The conversation as data, shaped closely enough to the Messages API wire format
     that serialising it is mechanical.
@@ -71,6 +85,32 @@ using Transcript = std::vector<Turn>;
     to reopen while talking to another. Turning a transcript into a request is the
     job of AnthropicWire / OpenAiWire, not of this file.
 */
+
+/** The text blocks of a turn or a reply, joined. Both wires and the transcript
+    all want the same thing: everything the model said, with the tool traffic
+    left out.
+*/
+juce::String joinTextBlocks (const std::vector<ContentBlock>&);
+
+/** How a role is spelled on every wire we speak, and in saved state. */
+inline const char* roleName (Role role) { return role == Role::user ? "user" : "assistant"; }
+
+inline Role roleFromName (const juce::String& name)
+{
+    return name == "assistant" ? Role::assistant : Role::user;
+}
+
+/** One content block as JSON, and back.
+
+    The saved-state format and the Anthropic request format are the same object
+    apart from one field, so they are one function with a flag rather than two
+    switches that have to be edited together. `includeChipLabel` adds `chip`,
+    which is ours - the transcript has to redraw its chips after a session
+    reload - and has no business going out on a wire.
+*/
+juce::var    toVar (const ContentBlock&, bool includeChipLabel);
+ContentBlock blockFromVar (const juce::var&);
+
 juce::var toStateJson (const Transcript&);
 Transcript transcriptFromStateJson (const juce::var&);
 
@@ -99,5 +139,23 @@ struct Response
 
     bool wantsToolUse() const { return stopReason == "tool_use"; }
 };
+
+//==============================================================================
+/** The three sentences that differ between providers when a request fails. */
+struct HttpErrorText
+{
+    juce::String unreachable;   ///< status 0: nothing answered
+    juce::String forbidden;     ///< 401 is the same everywhere; 403 is not
+    juce::String notFound;      ///< empty when the provider has no useful 404
+};
+
+/** Fills a Response from a non-200 status, and says whether it did.
+
+    Both wires carried their own copy of this ladder - the same retryable rule,
+    the same 401 sentence word for word, the same fallback to the API's own
+    message. Only three strings ever differed, so those are passed in and the
+    rest is one function: a change to how a failure reads happens once.
+*/
+bool applyHttpError (Response&, int httpStatus, const juce::String& apiMessage, const HttpErrorText&);
 
 } // namespace aa::agent

@@ -55,6 +55,8 @@ bool LlmClient::send (LlmRequest request, Callback callback)
     pendingRequest  = std::move (request);
     pendingCallback = std::move (callback);
 
+    ++generation;
+
     stopThread (2000);
     startThread();
 
@@ -65,6 +67,7 @@ void LlmClient::cancel()
 {
     signalThreadShouldExit();
     pendingCallback = nullptr;
+    ++generation;
     stopThread (2000);
     busy = false;
 }
@@ -74,10 +77,19 @@ void LlmClient::deliver (Response response)
 {
     juce::WeakReference<LlmClient> weakThis (this);
 
-    juce::MessageManager::callAsync ([weakThis, response = std::move (response)]() mutable
+    // Captured now, compared when the post runs: anything that moved the
+    // conversation on in between - cancel(), a provider change, a state reload -
+    // has bumped the counter, and this reply belongs to a turn nobody is waiting
+    // for any more.
+    const auto sentGeneration = generation.load();
+
+    juce::MessageManager::callAsync ([weakThis, sentGeneration, response = std::move (response)]() mutable
     {
         if (auto* client = weakThis.get())
         {
+            if (client->generation.load() != sentGeneration)
+                return;
+
             client->busy = false;
 
             if (auto callback = client->pendingCallback)
