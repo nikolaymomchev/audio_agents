@@ -104,17 +104,22 @@ void BandStrip::rebuildAttachments()
     qAttachment         = std::make_unique<SliderAttachment>   (apvts, aa::params::bandId (currentBand, "q"),       qSlider);
 
     /*
-        And the double-click defaults, here rather than in the constructor: this
-        strip re-points at whichever band is selected, and the bands do not share
-        a default frequency - band 1 goes home to 30 Hz and band 8 to 18 kHz. Set
-        once at construction they would all have reset to band 1's.
+        Gain alone gets a double-click default, and it gets one because 0 dB is a
+        number the user can recognise: it takes this band out of the curve without
+        taking the band away.
 
-        After the attachments, so each slider is already carrying its parameter's
+        Frequency and Q deliberately do not. The eight bands are allocation slots
+        rather than a knob EQ's fixed bands - the layout's 30 Hz, 100, 250, 800 and
+        so on exist so a freshly claimed slot starts somewhere sensible, and by the
+        time the user is looking at a band it is wherever they or the agent put it.
+        Resetting to a frequency they have never seen is not a reset, it is a jump.
+        The reset that does mean something on a band is removing it, and
+        double-clicking its node on the curve already does that.
+
+        After the attachment, so the slider is already carrying the parameter's
         range when it is told what its default is.
     */
-    frequencySlider.followParameterDefault (apvts, aa::params::bandId (currentBand, "freq"));
-    gainSlider     .followParameterDefault (apvts, aa::params::bandId (currentBand, "gain"));
-    qSlider        .followParameterDefault (apvts, aa::params::bandId (currentBand, "q"));
+    gainSlider.followParameterDefault (apvts, aa::params::bandId (currentBand, "gain"));
 }
 
 //==============================================================================
