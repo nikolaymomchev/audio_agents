@@ -102,6 +102,19 @@ void BandStrip::rebuildAttachments()
     frequencyAttachment = std::make_unique<SliderAttachment>   (apvts, aa::params::bandId (currentBand, "freq"),    frequencySlider);
     gainAttachment      = std::make_unique<SliderAttachment>   (apvts, aa::params::bandId (currentBand, "gain"),    gainSlider);
     qAttachment         = std::make_unique<SliderAttachment>   (apvts, aa::params::bandId (currentBand, "q"),       qSlider);
+
+    /*
+        And the double-click defaults, here rather than in the constructor: this
+        strip re-points at whichever band is selected, and the bands do not share
+        a default frequency - band 1 goes home to 30 Hz and band 8 to 18 kHz. Set
+        once at construction they would all have reset to band 1's.
+
+        After the attachments, so each slider is already carrying its parameter's
+        range when it is told what its default is.
+    */
+    frequencySlider.followParameterDefault (apvts, aa::params::bandId (currentBand, "freq"));
+    gainSlider     .followParameterDefault (apvts, aa::params::bandId (currentBand, "gain"));
+    qSlider        .followParameterDefault (apvts, aa::params::bandId (currentBand, "q"));
 }
 
 //==============================================================================
