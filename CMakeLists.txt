@@ -202,3 +202,29 @@ add_test(NAME eq         COMMAND EqTests)
 add_test(NAME spectrum   COMMAND SpectrumTests)
 add_test(NAME agent      COMMAND AgentTests)
 add_test(NAME compressor COMMAND CompressorTests)
+
+# Calibration: does a spoken request land in the same place twice, and does it
+# point the right way on material with a known defect? Synthesises its own audio,
+# measures it with the real OfflineAnalysis and moves it with the real modules, so
+# what the model is told is what the plugin would tell it. Talks to a provider and
+# costs inference, so - like ChatProbe - it is not registered with ctest.
+juce_add_console_app(CalibrationProbe PRODUCT_NAME "CalibrationProbe")
+target_sources(CalibrationProbe PRIVATE
+    Tests/CalibrationProbe.cpp
+    Source/dsp/CompressorModule.cpp
+    Source/dsp/EqModule.cpp
+    Source/dsp/OfflineAnalysis.cpp
+    Source/dsp/SpectrumAnalyser.cpp
+    ${AA_AGENT_SOURCES})
+target_include_directories(CalibrationProbe PRIVATE Source)
+target_compile_definitions(CalibrationProbe PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1
+    JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(CalibrationProbe
+    PRIVATE juce::juce_dsp
+            juce::juce_data_structures
+            juce::juce_events
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)

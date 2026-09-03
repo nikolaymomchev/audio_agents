@@ -20,7 +20,9 @@ namespace aa::tests
 
 using namespace aa::agent;
 
-struct FakeEq final : EqAccess,
+// Not final: CalibrationProbe subclasses it to put real audio behind the
+// measurement seam while keeping the other two.
+struct FakeEq : EqAccess,
                       DynamicsAccess,
                       PluginAccess
 {
