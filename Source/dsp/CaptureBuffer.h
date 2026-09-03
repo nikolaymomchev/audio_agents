@@ -32,7 +32,24 @@ class CaptureBuffer
 public:
     static constexpr int numChannels = 2;
 
-    /** Ten seconds is a long musical phrase and 3.8 MB at 48 kHz. */
+    /** How much is kept, which is not how much is measured.
+
+        The ring is allocated once at the longest window anyone can ask for and
+        never resized: a reader takes as much of it as the analysis window calls
+        for, so changing that window is a different read length rather than a
+        reallocation. Resizing here would mean freeing a buffer the audio thread
+        is writing into, and write() is deliberately not party to the lock that
+        makes prepare() and read() safe against each other.
+
+        Thirty seconds is 11 MB at 48 kHz stereo, which is nothing on a desktop
+        and buys the window the loudness range measurement wants.
+    */
+    static constexpr double maximumSeconds = 30.0;
+
+    /** The window measured unless the user says otherwise. Ten seconds is a long
+        musical phrase and enough for a spectrum; the statistics that describe how
+        a level moves over time want more, which is why it can be changed.
+    */
     static constexpr double defaultSeconds = 10.0;
 
     /** What counts as audio reaching this plugin: -60 dBFS as a magnitude.
@@ -52,7 +69,7 @@ public:
     */
     static constexpr double guardSeconds = 0.5;
 
-    void prepare (double sampleRate, double seconds = defaultSeconds);
+    void prepare (double sampleRate, double seconds = maximumSeconds);
 
     /** Throws away what is held. Used when capture restarts after a gap, so two
         different takes never end up spliced together in one window.

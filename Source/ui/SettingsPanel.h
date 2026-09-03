@@ -4,6 +4,8 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "Theme.h"
+#include "ValueSlider.h"
+#include "../ApvtsEqAccess.h"
 #include "../agent/ChatAgent.h"
 
 //==============================================================================
@@ -22,7 +24,7 @@
 class SettingsPanel final : public juce::Component
 {
 public:
-    explicit SettingsPanel (aa::agent::ChatAgent&);
+    SettingsPanel (aa::agent::ChatAgent&, aa::ApvtsEqAccess&);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -38,6 +40,7 @@ private:
     void commitTextFields();
 
     aa::agent::ChatAgent& agent;
+    aa::ApvtsEqAccess&    eqAccess;
 
     juce::Label      titleLabel;
     juce::TextButton closeButton { "Done" };
@@ -47,6 +50,14 @@ private:
     juce::TextEditor modelField, baseUrlField, keyField, descriptionField;
 
     juce::ToggleButton fastModeButton { "Fast mode (Anthropic only, premium rates)" };
+
+    /** How much of the captured audio a measurement covers. Here rather than in
+        the parameter tree because it is not a mix setting - automating how much
+        the model listens to would be meaningless - but it still belongs to the
+        session, so it is saved with the rest of the agent's half.
+    */
+    juce::Label  windowCaption;
+    ValueSlider  windowSlider;
 
     juce::HyperlinkButton getKeyLink;
     juce::Label           hintLabel;

@@ -259,8 +259,13 @@ void AudioAgentsProcessor::getStateInformation (juce::MemoryBlock& destData)
         // Transcript, move chips, track description, provider and model - but no
         // key. This block lands in the DAW project file, and project files get
         // mailed to collaborators.
-        xml->createNewChildElement (agentStateTag)
-           ->addTextElement (juce::JSON::toString (agent.toState()));
+        auto* agentXml = xml->createNewChildElement (agentStateTag);
+
+        // An attribute rather than part of the agent's JSON: how much audio a
+        // measurement covers belongs to the measurement, not to the conversation,
+        // and this way ChatAgent's state format does not have to know about it.
+        agentXml->setAttribute ("analysisSeconds", eqAccess.getAnalysisSeconds());
+        agentXml->addTextElement (juce::JSON::toString (agent.toState()));
 
         copyXmlToBinary (*xml, destData);
     }
@@ -279,6 +284,10 @@ void AudioAgentsProcessor::setStateInformation (const void* data, int sizeInByte
             if (auto* agentXml = xml->getChildByName (agentStateTag))
             {
                 agentState = juce::JSON::parse (agentXml->getAllSubText());
+
+                eqAccess.setAnalysisSeconds (agentXml->getDoubleAttribute (
+                    "analysisSeconds", aa::dsp::CaptureBuffer::defaultSeconds));
+
                 xml->removeChildElement (agentXml, true);
             }
 

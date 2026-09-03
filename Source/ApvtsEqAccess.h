@@ -73,6 +73,17 @@ public:
     */
     agent::AnalysisSnapshot measurePreview() const;
 
+    /** How many seconds of the captured audio the model is told about.
+
+        A read length rather than an allocation: the ring always holds
+        CaptureBuffer::maximumSeconds, and this decides how much of it a
+        measurement covers. Short is a snapshot of what is playing right now; long
+        is what the statistics that describe a moving level actually need, at the
+        cost of averaging over more of the arrangement.
+    */
+    void   setAnalysisSeconds (double seconds);
+    double getAnalysisSeconds() const noexcept { return analysisSeconds; }
+
     //--- for the UI -----------------------------------------------------------
     bool canUndo() const noexcept { return ! undoStack.empty(); }
 
@@ -143,6 +154,8 @@ private:
     mutable juce::AudioBuffer<float> filteredAudio;
     mutable dsp::EqModule            offlineEq;
     mutable dsp::CompressorModule    offlineDynamics;
+
+    double analysisSeconds = dsp::CaptureBuffer::defaultSeconds;
 
     /** Whole-tree snapshots rather than inverted moves. The matched bell's
         boost/cut reciprocity is not exact, so inverting a move does not reliably

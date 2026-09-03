@@ -21,8 +21,9 @@ namespace
 }
 
 //==============================================================================
-SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
-    : agent (agentToUse)
+SettingsPanel::SettingsPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccessToUse)
+    : agent (agentToUse),
+      eqAccess (eqAccessToUse)
 {
     titleLabel.setText ("Settings", juce::dontSendNotification);
     titleLabel.setColour (juce::Label::textColourId, theme::label);
@@ -86,6 +87,16 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
     fastModeButton.onClick = [this] { agent.setFastMode (fastModeButton.getToggleState()); };
     addAndMakeVisible (fastModeButton);
 
+    theme::styleCaption (windowCaption, "Listens to");
+    addAndMakeVisible (windowCaption);
+
+    theme::styleBarSlider (windowSlider);
+    windowSlider.setRange (1.0, aa::dsp::CaptureBuffer::maximumSeconds, 1.0);
+    windowSlider.setDoubleClickReturnValue (true, aa::dsp::CaptureBuffer::defaultSeconds);
+    windowSlider.setTextValueSuffix (" s");
+    windowSlider.onValueChange = [this] { eqAccess.setAnalysisSeconds (windowSlider.getValue()); };
+    addAndMakeVisible (windowSlider);
+
     getKeyLink.setColour (juce::HyperlinkButton::textColourId, theme::link);
     getKeyLink.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (getKeyLink);
@@ -100,6 +111,11 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse)
 //==============================================================================
 void SettingsPanel::refreshFromAgent()
 {
+    // Without dontSendNotification this would write the slider back through to the
+    // measurement every time the panel opens, which is harmless until the value
+    // came from a reloaded session and the slider has not been told about it yet.
+    windowSlider.setValue (eqAccess.getAnalysisSeconds(), juce::dontSendNotification);
+
     const auto provider = agent.getProvider();
 
     int index = 0;
@@ -235,6 +251,8 @@ void SettingsPanel::resized()
 
     fastModeButton.setBounds (area.removeFromTop (22).withTrimmedLeft (76));
     area.removeFromTop (8);
+
+    row (24, 76, windowCaption, windowSlider);
 
     descriptionCaption.setBounds (area.removeFromTop (18));
     descriptionField  .setBounds (area.removeFromTop (56));

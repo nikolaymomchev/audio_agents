@@ -26,9 +26,16 @@ ApvtsEqAccess::ApvtsEqAccess (juce::AudioProcessorValueTreeState& state,
 }
 
 //==============================================================================
+void ApvtsEqAccess::setAnalysisSeconds (double seconds)
+{
+    // The ring is the ceiling: asking for more than is kept would quietly measure
+    // whatever happened to be there, which is not the same window twice.
+    analysisSeconds = juce::jlimit (1.0, dsp::CaptureBuffer::maximumSeconds, seconds);
+}
+
 agent::AnalysisSnapshot ApvtsEqAccess::measureAnalysis (agent::MeasurePoint point) const
 {
-    return measure (point, 0);
+    return measure (point, static_cast<int> (capture.getSampleRate() * analysisSeconds));
 }
 
 agent::AnalysisSnapshot ApvtsEqAccess::measurePreview() const

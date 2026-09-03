@@ -18,7 +18,7 @@ AudioAgentsEditor::AudioAgentsEditor (AudioAgentsProcessor& processorToUse)
       compressorDisplay (processorToUse.apvts, processorToUse.getCompressor()),
       compressorStrip (processorToUse.apvts),
       chatPanel (processorToUse.getAgent(), processorToUse.getEqAccess()),
-      settingsPanel (processorToUse.getAgent())
+      settingsPanel (processorToUse.getAgent(), processorToUse.getEqAccess())
 {
     addAndMakeVisible (curveDisplay);
     addAndMakeVisible (bandStrip);
