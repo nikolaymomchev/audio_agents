@@ -301,7 +301,12 @@ namespace
         float eqGainDb      = 0.0f;
 
         DynamicsState dynamics;
-        float         gainReductionDb = 0.0f;   // what that setting does to this material
+
+        // What that setting does to this material, measured three ways - the same
+        // three the model is told, so a run says what the model saw.
+        float gainReductionDb = 0.0f;
+        float peakReductionDb = 0.0f;
+        float workingPercent  = 0.0f;
 
         juce::String reply;
     };
@@ -609,7 +614,13 @@ int main (int argc, char* argv[])
             // What that setting actually does to this material, rather than what
             // the numbers suggest it might: the same offline pass the plugin runs.
             if (outcome.movedDynamics)
-                outcome.gainReductionDb = eq.measureAnalysis (MeasurePoint::output).averageGainChangeDb;
+            {
+                const auto measured = eq.measureAnalysis (MeasurePoint::output);
+
+                outcome.gainReductionDb = measured.averageGainChangeDb;
+                outcome.peakReductionDb = measured.largestGainChangeDb;
+                outcome.workingPercent  = measured.workingPercent;
+            }
 
             for (const auto& turn : agent.getTranscript())
                 if (turn.role == Role::assistant)
@@ -655,11 +666,11 @@ int main (int argc, char* argv[])
                 std::printf (" eq %+.1f dB @ %.0f Hz ", outcome.eqGainDb, outcome.eqFrequencyHz);
 
             if (outcome.movedDynamics)
-                std::printf (" dyn %s %.1f:1 @ %.1f dB, %.0f/%.0f ms, %.1f dB reduction",
+                std::printf (" dyn %s %.1f:1 @ %.1f dB, %.0f/%.0f ms, reduction %.1f avg / %.1f peak, working %.0f%%",
                              outcome.dynamics.actsOnQuiet ? "quiet" : "loud",
                              outcome.dynamics.ratio, outcome.dynamics.thresholdDb,
                              outcome.dynamics.attackMs, outcome.dynamics.releaseMs,
-                             outcome.gainReductionDb);
+                             outcome.gainReductionDb, outcome.peakReductionDb, outcome.workingPercent);
 
             if (! outcome.movedEq && ! outcome.movedDynamics)
                 std::printf (" nothing moved");
