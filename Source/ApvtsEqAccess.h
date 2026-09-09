@@ -31,7 +31,7 @@ class ApvtsEqAccess final : public agent::EqAccess,
                             public agent::PluginAccess
 {
 public:
-    /** The capture buffer is the plugin.s memory of what played: measuring reads
+    /** The capture buffer is the plugin's memory of what played: measuring reads
         it rather than watching a meter, so the agent can be asked about a part
         that has already stopped.
     */
@@ -120,16 +120,18 @@ private:
 
     agent::AnalysisSnapshot measure (agent::MeasurePoint, int maxSamples) const;
 
-    /** Runs the dynamics processor over `filteredAudio` in place and reports what
-        it did. Called only for an output measurement, and only while the
-        processor is enabled.
+    /** What the processor did to the window, measured either side of it rather
+        than read off its own gain trace.
     */
     struct DynamicsPass
     {
-        float averageGainChangeDb = 0.0f;
-        float largestGainChangeDb = 0.0f;
+        dsp::LoudnessDescriptors before;
+        dsp::LoudnessDescriptors after;
+
+        float deepestGainChangeDb = 0.0f;
         float workingPercent      = 0.0f;
     };
+
 
     DynamicsPass runOfflineDynamics (double sampleRate) const;
 

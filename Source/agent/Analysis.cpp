@@ -126,17 +126,35 @@ juce::String describeAnalysis (const AnalysisSnapshot& snapshot, const juce::Str
                 + "Spectrum dB FS, avg/peak: " + bands.joinIntoString (" | ") + "\n"
                 + "Crest " + formatOneDecimal (snapshot.crestDb) + " dB"
                 + " | Loudness " + formatOneDecimal (snapshot.loudnessLufs) + " LUFS"
+                + " | PSR " + formatOneDecimal (snapshot.psrDb) + " dB"
                 + " | Transients " + formatOneDecimal (snapshot.transientsPerSecond) + "/s";
 
+    // Only when the window held enough three-second blocks to mean anything.
+    if (snapshot.hasLoudnessRange)
+        text += " | Range " + formatOneDecimal (snapshot.loudnessRangeLu) + " LU";
+
     /*
-        What the dynamics processor actually did over this window, which is the
-        only honest answer to "is it working?". A threshold and a ratio say what
-        it would do to a level; these say what it did to the audio.
+        What the dynamics processor did, said as what the signal became rather than
+        as how hard the processor pushed. A gain reduction figure cannot answer
+        "did it get more even", and that is the whole question.
     */
-    if (snapshot.hasDynamics)
-        text += "\nDynamics: " + formatOneDecimal (snapshot.averageGainChangeDb) + " dB average, "
-                  + formatOneDecimal (snapshot.largestGainChangeDb) + " dB peak, moving the gain "
-                  + juce::String (juce::roundToInt (snapshot.workingPercent)) + "% of the window";
+    if (snapshot.dynamics.measured)
+    {
+        const auto& effect = snapshot.dynamics;
+
+        text += "\nDynamics did this: PSR " + formatOneDecimal (effect.psrBefore) + " -> "
+                  + formatOneDecimal (effect.psrAfter) + " dB, loudness "
+                  + formatOneDecimal (effect.loudnessBefore) + " -> "
+                  + formatOneDecimal (effect.loudnessAfter) + " LUFS";
+
+        if (effect.hasRange)
+            text += ", range " + formatOneDecimal (effect.rangeBefore) + " -> "
+                      + formatOneDecimal (effect.rangeAfter) + " LU";
+
+        text += ". Deepest gain change " + formatOneDecimal (effect.deepestGainChangeDb)
+                  + " dB, working " + juce::String (juce::roundToInt (effect.workingPercent))
+                  + "% of the window.";
+    }
 
     return text;
 }

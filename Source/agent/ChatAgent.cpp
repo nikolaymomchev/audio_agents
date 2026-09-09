@@ -90,6 +90,7 @@ void ChatAgent::send (const juce::String& userText)
 
     errorMessage.clear();
     toolRounds = 0;
+    wrappingUp = false;
 
     transcript.push_back (Turn::userText (trimmed));
 
@@ -116,6 +117,7 @@ void ChatAgent::clearTranscript()
 
     transcript.clear();
     toolRounds = 0;
+    wrappingUp = false;
     errorMessage.clear();
     status = Status::idle;
 
@@ -183,8 +185,16 @@ void ChatAgent::runTurn()
     request.apiKey       = keyStore.get (provider);
     request.model        = model;
     request.systemPrompt = systemPrompt();
-    request.tools        = toolDefinitions();
     request.transcript   = buildMessages();
+
+    /*
+        Left empty on the wrap-up request, and both wires omit the field rather
+        than sending an empty array. It costs one cache write - tools are the first
+        block of the cached prefix - which is the price of one request per capped
+        turn, and cheaper than the round it replaces.
+    */
+    if (! wrappingUp)
+        request.tools = toolDefinitions();
 
     // Fast mode is an Anthropic feature; sending it elsewhere is meaningless at
     // best and a 400 at worst.
@@ -270,20 +280,20 @@ void ChatAgent::handleResponse (Response response)
         return;
     }
 
-    if (++toolRounds > maximumToolRounds)
+    if (wrappingUp)
     {
         /*
-            The assistant turn above carries tool_use blocks, and both wires reject
-            a conversation in which one is never answered. Stopping here without
-            closing them would leave the transcript in a shape that 400s on the
-            user's next message - and getStateInformation would save that shape, so
-            reopening the project would not clear it either. Answer them, then stop.
+            The wrap-up request went out with no tools at all, so a tool_use coming
+            back is the provider ignoring the omission. Nothing further to try.
         */
-        closeUnansweredToolCalls (response, "Stopped after " + juce::String (maximumToolRounds)
-                                                + " rounds of tool calls without a final answer.");
+        closeUnansweredToolCalls (response, "Stopped: no tools are available.");
+        fail ("The agent kept calling tools after they were withdrawn.");
+        return;
+    }
 
-        fail ("The agent kept calling tools without finishing. Stopped after "
-                  + juce::String (maximumToolRounds) + " rounds.");
+    if (++toolRounds > maximumToolRounds)
+    {
+        requestWrapUp (response);
         return;
     }
 
@@ -365,6 +375,40 @@ void ChatAgent::closeUnansweredToolCalls (const Response& response, const juce::
 
     if (! results.content.empty())
         transcript.push_back (std::move (results));
+}
+
+void ChatAgent::requestWrapUp (const Response& response)
+{
+    /*
+        The round cap used to fail the turn outright, and that was the wrong
+        ending. By the time it is reached the moves have already been applied to
+        the parameter tree - executeTool does that as it goes - so failing showed
+        the user an error over an EQ curve that had just moved. The plugin had done
+        the work and then refused to say what it was.
+
+        Nothing has gone wrong at this point. The model is iterating, which is what
+        it was asked to do; it has simply run out of budget for it. So take the
+        tools away and ask for the sentence: the model can see its own tool results
+        in the transcript and knows perfectly well what it did.
+
+        The assistant turn above carries tool_use blocks, and both wires reject a
+        conversation in which one is never answered - getStateInformation saves that
+        shape too, so a reopened project would stay broken. Closing them is what
+        makes the wrap-up request legal, and the reason doubles as the instruction.
+    */
+    closeUnansweredToolCalls (response,
+                              "Stopped after " + juce::String (maximumToolRounds)
+                                  + " rounds of tool calls. No further tool calls are possible. "
+                                    "Reply to the user now, describing the moves you have already "
+                                    "made and saying what you had not finished checking.");
+
+    wrappingUp = true;
+
+    // Show the moves before the model writes about them, the same way a normal
+    // round does.
+    sendChangeMessage();
+
+    runTurn();
 }
 
 void ChatAgent::fail (const juce::String& message)
@@ -450,6 +494,7 @@ void ChatAgent::fromState (const juce::var& state)
     }
 
     toolRounds = 0;
+    wrappingUp = false;
     status     = Status::idle;
     errorMessage.clear();
 

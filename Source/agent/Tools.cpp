@@ -279,7 +279,10 @@ juce::var toolDefinitions()
             "replaces what was there, and anything you leave out is left alone. Send only "
             "the parameters you mean to change. \"A bit more compression\" is a lower "
             "threshold, not a higher ratio. It turns on automatically when "
-            "you set anything, and starts disabled otherwise.",
+            "you set anything, and starts disabled otherwise. "
+            "The reply includes a fresh output measurement of what the move did, so you do "
+            "not need to call get_analysis afterwards - read the before-and-after numbers "
+            "in the reply instead.",
             makeSchemaObject (properties, { "rationale" })));
     }
 
@@ -310,8 +313,11 @@ juce::var toolDefinitions()
 
         tools.add (makeTool ("get_analysis",
             "Measure the last audio that played: a ten-band spectrum with an average and a "
-            "peak level per band, crest factor, loudness and transient density, and - at the "
-            "output, with the dynamics processor on - how much gain it is actually moving. "
+            "peak level per band, crest factor, loudness, PSR and loudness range, and "
+            "transient density. At the output, with the dynamics processor on, it also says "
+            "what the processing did to the signal - PSR, loudness and range either side of "
+            "it, plus the deepest gain change and how much of the window it was working "
+            "over. "
             "The output measurement is already included at the start of each turn, so call "
             "this to see what a move you just made did, or to compare two points in the "
             "chain. The measurement carries its own age - if it is old, allow for the track "
@@ -887,6 +893,29 @@ namespace
 
         if (! wasEnabled && state.enabled && enabledVar.isVoid())
             result.content += "\nThe dynamics processor was off and has been switched on.";
+
+        /*
+            The measurement comes back with the move, rather than waiting to be
+            asked for.
+
+            Two reasons, and the second is the one that matters. The cheap one is
+            rounds: a set-then-check pattern used two API round trips where the
+            second carried no new instruction, and rounds are budgeted - see
+            ChatAgent::maximumToolRounds. The real one is that a check the model
+            has to remember to make is a check it sometimes skips, and then it
+            reports a threshold set above everything that played as a job done.
+            Handing it back unasked makes "did that work?" unskippable.
+
+            Only while the processor is on. Switched off, the output is the
+            pre-dynamics audio and there is nothing the move did to describe.
+
+            `measurementLabel` names the point, here as everywhere - the label is
+            never written by hand, or the tool result and the per-turn context
+            drift apart and the model cannot tell which it is reading.
+        */
+        if (state.enabled)
+            result.content += "\n\n" + describeAnalysis (tools.plugin.measureAnalysis (MeasurePoint::output),
+                                                         measurementLabel (MeasurePoint::output, true));
 
         // Short enough for a transcript chip: what it is, and where it is working.
         result.chipLabel = state.enabled

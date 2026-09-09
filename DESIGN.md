@@ -326,7 +326,9 @@ regions are a good one. Region → band is resolved by the allocator in §4.2.
 input validates exactly — worth it when the JSON drives filter coefficients.
 
 Companion tools: `get_analysis`, `get_current_settings`, `undo_last_move`, `set_bypass`,
-and `adjust_dynamics` for the compressor.
+`reset_settings` (scope `all`, `eq` or `dynamics`, driven off each parameter's own default
+rather than a second table of starting values), and `adjust_dynamics` for the dynamics
+processor — which is absolute where `adjust_eq` is additive, because ratios do not stack.
 
 Values are **clamped again at the DSP boundary**, regardless of schema. Three layers
 (schema range, strict validation, hard clamp), because the one that fails will be the one
@@ -404,9 +406,12 @@ Each stage is independently usable.
 
 ## 11. Open questions
 
-- **One-shot or iterating?** Should a turn make one move and stop, or should the agent
-  adjust → re-measure → refine before replying? One-shot is predictable; iterating is more
-  capable but slower and may oscillate rather than converge. Starting one-shot; the loop
-  is an experiment, not a committed feature.
+- **One-shot or iterating?** *Answered: iterating, with a budget.* A dynamics move is
+  worth a set → measure → back off pass in a way an EQ move is not, and the telemetry
+  exists precisely so the model can check itself. The cost is bounded rather than trusted:
+  `ChatAgent::maximumToolRounds` pays for six rounds of searching, and running out ends the
+  turn by withdrawing the tools and asking for the reply — not by failing it, since the
+  moves are already applied by then. So the loop converges because it is made to stop, not
+  because it was going to.
 - **Does the calibration actually feel right?** Unanswerable on paper — needs stage 2 and
   a lot of listening.

@@ -75,27 +75,184 @@ namespace
         return mono;
     }
 
-    /** Mean square of one channel after K-weighting. The standard sums these
-        across channels with unit weights for L and R.
+}
+
+//==============================================================================
+LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>& buffer, double sampleRate)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    LoudnessDescriptors descriptors;
+
+    const auto numSamples  = buffer.getNumSamples();
+    const auto numChannels = std::min (2, buffer.getNumChannels());
+
+    if (numSamples <= 0 || numChannels <= 0 || sampleRate <= 0.0)
+        return descriptors;
+
+    //--- peak -----------------------------------------------------------------
+    // Sample peak, not true peak: an inter-sample estimate needs oversampling, and
+    // every number here is compared against another measured the same way, so the
+    // fraction of a decibel it would add cancels out.
+    const auto peak = buffer.getMagnitude (0, numSamples);
+
+    if (peak <= 1.0e-6f)
+        return descriptors;
+
+    descriptors.peakDbFs = 20.0f * std::log10 (peak);
+
+    /*
+        K-weight once, then integrate with a running sum.
+
+        The obvious shape - a function that takes a range and filters it - is
+        quadratic here, because short-term blocks are three seconds long and step
+        by one, so every sample is inside three of them. Over a thirty second
+        window that is five minutes of biquad per channel per measurement, and the
+        measurement happens twice per turn with the user's window waiting on it.
+        Filtering once into a prefix sum makes every block's loudness a subtraction.
     */
-    double weightedMeanSquare (const float* samples, int numSamples, double sampleRate)
+    std::vector<double> weightedPower (static_cast<size_t> (numSamples), 0.0);
+
+    for (int channel = 0; channel < numChannels; ++channel)
     {
         Biquad shelf, highPass;
 
         shelf   .setCoefficients (BiquadCoefficients::highShelfRbj (sampleRate, kShelfHz, kShelfQ, kShelfGainDb));
         highPass.setCoefficients (BiquadCoefficients::highPass     (sampleRate, kHighPassHz, kHighPassQ));
 
-        double sumOfSquares = 0.0;
+        const auto* samples = buffer.getReadPointer (channel);
 
+        // Channel powers are summed with unit weights for L and R, per BS.1770.
         for (int i = 0; i < numSamples; ++i)
         {
             const auto weighted = highPass.processSample (shelf.processSample (samples[i]));
 
-            sumOfSquares += static_cast<double> (weighted) * weighted;
+            weightedPower[static_cast<size_t> (i)] += static_cast<double> (weighted) * weighted;
         }
-
-        return numSamples > 0 ? sumOfSquares / numSamples : 0.0;
     }
+
+    std::vector<double> cumulative (static_cast<size_t> (numSamples) + 1, 0.0);
+
+    for (int i = 0; i < numSamples; ++i)
+        cumulative[static_cast<size_t> (i) + 1] = cumulative[static_cast<size_t> (i)]
+                                                    + weightedPower[static_cast<size_t> (i)];
+
+    const auto loudnessOf = [&cumulative] (int start, int length)
+    {
+        if (length <= 0)
+            return WindowAnalysis::silenceLufs;
+
+        const auto power = (cumulative[static_cast<size_t> (start + length)]
+                              - cumulative[static_cast<size_t> (start)])
+                           / static_cast<double> (length);
+
+        return power > 1.0e-12
+                 ? static_cast<float> (loudnessOffsetDb + 10.0 * std::log10 (power))
+                 : WindowAnalysis::silenceLufs;
+    };
+
+    descriptors.loudnessLufs = std::max (loudnessOf (0, numSamples), WindowAnalysis::silenceLufs);
+    descriptors.plrDb        = descriptors.peakDbFs - descriptors.loudnessLufs;
+    descriptors.valid        = true;
+
+    //--- short-term blocks ----------------------------------------------------
+    /*
+        Three seconds, stepped by one, which is what "short-term" means in R128 and
+        what a PSR meter shows. The overlap is the standard's, and it is what makes
+        a percentile over a short window mean anything at all.
+    */
+    const auto blockLength = static_cast<int> (sampleRate * 3.0);
+    const auto hop         = static_cast<int> (sampleRate * 1.0);
+
+    if (numSamples < blockLength || hop <= 0)
+        return descriptors;   // too short for short-term anything
+
+    // Peaks per hop-sized segment, so a block's peak is the largest of the three
+    // segments it covers rather than another scan over the samples.
+    std::vector<float> segmentPeak;
+
+    for (int start = 0; start < numSamples; start += hop)
+        segmentPeak.push_back (buffer.getMagnitude (start, std::min (hop, numSamples - start)));
+
+    std::vector<float> blockLoudness;
+    auto loudestBlock = WindowAnalysis::silenceLufs;
+    auto psrAtLoudest = 0.0f;
+
+    for (int start = 0, segment = 0; start + blockLength <= numSamples; start += hop, ++segment)
+    {
+        const auto loudness = loudnessOf (start, blockLength);
+
+        blockLoudness.push_back (loudness);
+
+        // PSR is quoted for the loudest part of a programme, because that is where
+        // a limiter has done its work and where the number carries a threshold.
+        if (loudness > loudestBlock)
+        {
+            loudestBlock = loudness;
+
+            auto blockPeak = 0.0f;
+
+            for (int i = segment; i < segment + 3 && i < static_cast<int> (segmentPeak.size()); ++i)
+                blockPeak = std::max (blockPeak, segmentPeak[static_cast<size_t> (i)]);
+
+            psrAtLoudest = blockPeak > 1.0e-6f ? 20.0f * std::log10 (blockPeak) - loudness
+                                               : 0.0f;
+        }
+    }
+
+    descriptors.psrDb = psrAtLoudest;
+
+    //--- loudness range -------------------------------------------------------
+    /*
+        R128's gating, then the spread between the 10th and 95th percentile. The
+        two gates are what stop a fade-out or a silent bar from reading as enormous
+        dynamic range: -70 LUFS absolute, then 20 LU below whatever survives that.
+    */
+    std::vector<float> gated;
+
+    for (const auto loudness : blockLoudness)
+        if (loudness > -70.0f)
+            gated.push_back (loudness);
+
+    if (gated.size() >= 6)
+    {
+        double sum = 0.0;
+
+        for (const auto loudness : gated)
+            sum += std::pow (10.0, loudness / 10.0);
+
+        const auto absoluteGated = 10.0 * std::log10 (sum / static_cast<double> (gated.size()));
+        const auto relativeGate  = static_cast<float> (absoluteGated - 20.0);
+
+        std::vector<float> kept;
+
+        for (const auto loudness : gated)
+            if (loudness > relativeGate)
+                kept.push_back (loudness);
+
+        /*
+            Six blocks is eight seconds of audio, and it is a floor rather than a
+            recommendation: percentiles over fewer than that describe the sample
+            rather than the material. EBU published a supplement for short
+            programmes for the same reason. Below it the range is not reported at
+            all - a number the model cannot trust is worse than a gap.
+        */
+        if (kept.size() >= 6)
+        {
+            std::sort (kept.begin(), kept.end());
+
+            const auto at = [&kept] (double proportion)
+            {
+                const auto index = static_cast<size_t> (proportion * static_cast<double> (kept.size() - 1) + 0.5);
+                return kept[std::min (index, kept.size() - 1)];
+            };
+
+            descriptors.loudnessRangeLu = at (0.95) - at (0.10);
+            descriptors.hasRange        = true;
+        }
+    }
+
+    return descriptors;
 }
 
 //==============================================================================
@@ -137,16 +294,25 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
     analysis.crestDb = 20.0f * std::log10 (peak) - toDecibels (meanSquare, -200.0f);
 
     //--- loudness -------------------------------------------------------------
-    double weightedPower = 0.0;
+    /*
+        One K-weighting pass, not two. The integrated loudness here and the
+        descriptors the dynamics telemetry compares before against after are the
+        same measurement over the same samples, so they come from the same call:
+        two code paths for one number is two numbers that can disagree, and it
+        filtered the whole window twice to get them.
 
-    for (int channel = 0; channel < std::min (2, buffer.getNumChannels()); ++channel)
-        weightedPower += weightedMeanSquare (buffer.getReadPointer (channel), numSamples, sampleRate);
-
-    analysis.loudnessLufs = weightedPower > 1.0e-12
-                              ? static_cast<float> (loudnessOffsetDb + 10.0 * std::log10 (weightedPower))
-                              : WindowAnalysis::silenceLufs;
-
-    analysis.loudnessLufs = std::max (analysis.loudnessLufs, WindowAnalysis::silenceLufs);
+        The descriptors ride along on every measurement, not just an output one -
+        whether compression is worth reaching for at all is a question about the
+        material, asked before anything is set.
+    */
+    if (const auto descriptors = measureLoudness (buffer, sampleRate); descriptors.valid)
+    {
+        analysis.loudnessLufs     = std::max (descriptors.loudnessLufs, WindowAnalysis::silenceLufs);
+        analysis.plrDb            = descriptors.plrDb;
+        analysis.psrDb            = descriptors.psrDb;
+        analysis.loudnessRangeLu  = descriptors.loudnessRangeLu;
+        analysis.hasLoudnessRange = descriptors.hasRange;
+    }
 
     //--- transients -----------------------------------------------------------
     {

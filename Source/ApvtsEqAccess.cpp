@@ -102,11 +102,13 @@ ApvtsEqAccess::DynamicsPass ApvtsEqAccess::runOfflineDynamics (double sampleRate
     */
     const auto blockLength = juce::jmax (1, static_cast<int> (sampleRate * 0.005));
 
+    // Measured before a sample is touched: this is the half of the answer the
+    // gain trace cannot give.
     DynamicsPass pass;
+    pass.before = dsp::measureLoudness (filteredAudio, sampleRate);
 
-    double total   = 0.0;
-    int    blocks  = 0;
-    int    working = 0;
+    int blocks  = 0;
+    int working = 0;
 
     for (int start = 0; start < filteredAudio.getNumSamples(); start += blockLength)
     {
@@ -119,7 +121,6 @@ ApvtsEqAccess::DynamicsPass ApvtsEqAccess::runOfflineDynamics (double sampleRate
 
         const auto change = offlineDynamics.getGainChangeDb();
 
-        total += change;
         ++blocks;
 
         // Half a decibel is about where a gain change stops being arithmetic and
@@ -127,15 +128,15 @@ ApvtsEqAccess::DynamicsPass ApvtsEqAccess::runOfflineDynamics (double sampleRate
         if (std::abs (change) > 0.5f)
             ++working;
 
-        if (std::abs (change) > std::abs (pass.largestGainChangeDb))
-            pass.largestGainChangeDb = change;
+        if (std::abs (change) > std::abs (pass.deepestGainChangeDb))
+            pass.deepestGainChangeDb = change;
     }
 
     if (blocks > 0)
-    {
-        pass.averageGainChangeDb = static_cast<float> (total / blocks);
-        pass.workingPercent      = 100.0f * static_cast<float> (working) / static_cast<float> (blocks);
-    }
+        pass.workingPercent = 100.0f * static_cast<float> (working) / static_cast<float> (blocks);
+
+    // And after, over the same samples the compressor has just rewritten in place.
+    pass.after = dsp::measureLoudness (filteredAudio, sampleRate);
 
     return pass;
 }
@@ -231,10 +232,31 @@ agent::AnalysisSnapshot ApvtsEqAccess::measure (agent::MeasurePoint point, int m
     snapshot.loudnessLufs        = analysis.loudnessLufs;
     snapshot.transientsPerSecond = analysis.transientsPerSecond;
 
-    snapshot.hasDynamics         = wantsDynamics;
-    snapshot.averageGainChangeDb = dynamicsPass.averageGainChangeDb;
-    snapshot.largestGainChangeDb = dynamicsPass.largestGainChangeDb;
-    snapshot.workingPercent      = dynamicsPass.workingPercent;
+    snapshot.plrDb            = analysis.plrDb;
+    snapshot.psrDb            = analysis.psrDb;
+    snapshot.loudnessRangeLu  = analysis.loudnessRangeLu;
+    snapshot.hasLoudnessRange = analysis.hasLoudnessRange;
+
+    if (wantsDynamics)
+    {
+        snapshot.dynamics.measured            = true;
+        snapshot.dynamics.psrBefore           = dynamicsPass.before.psrDb;
+        snapshot.dynamics.psrAfter            = dynamicsPass.after.psrDb;
+        snapshot.dynamics.loudnessBefore      = dynamicsPass.before.loudnessLufs;
+        snapshot.dynamics.loudnessAfter       = dynamicsPass.after.loudnessLufs;
+        snapshot.dynamics.deepestGainChangeDb = dynamicsPass.deepestGainChangeDb;
+        snapshot.dynamics.workingPercent      = dynamicsPass.workingPercent;
+
+        // Both sides or neither: a range that exists before and not after would
+        // read as the processor having removed it, when it only means the window
+        // was too short to measure one of them.
+        if (dynamicsPass.before.hasRange && dynamicsPass.after.hasRange)
+        {
+            snapshot.dynamics.hasRange    = true;
+            snapshot.dynamics.rangeBefore = dynamicsPass.before.loudnessRangeLu;
+            snapshot.dynamics.rangeAfter  = dynamicsPass.after.loudnessRangeLu;
+        }
+    }
 
     return snapshot;
 }

@@ -60,7 +60,11 @@ using aa::tests::FakeEq;
 namespace
 {
     constexpr double sampleRate    = 48000.0;
-    constexpr double clipSeconds   = 8.0;
+    // Twenty seconds, not eight: the loudness range is percentiles over three
+    // second blocks, and eight seconds is exactly the six blocks that are the bare
+    // minimum. A window that can only just produce the number cannot show it
+    // moving.
+    constexpr double clipSeconds   = 20.0;
     constexpr int    clipSamples   = (int) (sampleRate * clipSeconds);
 
     //==========================================================================
@@ -208,10 +212,10 @@ namespace
                 eq.process (audio);
             }
 
-            auto gainChange = 0.0;
-            auto largest    = 0.0f;
-            auto working    = 0;
-            auto blocks     = 0;
+            dsp::LoudnessDescriptors before, after;
+            auto largest = 0.0f;
+            auto working = 0;
+            auto blocks  = 0;
 
             if (point == MeasurePoint::output && dynamics.enabled)
             {
@@ -230,6 +234,8 @@ namespace
 
                 // Settings before prepare, as everywhere else: preparing first
                 // would measure the parameter ramp along with the envelope.
+                before = dsp::measureLoudness (audio, sampleRate);
+
                 dsp::CompressorModule compressor;
                 compressor.setSettings (settings);
                 compressor.prepare (sampleRate, audio.getNumChannels());
@@ -247,7 +253,6 @@ namespace
 
                     const auto change = compressor.getGainChangeDb();
 
-                    gainChange += change;
                     ++blocks;
 
                     if (std::abs (change) > 0.5f)
@@ -256,6 +261,8 @@ namespace
                     if (std::abs (change) > std::abs (largest))
                         largest = change;
                 }
+
+                after = dsp::measureLoudness (audio, sampleRate);
             }
 
             const auto analysis = dsp::analyseWindow (audio, sampleRate);
@@ -275,12 +282,27 @@ namespace
             snapshot.loudnessLufs        = analysis.loudnessLufs;
             snapshot.transientsPerSecond = analysis.transientsPerSecond;
 
+            snapshot.plrDb            = analysis.plrDb;
+            snapshot.psrDb            = analysis.psrDb;
+            snapshot.loudnessRangeLu  = analysis.loudnessRangeLu;
+            snapshot.hasLoudnessRange = analysis.hasLoudnessRange;
+
             if (blocks > 0)
             {
-                snapshot.hasDynamics         = true;
-                snapshot.averageGainChangeDb = (float) (gainChange / blocks);
-                snapshot.largestGainChangeDb = largest;
-                snapshot.workingPercent      = 100.0f * (float) working / (float) blocks;
+                snapshot.dynamics.measured            = true;
+                snapshot.dynamics.psrBefore           = before.psrDb;
+                snapshot.dynamics.psrAfter            = after.psrDb;
+                snapshot.dynamics.loudnessBefore      = before.loudnessLufs;
+                snapshot.dynamics.loudnessAfter       = after.loudnessLufs;
+                snapshot.dynamics.deepestGainChangeDb = largest;
+                snapshot.dynamics.workingPercent      = 100.0f * (float) working / (float) blocks;
+
+                if (before.hasRange && after.hasRange)
+                {
+                    snapshot.dynamics.hasRange    = true;
+                    snapshot.dynamics.rangeBefore = before.loudnessRangeLu;
+                    snapshot.dynamics.rangeAfter  = after.loudnessRangeLu;
+                }
             }
 
             return snapshot;
@@ -304,9 +326,22 @@ namespace
 
         // What that setting does to this material, measured three ways - the same
         // three the model is told, so a run says what the model saw.
-        float gainReductionDb = 0.0f;
-        float peakReductionDb = 0.0f;
+        float gainReductionDb = 0.0f;   ///< deepest gain change
+        float peakReductionDb = 0.0f;   ///< PSR change: negative took transient away, positive gave it
         float workingPercent  = 0.0f;
+        float rangeChangeLu   = 0.0f;   ///< loudness range change: negative is more even
+
+        /*
+            How much of the round budget the turn spent, and whether it ran out.
+
+            Calibration is partly a question about cost and partly about whether the
+            budget is set anywhere near right, and neither is answerable from the
+            settings alone. Running out is no longer an error - the turn ends by
+            withdrawing the tools and asking for the reply - so a capped run reads
+            exactly like a finished one unless it is counted here.
+        */
+        int  toolRounds = 0;
+        bool ranOutOfRounds = false;
 
         juce::String reply;
     };
@@ -372,6 +407,32 @@ namespace
     juce::AudioBuffer<float> bleedMaterial()     { return makeHits (-6.0f, -26.0f, 2.0, 0.10f); }
     juce::AudioBuffer<float> flatMaterial()      { return makeSteadyNoise (-12.0f); }
 
+    /** Hits whose level steps between a quiet half and a loud one every five
+        seconds: an arrangement rather than a loop. This is the only material here
+        with a loudness range worth measuring - a pattern that repeats identically
+        has none, however percussive it is, because every three-second block is as
+        loud as every other. It is what an evenness request has to be tested on.
+    */
+    juce::AudioBuffer<float> unevenMaterial()
+    {
+        auto buffer = makeHits (-6.0f, -60.0f, 2.0, 0.12f);
+
+        const auto sectionLength = (int) (sampleRate * 5.0);
+
+        for (int start = 0; start < buffer.getNumSamples(); start += sectionLength)
+        {
+            const auto length = juce::jmin (sectionLength, buffer.getNumSamples() - start);
+
+            // Every other section 12 dB down, which is a verse against a chorus
+            // rather than a fade.
+            if ((start / sectionLength) % 2 == 1)
+                buffer.applyGain (start, length, juce::Decibels::decibelsToGain (-12.0f));
+        }
+
+        return buffer;
+    }
+
+
     /** Within an octave of a target, which is about as tight as a spoken region
         deserves: "the mud" is a place, not a frequency.
     */
@@ -409,6 +470,12 @@ namespace
           hitsMaterial,
           [] (const Outcome& o) { return o.movedDynamics && o.dynamics.enabled
                                       && o.gainReductionDb <= -3.0f; } },
+
+        { "even", "the quiet parts disappear, even it out", "drum take",
+          "the loudness range measurably smaller than it started",
+          unevenMaterial,
+          [] (const Outcome& o) { return o.movedDynamics && o.dynamics.enabled
+                                      && o.rangeChangeLu <= -1.0f; } },
 
         { "gate", "get rid of the bleed between the hits", "snare",
           "dynamics acting on the quiet side - an expander or a gate",
@@ -559,17 +626,19 @@ int main (int argc, char* argv[])
     auto totalCost   = 0.0;
     auto totalPassed = 0;
     auto totalRuns   = 0;
+    auto totalRanOut = 0;
 
     for (const auto* testCase : selected)
     {
         std::printf ("== %-8s \"%s\"\n   expects %s\n",
                      testCase->name, testCase->prompt, testCase->expectation);
 
-        Spread eqFrequency, eqGain, threshold, ratio, attack, release, reduction;
+        Spread eqFrequency, eqGain, threshold, ratio, attack, release, reduction, rounds;
 
         auto passed     = 0;
         auto reachedEq  = 0;
         auto reachedDyn = 0;
+        auto ranOut     = 0;
 
         for (int run = 0; run < runs; ++run)
         {
@@ -606,6 +675,9 @@ int main (int argc, char* argv[])
                 outcome.error  = agent.lastError();
             }
 
+            outcome.toolRounds     = agent.getToolRoundsUsed();
+            outcome.ranOutOfRounds = agent.wasStoppedAtRoundCap();
+
             recordLargestBand (eq.bands, outcome);
 
             outcome.dynamics      = eq.dynamics;
@@ -617,9 +689,12 @@ int main (int argc, char* argv[])
             {
                 const auto measured = eq.measureAnalysis (MeasurePoint::output);
 
-                outcome.gainReductionDb = measured.averageGainChangeDb;
-                outcome.peakReductionDb = measured.largestGainChangeDb;
-                outcome.workingPercent  = measured.workingPercent;
+                outcome.gainReductionDb = measured.dynamics.deepestGainChangeDb;
+                outcome.peakReductionDb = measured.dynamics.psrAfter - measured.dynamics.psrBefore;
+                outcome.workingPercent  = measured.dynamics.workingPercent;
+                outcome.rangeChangeLu   = measured.dynamics.hasRange
+                                            ? measured.dynamics.rangeAfter - measured.dynamics.rangeBefore
+                                            : 0.0f;
             }
 
             for (const auto& turn : agent.getTranscript())
@@ -628,6 +703,16 @@ int main (int argc, char* argv[])
 
             ++totalRuns;
             totalCost += agent.getUsage().estimatedCostUsd;
+
+            // Counted for every run, including a failed one: how much budget a turn
+            // spends is a fact about the turn, not a reward for it succeeding.
+            rounds.add ((float) outcome.toolRounds);
+
+            if (outcome.ranOutOfRounds)
+            {
+                ++ranOut;
+                ++totalRanOut;
+            }
 
             if (outcome.failed)
             {
@@ -666,14 +751,18 @@ int main (int argc, char* argv[])
                 std::printf (" eq %+.1f dB @ %.0f Hz ", outcome.eqGainDb, outcome.eqFrequencyHz);
 
             if (outcome.movedDynamics)
-                std::printf (" dyn %s %.1f:1 @ %.1f dB, %.0f/%.0f ms, reduction %.1f avg / %.1f peak, working %.0f%%",
+                std::printf (" dyn %s %.1f:1 @ %.1f dB, %.0f/%.0f ms | deepest %.1f dB, working %.0f%%, PSR %+.1f, range %+.1f LU",
                              outcome.dynamics.actsOnQuiet ? "quiet" : "loud",
                              outcome.dynamics.ratio, outcome.dynamics.thresholdDb,
                              outcome.dynamics.attackMs, outcome.dynamics.releaseMs,
-                             outcome.gainReductionDb, outcome.peakReductionDb, outcome.workingPercent);
+                             outcome.gainReductionDb, outcome.workingPercent,
+                             outcome.peakReductionDb, outcome.rangeChangeLu);
 
             if (! outcome.movedEq && ! outcome.movedDynamics)
                 std::printf (" nothing moved");
+
+            std::printf ("  [%d rounds%s]", outcome.toolRounds,
+                         outcome.ranOutOfRounds ? ", RAN OUT" : "");
 
             std::printf ("\n");
 
@@ -705,11 +794,28 @@ int main (int argc, char* argv[])
                          describeSpread (reduction, " dB", 1).toRawUTF8());
         }
 
+        std::printf ("        rounds     %s\n", describeSpread (rounds, "", 1).toRawUTF8());
+
+        // The number the round cap is actually judged on. Anything above zero says
+        // the budget is being reached on work the model thought was unfinished.
+        if (ranOut > 0)
+            std::printf ("        RAN OUT OF ROUNDS on %d of %d runs\n", ranOut, runs);
+
         std::printf ("\n");
     }
 
     std::printf ("%d/%d runs met their expectation, ~$%.3f of inference\n",
                  totalPassed, totalRuns, totalCost);
+
+    /*
+        Whether the round budget is set anywhere near right, in one line. Zero says
+        the cap is never reached and could come down; a handful says it is doing its
+        job at the edges; a large fraction says turns are being cut off mid-work and
+        the passes above understate what the model would have done.
+    */
+    if (totalRanOut > 0)
+        std::printf ("%d of them ran out of tool rounds and were made to answer early\n",
+                     totalRanOut);
 
     /*
         A spread that is wide is the finding, not a failure of this program, so a

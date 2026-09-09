@@ -95,7 +95,13 @@ Starting points, to be adjusted from what the measurements say:
   punch on drums              4:1, attack 30 ms, release 60 ms
   glue on a mix               2:1, 2 to 3 dB of reduction, attack 30 ms, release 200 ms
 
-With the processor on, the output measurement also says how much gain it is actually moving - an average, a peak and how much of the window it was working over. That is the only honest answer to whether a setting is doing anything: a threshold four decibels above everything that played is not compression, however good the numbers look. Check it after a move rather than assuming.
+With the processor on, the output measurement says what it DID TO THE SIGNAL, before against after: PSR, loudness and loudness range either side of it, plus the deepest gain change and how much of the window it was working over. Read the before-and-after pair, not the gain change. A gain reduction figure says how hard the processor pushed and never whether the result got more even, and on percussive material a correct setting can show a tiny one - a compressor that only catches the peak tips is doing exactly what "punchier" asks for. Check the pair after a move rather than assuming.
+
+WHAT THE DYNAMICS NUMBERS MEAN
+
+PSR is peak against short-term loudness over the loudest three seconds - the modern crest factor. Above about 8 dB the transients are intact; 5 or 6 and below is squashed, and going there is a decision, not an accident. Loudness range is the spread between the quiet and loud parts of the window: compression should bring it DOWN, and that is the number that says whether the take got more even. Loudness says whether the move made it quieter, which is what makeup gain is for.
+
+A range that does not move means the processor is not doing the job it was set for, whatever its gain reduction says. A PSR that has fallen several dB means transients have gone - right for "glue" or "squash it", wrong for "punchier".
 
 The crest factor is the measurement that tells you whether compression is the answer: a high crest is a signal with a lot of level movement and room to be compressed, a low one is already flat and will only get flatter.
 

@@ -23,9 +23,10 @@ namespace aa::agent
     It lives in the AudioProcessor rather than the editor, so closing the plugin
     window mid-turn does not abandon the turn or lose the transcript.
 
-    One-shot by design: the model makes its move and stops. Adjust-then-re-measure
-    would need something to measure, which is stage 3. The round cap below is a
-    safety net, not a feature.
+    It iterates. That was an open question while there was nothing to measure;
+    stage 3 settled it, and a dynamics move in particular is worth a
+    set-then-look-at-what-it-did pass in a way an EQ move is not. What bounds it is
+    a budget rather than a promise to converge - see maximumToolRounds.
 */
 class ChatAgent final : public juce::ChangeBroadcaster
 {
@@ -105,6 +106,22 @@ public:
 
     Usage getUsage() const noexcept { return usage; }
 
+    //--- how hard the last turn worked ----------------------------------------
+    /** Rounds of tool calls the last turn used. One round is one request, however
+        many tools it called in parallel.
+    */
+    int getToolRoundsUsed() const noexcept { return toolRounds; }
+
+    /** True when the last turn ran out of rounds and was made to answer rather
+        than finishing on its own.
+
+        Worth surfacing rather than keeping private: the wrap-up ends the turn with
+        a fluent reply, which reads exactly like a turn that finished. Without this
+        flag the only symptom of a cap that is set too low is a model that quietly
+        stops half way, and nothing to count.
+    */
+    bool wasStoppedAtRoundCap() const noexcept { return wrappingUp; }
+
     //--- state ----------------------------------------------------------------
     juce::var toState() const;
     void      fromState (const juce::var&);
@@ -126,10 +143,36 @@ private:
     */
     void closeUnansweredToolCalls (const Response& response, const juce::String& reason);
 
-    /** Enough rounds for "look at the settings, make a move, say something", and
-        not enough to spin.
+    /** Enough rounds for "look at the settings, make a move, measure it, adjust,
+        say something", and not enough to spin.
+
+        Four was chosen for the EQ, where a move either lands or does not. A
+        dynamics move invites one more pass - set it, measure what it did, back
+        off - and STAGE4 asked for the number to be checked rather than assumed.
+        It was checked: at four, "really squash it" ran out of rounds on two runs
+        in three, in the middle of a perfectly sensible set-measure-adjust
+        sequence. Six left room for that, and eight is deliberate headroom on top -
+        the cost of a round the model does not need is nothing, since it only
+        spends what it asks for, while the cost of one it does need is a
+        half-finished move.
+
+        A dynamics move now hands back its own output measurement (see
+        executeAdjustDynamics), so the set-then-check pattern that was eating this
+        budget costs one round rather than two. Eight is therefore roomier than the
+        number alone suggests.
+
+        Reaching the cap is no longer an error. It is not a fault to run out of
+        budget for iterating, and the moves made along the way are already in the
+        parameter tree, so the turn ends with one more request that has no tools
+        attached - see requestWrapUp. The number only decides how much searching is
+        paid for before the model is made to answer.
     */
-    static constexpr int maximumToolRounds = 4;
+    static constexpr int maximumToolRounds = 8;
+
+    /** Sends the transcript back with no tools attached, so the model has nothing
+        left to do but write the reply. Used when the round cap is reached.
+    */
+    void requestWrapUp (const Response& response);
 
     ToolContext tools;
     ApiKeyStore keyStore;
@@ -148,6 +191,12 @@ private:
     bool         fastMode = false;
 
     int   toolRounds = 0;
+
+    /** True for the one request that follows the round cap. It suppresses the
+        tool definitions, and it is how a second cap hit is told from the first.
+    */
+    bool  wrappingUp = false;
+
     Usage usage;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChatAgent)

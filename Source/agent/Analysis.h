@@ -35,19 +35,50 @@ struct AnalysisSnapshot
     float loudnessLufs        = -70.0f;
     float transientsPerSecond = 0.0f;
 
-    /** What the dynamics processor did to the window, when the measurement was
-        taken after it. Meaningless - and left false - anywhere else in the chain,
-        and while the processor is switched off.
+    /** How the level moves over time, at whichever point this was measured.
 
-        Signed, like the module's own meter: negative is gain taken away, positive
-        is gain put back. `workingPercent` is how much of the window it moved the
-        gain at all, which is the number that separates "catching four peaks" from
-        "holding the whole take down".
+        A spectrum says what frequencies are there; these say whether the level
+        sits still or swings, which is the question a dynamics processor answers
+        and the one a band table cannot. They are the standard descriptors rather
+        than invented ones, so they carry published thresholds - PSR above about 8
+        is healthy, below 5 or 6 is squashed - instead of being decibels with no
+        scale attached. See dsp::LoudnessDescriptors.
     */
-    bool  hasDynamics         = false;
-    float averageGainChangeDb = 0.0f;
-    float largestGainChangeDb = 0.0f;
-    float workingPercent      = 0.0f;
+    float plrDb            = 0.0f;
+    float psrDb            = 0.0f;
+    float loudnessRangeLu  = 0.0f;
+    bool  hasLoudnessRange = false;
+
+    /** What the dynamics processor did to this window, measured either side of
+        it. Only an output measurement carries it, and only while the processor is
+        switched on.
+
+        Before and after rather than a gain reduction figure, because gain
+        reduction describes the processor and not the signal: it says how hard the
+        thing pushed, never whether the result got more even. That is the question
+        compression exists to answer, and `rangeBefore` against `rangeAfter` is the
+        number that answers it.
+
+        The gain change is kept as one supporting number - the deepest it went, and
+        how much of the window it was working over - because "it never engaged" and
+        "it engaged constantly" are worth telling apart and the before/after pair
+        alone cannot.
+    */
+    struct DynamicsEffect
+    {
+        bool  measured = false;
+
+        float psrBefore = 0.0f, psrAfter = 0.0f;
+        float loudnessBefore = 0.0f, loudnessAfter = 0.0f;
+
+        float rangeBefore = 0.0f, rangeAfter = 0.0f;
+        bool  hasRange    = false;
+
+        float deepestGainChangeDb = 0.0f;
+        float workingPercent      = 0.0f;
+    };
+
+    DynamicsEffect dynamics;
 
     /** How much audio the measurement covers, and how long ago it stopped. While
         the transport is rolling the age is zero and `isLive` is true.

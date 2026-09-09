@@ -76,7 +76,64 @@ struct WindowAnalysis
         meter gets.
     */
     static constexpr float silenceLufs = -70.0f;
+
+    /** How the level moves over time, which is the half of the picture a spectrum
+        cannot show. See LoudnessDescriptors below.
+    */
+    float plrDb           = 0.0f;
+    float psrDb           = 0.0f;
+    float loudnessRangeLu = 0.0f;
+    bool  hasLoudnessRange = false;
 };
+
+//==============================================================================
+/*
+    The standard descriptors of how a level moves over time, which is what a
+    dynamics processor changes and what a gain-reduction reading cannot say.
+
+    A gain reduction figure describes the processor: how far it pushed, and for
+    how long. It says nothing about what the signal became, which is the only
+    thing anyone actually wants to know - and it is a famously misleading
+    instrument even for someone who can hear the result, because it reads on peaks
+    while the ear judges the average.
+
+    These describe the signal instead, and they are standard rather than invented,
+    so they carry published thresholds a model can reason against rather than raw
+    decibels with no scale:
+
+      PLR   peak to integrated loudness, over the whole window. The macro
+            dynamics: how far the loudest moment sits above the average level.
+
+      PSR   peak to short-term loudness, measured over the loudest three seconds.
+            The modern crest factor. Above about 8 dB is healthy; below 5 or 6 the
+            transients have gone and the material is squashed.
+
+      LRA   EBU R128's loudness range: the spread between the 10th and 95th
+            percentile of short-term loudness, gated. This is the one that answers
+            "did it get more even", which is what compression is for.
+*/
+struct LoudnessDescriptors
+{
+    float peakDbFs      = -100.0f;
+    float loudnessLufs  = -70.0f;
+    float plrDb         = 0.0f;
+    float psrDb         = 0.0f;
+
+    /** Percentiles need a population. EBU had to publish a supplement for short
+        programmes for exactly this reason, so a range measured over a handful of
+        blocks is not reported at all rather than reported badly.
+    */
+    float loudnessRangeLu = 0.0f;
+    bool  hasRange        = false;
+
+    bool valid = false;
+};
+
+/** Measures the descriptors above over a window. No FFT: this is loudness and
+    level statistics only, so it is cheap enough to run twice - once either side
+    of the dynamics processor - to say what the processing did.
+*/
+LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>&, double sampleRate);
 
 /** Analyses a captured window. `buffer` is expected to hold one or two channels
     of the audio as it played.

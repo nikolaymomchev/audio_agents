@@ -94,8 +94,9 @@ struct FakeEq : EqAccess,
     float preDynamicsDb   = -18.0f;
     float preLevelDb      = -14.0f;
 
-    /** What an output measurement reports the dynamics processor did. Only an
-        output measurement carries it, the same way the real one does.
+    /** How much the dynamics processor moved things, in dB. The fake derives a
+        whole before-and-after picture from it so a test can assert on the shape of
+        the line without generating audio.
     */
     float gainChangeDb = -3.0f;
 
@@ -123,10 +124,16 @@ struct FakeEq : EqAccess,
 
         if (point == MeasurePoint::output && dynamics.enabled)
         {
-            snapshot.hasDynamics         = true;
-            snapshot.averageGainChangeDb = gainChangeDb;
-            snapshot.largestGainChangeDb = gainChangeDb * 2.0f;
-            snapshot.workingPercent      = 40.0f;
+            snapshot.dynamics.measured            = true;
+            snapshot.dynamics.psrBefore           = 12.0f;
+            snapshot.dynamics.psrAfter            = 12.0f + gainChangeDb * 0.5f;
+            snapshot.dynamics.loudnessBefore      = -14.0f;
+            snapshot.dynamics.loudnessAfter       = -14.0f + gainChangeDb;
+            snapshot.dynamics.hasRange            = true;
+            snapshot.dynamics.rangeBefore         = 9.0f;
+            snapshot.dynamics.rangeAfter          = 9.0f + gainChangeDb;
+            snapshot.dynamics.deepestGainChangeDb = gainChangeDb * 2.0f;
+            snapshot.dynamics.workingPercent      = 40.0f;
         }
 
         return snapshot;

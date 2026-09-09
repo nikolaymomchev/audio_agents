@@ -293,6 +293,24 @@ int main()
         checkEqual (static_cast<int> (eq.undoStack.size()), 1, "and takes one undo snapshot");
         checkEqual (eq.holdCalls, 1, "and anchors one A/B hold");
 
+        /*
+            The move hands back its own measurement, unasked. Two things depend on
+            it: the round budget, since a set-then-check pattern otherwise costs two
+            API round trips for one instruction, and honesty, since a check the
+            model has to remember to make is one it sometimes skips - and skipping
+            it is how a threshold set above everything that played gets reported as
+            a job done.
+        */
+        check (first.content.contains ("Analysis (output"),
+               "a dynamics move reports what the move did, without being asked");
+        check (first.content.contains ("Dynamics did this:"),
+               "including the before-and-after the processor is judged on");
+
+        // The label is the one measurementLabel writes, so this cannot drift from
+        // what get_analysis and the per-turn context call the same point.
+        check (first.content.contains ("post-EQ and post-dynamics"),
+               "and it names the point in the chain it was taken at");
+
         // Absolute, and only what was named: the second call must not disturb the
         // threshold the first one set.
         const auto second = executeTool ("adjust_dynamics", juce::JSON::parse (
@@ -331,6 +349,12 @@ int main()
 
         check (! off.isError && ! eq.dynamics.enabled, "enabled false switches it off");
         checkClose (eq.dynamics.ratio, 20.0, 0.01, "without disturbing its settings");
+
+        // Switched off there is no processing to describe, and the output is the
+        // pre-dynamics audio: a "what it did" table there would be a table of
+        // nothing, which the model would read as the move having failed.
+        check (! off.content.contains ("Dynamics did this:"),
+               "switching it off reports no dynamics measurement, having done none");
 
         check (describeCurrentSettings (eq.context()).contains ("Dynamics: off"),
                "and the settings say so again");
@@ -465,20 +489,22 @@ int main()
             threshold and a ratio say what the processor would do to a level, and
             only the measurement says what it did to this audio.
         */
-        check (! output.content.contains ("Dynamics:"),
-               "a switched-off processor reports no gain change, rather than zero dB of one");
+        check (! output.content.contains ("Dynamics did this:"),
+               "a switched-off processor reports nothing, rather than zero dB of something");
 
         eq.dynamics.enabled = true;
 
         const auto working = executeTool ("get_analysis", juce::var(), eq.context());
 
-        check (working.content.contains ("Dynamics:") && working.content.contains ("-3.0 dB average"),
-               "with it on, the output measurement says how much gain it is moving");
+        check (working.content.contains ("Dynamics did this:") && working.content.contains ("PSR"),
+               "with it on, the output measurement says what the processing did to the signal");
+        check (working.content.contains ("range") && working.content.contains ("LU"),
+               "including the loudness range either side of it, which is the evenness question");
         check (working.content.contains ("40% of the window"),
-               "and how much of the window it was working over");
+               "with the gain change kept as one supporting number");
 
         check (! executeTool ("get_analysis", juce::JSON::parse (R"({"where": "input"})"), eq.context())
-                    .content.contains ("Dynamics:"),
+                    .content.contains ("Dynamics did this:"),
                "which is said at the output only - the other points are before it");
 
         eq.audioCaptured = false;

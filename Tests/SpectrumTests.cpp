@@ -99,6 +99,27 @@ namespace
         return buffer;
     }
 
+    /** A tone that steps between a loud half and a quiet one every `sectionSeconds`.
+
+        The only material here with a loudness range worth measuring. A signal that
+        repeats identically has none however percussive it is, because every
+        three-second block is as loud as every other - which is exactly the thing
+        LRA is for and crest factor cannot see.
+    */
+    juce::AudioBuffer<float> makeSteppedTone (double seconds, double sectionSeconds, float stepDb)
+    {
+        auto buffer = makeSine (1000.0, 0.5, seconds);
+
+        const auto sectionLength = static_cast<int> (sectionSeconds * sampleRate);
+
+        for (int start = 0; start < buffer.getNumSamples(); start += sectionLength)
+            if ((start / sectionLength) % 2 == 1)
+                buffer.applyGain (start, juce::jmin (sectionLength, buffer.getNumSamples() - start),
+                                  juce::Decibels::decibelsToGain (-stepDb));
+
+        return buffer;
+    }
+
     /** The display band whose centre is closest to a frequency. */
     int nearestBand (float frequency)
     {
@@ -331,6 +352,106 @@ int main()
 
         checkClose (analysis.peakDb[band] - analysis.averageDb[band], 0.0, 1.0,
                     "a steady tone's peak and average agree");
+    }
+
+    // --- PLR, PSR and loudness range ---------------------------------------
+    {
+        /*
+            These three are what the agent is told about dynamics, and what the
+            dynamics telemetry compares before against after. They decide whether
+            the model reads a compression move as having worked, so a wrong one is
+            not a wrong number on a screen - it is the model concluding the
+            opposite of what happened and moving again in the wrong direction.
+
+            Every assertion here is against a signal whose answer is known from
+            arithmetic rather than from a previous run of this code.
+        */
+        const auto tone = measureLoudness (makeSine (1000.0, 0.5, 20.0), sampleRate);
+
+        check (tone.valid, "a twenty second window is measurable");
+
+        /*
+            A sine's crest is 3 dB, and PLR reads 3 dB less than that, because
+            BS.1770 sums the two channel powers and adds 3 dB to the loudness while
+            the sample peak stays where it is. That is the standard's own arithmetic
+            and every PSR meter behaves this way; it is asserted rather than
+            corrected so that nobody later "fixes" it into disagreeing with them.
+        */
+        checkClose (tone.plrDb, 0.0, 0.6, "a dual-mono sine's PLR is its crest less the channel sum");
+        checkClose (tone.psrDb, tone.plrDb, 0.6, "and a signal that never changes reads the same short-term");
+
+        check (tone.hasRange, "twenty seconds is enough blocks for a range");
+        check (tone.loudnessRangeLu < 0.5f, "and a level that never moves has none");
+
+        //--- the level-blind part ---------------------------------------------
+        /*
+            The descriptors describe shape, not level: turning the whole window
+            down moves the loudness and must leave the other three alone. This is
+            what lets a before-and-after pair mean anything, since makeup gain
+            changes the level of every after.
+        */
+        auto quieter = makeSine (1000.0, 0.5, 20.0);
+        quieter.applyGain (juce::Decibels::decibelsToGain (-6.0f));
+
+        const auto quiet = measureLoudness (quieter, sampleRate);
+
+        checkClose (quiet.loudnessLufs - tone.loudnessLufs, -6.02, 0.3,
+                    "6 dB off the window is 6 dB off the loudness");
+        checkClose (quiet.psrDb, tone.psrDb, 0.2, "but the PSR is unchanged - it is a shape, not a level");
+
+        //--- what a compressor is actually asked to change ---------------------
+        /*
+            Twenty seconds stepping between a loud and a quiet half 12 dB apart.
+            Sorted, the eighteen short-term blocks are six quiet, six spanning the
+            step and six loud, so the 10th percentile lands in the quiet group and
+            the 95th in the loud one: the range is the step.
+        */
+        const auto stepped = measureLoudness (makeSteppedTone (20.0, 5.0, 12.0f), sampleRate);
+
+        check (stepped.hasRange, "a window that changes level has a range");
+        checkClose (stepped.loudnessRangeLu, 12.0, 2.5,
+                    "and it measures the step between the loud and quiet parts");
+
+        //--- PSR separates a transient from a drone ---------------------------
+        const auto clicks = measureLoudness (makeClicks (4.0, 20.0), sampleRate);
+
+        check (clicks.psrDb > 10.0f, "hits with decays read a wide PSR");
+        check (clicks.psrDb > stepped.psrDb + 6.0f,
+               "far wider than a tone, which is the distinction the number exists to make");
+
+        //--- a range is not reported unless it means something ------------------
+        /*
+            Percentiles over a handful of blocks describe the sample rather than
+            the material, so below six blocks the range is withheld rather than
+            guessed. A number the model cannot trust is worse than a gap: it would
+            reason from it exactly as confidently.
+        */
+        const auto brief = measureLoudness (makeSine (1000.0, 0.5, 5.0), sampleRate);
+
+        check (brief.valid, "five seconds still measures a loudness and a PSR");
+        check (! brief.hasRange, "but three blocks is not a population, so no range is claimed");
+
+        const auto tiny = measureLoudness (makeSine (1000.0, 0.5, 2.0), sampleRate);
+
+        check (tiny.valid && tiny.psrDb == 0.0f && ! tiny.hasRange,
+               "and under one short-term block there is no short-term anything");
+
+        juce::AudioBuffer<float> silence (2, static_cast<int> (sampleRate * 5.0));
+        silence.clear();
+
+        check (! measureLoudness (silence, sampleRate).valid,
+               "silence is not a measurement here either");
+
+        //--- one measurement, not two ------------------------------------------
+        /*
+            analyseWindow reports the integrated loudness from this same call
+            rather than K-weighting the window a second time of its own. The two
+            used to be separate code paths for one number, which is two numbers
+            that can drift.
+        */
+        checkClose (analyseWindow (makeSine (1000.0, 0.5, 20.0), sampleRate).loudnessLufs,
+                    tone.loudnessLufs, 0.001,
+                    "the window analysis and the descriptors report one loudness, not two");
     }
 
     // --- The ten octave bands the model is actually told about --------------

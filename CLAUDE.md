@@ -140,6 +140,16 @@ switched-off compressor would change nothing, report success and leave the model
 it worked — the same silent no-op a zero-gain EQ move would be. Sending `enabled: false`
 explicitly still switches it off.
 
+**A dynamics move hands back its own output measurement.** `executeAdjustDynamics` appends a
+fresh `output` analysis to its result rather than waiting to be asked, and the tool
+description says so. Two reasons. The cheap one is rounds: set-then-check used two API round
+trips where the second carried no new instruction, and rounds are budgeted. The one that
+matters is that a check the model has to remember to make is a check it sometimes skips, and
+then a threshold set above everything that played gets reported as a job done. Only while
+the processor is on — switched off, the output *is* the pre-dynamics audio, and a
+"what it did" table there would describe nothing. The label comes from `measurementLabel`
+like every other, so this cannot drift from what `get_analysis` calls the same point.
+
 **One gain law, four quadrants.** `acts_on` plus a ratio that may fall either side of 1:1
 turns the same processor into a compressor, an expander, a gate, an upward compressor or an
 upward expander - there is no mode switch and no second module. Three things follow that
@@ -197,6 +207,28 @@ reject a transcript whose last assistant turn has a `tool_use` nobody answered, 
 only way out. `ChatAgent::closeUnansweredToolCalls` answers them before the round cap stops
 the loop. Any new early return that happens *after* the assistant turn is pushed has to do
 the same.
+
+**Running out of tool rounds is not an error, and must not be reported as one.** The cap
+used to `fail` the turn, which was the wrong ending: `executeTool` applies each move as it
+goes, so by the time the cap is reached the curve has already moved and the user was shown
+an error over it - the plugin did the work and then refused to say what it was. Nothing has
+gone wrong at that point; the model is iterating, which is what it was asked to do, and has
+simply run out of budget for it. `ChatAgent::requestWrapUp` therefore closes the outstanding
+`tool_use` blocks with an instruction to answer, sets `wrappingUp`, and re-sends **with the
+tools omitted** so there is nothing left to do but write the reply. Both wires drop the
+field when it is not an array. It costs one cache write, since tools are the first block of
+the cached prefix. A tool call arriving anyway means the provider ignored the omission, and
+that is the only case that still fails.
+
+`maximumToolRounds` is therefore how much searching gets paid for, not a correctness bound.
+It is 8, and a turn only spends what it asks for, so headroom costs nothing while a shortage
+costs a half-finished move.
+
+The catch is that the wrap-up ends a capped turn with a *fluent reply*, which reads exactly
+like a turn that finished on its own. So `ChatAgent` exposes `getToolRoundsUsed()` and
+`wasStoppedAtRoundCap()`, and `CalibrationProbe` prints both per run and totals the
+run-outs — otherwise a cap set too low is invisible, and the only symptom is a model that
+quietly stops halfway.
 
 **A measurement names the point in the chain it was taken at, and nothing writes that
 label by hand.** There are three points - `input`, `preDynamics`, `output` - and all of
@@ -326,14 +358,42 @@ both.
 Step 6, dynamics telemetry, is in. `get_analysis` takes three points rather than two -
 `input`, `pre_dynamics`, `output` - and the per-turn context now carries the **output**,
 the whole chain, rather than a pre-dynamics table the model could not see its own
-compression in. An output measurement carries what the processor did over the window:
-average gain change, peak, and how much of the window it moved the gain at all. That last
-number is the one that catches a threshold set above everything that played.
+compression in.
+
+**The dynamics telemetry says what the signal became, not how hard the processor pushed.**
+An output measurement carries PSR, loudness and loudness range measured *either side* of
+the dynamics pass, plus the deepest gain change and how much of the window the processor
+was working over. Gain reduction on its own describes the processor and never whether the
+result got more even, which is the question compression exists to answer - and on
+percussive material a correct setting shows a tiny one, because catching the peak tips is
+exactly what "punchier" asks for. The working-percentage is what still catches a threshold
+set above everything that played.
+
+The descriptors are the standard ones (`dsp::LoudnessDescriptors`) rather than invented, so
+they carry published thresholds the model can reason against instead of bare decibels: PSR
+above about 8 dB is intact, 5 or 6 and below is squashed; LRA is EBU R128's gated 10th-to-
+95th percentile spread. A range is **withheld below six short-term blocks** - about eight
+seconds - because percentiles over fewer describe the sample rather than the material, and
+a number the model cannot trust is worse than a gap. Before and after are both reported or
+neither, since a range that exists on one side only would read as the processor having
+removed it.
+
+`measureLoudness` is the one place any of this is computed. `analyseWindow` takes its
+integrated loudness from that call rather than K-weighting the window again, because two
+code paths for one number is two numbers that can drift - and it filtered the whole window
+twice to get them.
 
 The pass runs the real `CompressorModule` over the captured audio in five-millisecond
 blocks - the module's meter is per block, so the block length is the resolution of the
 statistics - with the settings applied *before* `prepare`, for the parameter-glide reason
 above.
+
+**Dual-mono material reads about 3 dB less PSR than real stereo.** BS.1770 sums the two
+channel powers and adds 3 dB to the loudness while the sample peak stays put, so a
+perfectly correlated signal reads its crest less 3. That is the standard's own arithmetic
+and every PSR meter behaves this way - but the synthetic material in `CalibrationProbe` is
+dual mono, so its PSR sits at the pessimistic end of the range real stereo occupies. Allow
+for it when calibrating "squashed" against the 5-to-6 dB threshold.
 
 **Auto-gain is measured, not estimated.** `applyAutoGain` sets the trim to the loudness
 difference between the input and the output of the chain, both K-weighted, over the newest
