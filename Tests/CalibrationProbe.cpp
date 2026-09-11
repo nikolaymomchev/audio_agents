@@ -551,6 +551,26 @@ namespace
 //==============================================================================
 int main (int argc, char* argv[])
 {
+    /*
+        Unbuffered, because this program's output is watched while it runs.
+
+        printf to a terminal is line-buffered and to a pipe or a file is
+        block-buffered, so redirecting a run - which is the normal way to keep one,
+        since it costs money and takes ten minutes - hid every line until the
+        buffer filled or the program exited. A probe that prints nothing for ten
+        minutes cannot be told from a hung one, and the run-by-run trace exists
+        precisely so a long run can be read as it goes.
+
+        _IONBF rather than _IOLBF, for two MSVC reasons. _IOLBF is accepted and
+        then treated as full buffering, so it would not have line-buffered
+        anything; and _IOLBF requires 2 <= size <= INT_MAX, so passing 0 trips the
+        invalid-parameter handler - which in a Debug build is a modal assertion
+        dialog that blocks the run until somebody clicks it. _IONBF is defined to
+        ignore both the buffer and the size. A few dozen lines of output cannot
+        care about the syscalls.
+    */
+    setvbuf (stdout, nullptr, _IONBF, 0);
+
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     juce::StringArray args;

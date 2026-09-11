@@ -119,6 +119,12 @@ namespace
 //==============================================================================
 int main (int argc, char* argv[])
 {
+    // Unbuffered for the same reason CalibrationProbe is: a redirected run
+    // otherwise shows nothing until the program exits, and a turn that is waiting
+    // on a provider looks identical to one that has hung. _IONBF is the mode that
+    // is valid with a null buffer and a zero size on MSVC - see the note there.
+    setvbuf (stdout, nullptr, _IONBF, 0);
+
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     juce::StringArray args;
