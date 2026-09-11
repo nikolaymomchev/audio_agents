@@ -306,9 +306,26 @@ flowing (monitored input, previewed clip, audition paths, and JUCE's own standal
 which never sets `isPlaying` at all), and a level gate on its own would miss a fade-in too
 quiet to trip the threshold.
 
-Step 6 is calibration, which needs ears rather than tests: does the model reach for the
-spectrum when it should, and does "the mud" line up with what the table calls 250 Hz? Run
-live turns through ChatProbe.
+Step 6 is calibration, and the measurable two thirds of it now has an answer. `CalibrationProbe --runs 5`
+scores 34/35, and the EQ vocabulary is dead steady: "cut the mud" lands on -3.0 dB at 300 Hz
+on five runs out of five, "bring 3k down a bit" on -2.0 dB at 3500 Hz on five out of five -
+inside the vocabulary table's 1.5-to-2.5 dB reading of "a bit". Whether those moves *sound*
+right is the third that still needs a mixer.
+
+**The loudness range is the test for evening out, and for nothing else.** Compressing a
+percussive part hard *raises* it, because lifting the floor between the hits makes the quiet
+moments louder relative to nothing - every `squash` run measures +0.2 to +0.5 LU. A prompt
+rule that said "a range that has not come down means it did not work" therefore sent one run
+chasing an impossible number for nine rounds until the cap stopped it. The rule is now
+explicitly scoped to evening-out requests, and says outright that density and punch requests
+should expect the range to rise.
+
+**PSR rises under extreme compression, which is arithmetically right and a poor "did I
+squash it" signal.** A fast limiter still passes the first millisecond of a transient, so it
+takes far more off the average than off the peak, and peak-minus-loudness grows: one run at
+10:1 above a -42 dB threshold read PSR +13.1. So the published "5 or 6 and below is squashed"
+threshold does not transfer to heavily limited transient material. Judge those moves by gain
+reduction and window coverage instead.
 
 Stage 4 (the compressor) is through steps 1 to 6 of seven - see `STAGE4.md` - and the
 compressor grew past what that plan describes: it is now a general **dynamics processor**.

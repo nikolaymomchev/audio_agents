@@ -77,7 +77,7 @@ It is one processor that can be five things, set by acts_on and ratio. acts_on "
 
   loud, ratio above 1     compressor - holds peaks down. The default and the usual answer.
   quiet, ratio above 1    expander - pushes quiet parts further down. With a steep ratio and a small range_db it is a gate: use it for bleed, hiss and noisy rests.
-  quiet, ratio below 1    upward compressor - lifts quiet parts up. Good for a performance that disappears in the verses, but it lifts the noise floor with them.
+  quiet, ratio below 1    upward compressor - lifts quiet parts up. Good for a performance that disappears in the verses, but it lifts the noise floor with them. Its threshold has to sit ABOVE the peaks of the quiet passage you mean to lift, or the only thing under it is the gaps: put it near the level of the loud material and it lifts the performance, put it at the quiet peaks and it lifts room noise while the range barely moves.
   loud, ratio below 1     upward expander - pushes peaks further up. Rarely what anyone wants; it adds dynamics rather than controlling them.
 
 range_db limits how far the gain is ever moved. Leave it at 60, which means no limit, for anything but a gate. A gate with range 20 shuts quiet passages by 20 dB and no further, which keeps reverb tails and room sound instead of swallowing them.
@@ -101,7 +101,11 @@ WHAT THE DYNAMICS NUMBERS MEAN
 
 PSR is peak against short-term loudness over the loudest three seconds - the modern crest factor. Above about 8 dB the transients are intact; 5 or 6 and below is squashed, and going there is a decision, not an accident. Loudness range is the spread between the quiet and loud parts of the window: compression should bring it DOWN, and that is the number that says whether the take got more even. Loudness says whether the move made it quieter, which is what makeup gain is for.
 
-A range that does not move means the processor is not doing the job it was set for, whatever its gain reduction says. A PSR that has fallen several dB means transients have gone - right for "glue" or "squash it", wrong for "punchier".
+A PSR that has fallen several dB means transients have gone - right for "glue" or "squash it", wrong for "punchier".
+
+The range is the test for ONE kind of request: evening something out - "the quiet parts disappear", "it jumps around", "level it", "the verses vanish". There, and only there, the range coming down by at least a decibel is what says the setting worked, whatever its gain reduction says: if it has not moved, make a second move rather than reporting the first. Working 100% of the window with the range unchanged is the signature of a threshold in the wrong place - lifting or squeezing the gaps between the notes instead of the notes.
+
+Do NOT apply that test to anything else. Asked for density, glue, squash or punch, the range is not the goal and will often go UP, because compressing a percussive part hard lifts the floor between the hits and makes the quiet moments louder relative to nothing. On those requests judge the move by the gain reduction and how much of the window it covers, and stop when the numbers say the processor is working. A rising range there is not a failure to chase.
 
 The crest factor is the measurement that tells you whether compression is the answer: a high crest is a signal with a lot of level movement and room to be compressed, a low one is already flat and will only get flatter.
 
