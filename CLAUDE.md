@@ -405,12 +405,26 @@ blocks - the module's meter is per block, so the block length is the resolution 
 statistics - with the settings applied *before* `prepare`, for the parameter-glide reason
 above.
 
-**Dual-mono material reads about 3 dB less PSR than real stereo.** BS.1770 sums the two
-channel powers and adds 3 dB to the loudness while the sample peak stays put, so a
-perfectly correlated signal reads its crest less 3. That is the standard's own arithmetic
-and every PSR meter behaves this way - but the synthetic material in `CalibrationProbe` is
-dual mono, so its PSR sits at the pessimistic end of the range real stereo occupies. Allow
-for it when calibrating "squashed" against the 5-to-6 dB threshold.
+**Crest, PLR and PSR are one scale, and the scale is not the textbook one.** All three come
+from `measureLoudness`, off the same max-across-channels peak and the same unit-weight
+channel sum; crest differs from PLR only in not being K-weighted. BS.1770's channel sum
+adds 3 dB to the level of a correlated pair while the sample peak stays put, so **a sine
+reads 0 dB of crest here, not 3.01** - and `SpectrumTests` asserts exactly that so nobody
+"corrects" it back.
+
+That is deliberate, and it fixed a real defect. Crest used to be measured off the mono
+mixdown `(L+R)/2` while PLR and PSR were measured off the two-channel sum: two numbers on
+two scales, printed in one table, about 3 dB apart on correlated material and *further*
+apart on decorrelated material, since averaging two channels drops the RMS more than it
+drops the peak. The prompt tells the model a high crest means room to compress and hands it
+PSR with published thresholds, so it was being invited to reason across scales that did not
+line up. They now agree within about 2 dB on every `CalibrationProbe` material, the
+remainder being that PSR uses the loudest three seconds where crest uses the whole window.
+
+The consequence to remember: **crest here is comparative, not checkable against published
+figures.** PSR is the one carrying thresholds. The `hearing:` line's thresholds in
+`Analysis.cpp` came down from 10 and 6 to 7 and 3 when this changed, for the same 3 dB
+reason - if the crest convention ever moves again, those move with it.
 
 **Auto-gain is measured, not estimated.** `applyAutoGain` sets the trim to the loudness
 difference between the input and the output of the chain, both K-weighted, over the newest

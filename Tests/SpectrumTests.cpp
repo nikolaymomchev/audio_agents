@@ -339,7 +339,18 @@ int main()
         // Dual mono at 0.5 amplitude: -9.03 dBFS per channel, and BS.1770 sums the
         // channel powers, which is 3 dB more. K-weighting is near flat at 1 kHz.
         checkClose (analysis.loudnessLufs, -6.0, 0.8, "a 1 kHz sine reads its own level in LUFS");
-        checkClose (analysis.crestDb, 3.01, 0.4, "and a sine's crest factor is 3 dB");
+        /*
+            Zero, not the textbook 3 dB, and deliberately: the crest is measured
+            off the same max-across-channels peak and the same unit-weight channel
+            sum as PLR and PSR, so that the three are on one scale. BS.1770's
+            channel sum adds 3 dB to the level of a correlated pair while the peak
+            stays put, which is exactly the 3 dB the textbook figure does not
+            include. The number is for comparing material, not for checking
+            against published values - PSR is the one carrying thresholds.
+        */
+        checkClose (analysis.crestDb, 0.0, 0.4, "a sine's crest sits at the channel-summed zero");
+        checkClose (analysis.crestDb, analysis.plrDb, 1.0,
+                    "and crest and PLR agree on a signal K-weighting barely touches");
         check (analysis.transientsPerSecond < 0.5, "a steady tone has no transients");
 
         const auto quieter = analyseWindow (makeSine (1000.0, 0.25, 4.0), sampleRate);
@@ -371,13 +382,14 @@ int main()
         check (tone.valid, "a twenty second window is measurable");
 
         /*
-            A sine's crest is 3 dB, and PLR reads 3 dB less than that, because
-            BS.1770 sums the two channel powers and adds 3 dB to the loudness while
-            the sample peak stays where it is. That is the standard's own arithmetic
-            and every PSR meter behaves this way; it is asserted rather than
-            corrected so that nobody later "fixes" it into disagreeing with them.
+            Zero for a sine. BS.1770 sums the two channel powers and adds 3 dB to
+            the loudness while the sample peak stays where it is, so a correlated
+            pair reads 3 dB below the textbook crest. That is the standard's own
+            arithmetic and every PSR meter behaves this way; it is asserted rather
+            than corrected so that nobody later "fixes" it into disagreeing with
+            them.
         */
-        checkClose (tone.plrDb, 0.0, 0.6, "a dual-mono sine's PLR is its crest less the channel sum");
+        checkClose (tone.plrDb, 0.0, 0.6, "a dual-mono sine's PLR sits at zero, not at its textbook crest");
         checkClose (tone.psrDb, tone.plrDb, 0.6, "and a signal that never changes reads the same short-term");
 
         check (tone.hasRange, "twenty seconds is enough blocks for a range");
@@ -531,7 +543,10 @@ int main()
 
         checkClose (analysis.transientsPerSecond, 4.0, 1.0,
                     "four hits a second are counted as four a second");
-        check (analysis.crestDb > 12.0, "and a hit-and-decay reads a wide crest");
+        // 9 rather than 12: the same 3 dB the channel sum takes off every
+        // correlated signal's crest. What matters is that bursts still read far
+        // wider than the steady tone above, which sits near zero.
+        check (analysis.crestDb > 9.0, "and a hit-and-decay reads a wide crest");
 
         // Bursts are exactly the case one number per band cannot describe.
         const auto band = nearestBand (200.0f);

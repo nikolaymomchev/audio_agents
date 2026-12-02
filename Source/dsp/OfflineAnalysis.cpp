@@ -155,6 +155,30 @@ LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>& buffer, dou
     descriptors.plrDb        = descriptors.peakDbFs - descriptors.loudnessLufs;
     descriptors.valid        = true;
 
+    /*
+        Crest, from the same peak and the same channel sum - the only difference
+        from PLR above is the absence of K-weighting. Measured here rather than
+        off a mono mixdown so that the two cannot sit on different scales; see
+        LoudnessDescriptors.
+    */
+    {
+        double unweightedPower = 0.0;
+
+        for (int channel = 0; channel < numChannels; ++channel)
+        {
+            const auto* samples = buffer.getReadPointer (channel);
+
+            for (int i = 0; i < numSamples; ++i)
+                unweightedPower += static_cast<double> (samples[i]) * samples[i];
+        }
+
+        unweightedPower /= static_cast<double> (numSamples);
+
+        descriptors.crestDb = unweightedPower > 1.0e-12
+                                ? static_cast<float> (descriptors.peakDbFs - 10.0 * std::log10 (unweightedPower))
+                                : 0.0f;
+    }
+
     //--- short-term blocks ----------------------------------------------------
     /*
         Three seconds, stepped by one, which is what "short-term" means in R128 and
@@ -276,24 +300,26 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
 
     const auto mono = toMono (buffer);
 
-    //--- level, crest ---------------------------------------------------------
-    double sumOfSquares = 0.0;
-    float  peak         = 0.0f;
-
-    for (const auto sample : mono)
+    /*
+        The silence gate, off the mono mixdown that the spectrum and the transient
+        count use anyway. Nothing below this is worth describing, and every
+        measurement past this point assumes it has passed.
+    */
     {
-        sumOfSquares += static_cast<double> (sample) * sample;
-        peak = std::max (peak, std::abs (sample));
+        double sumOfSquares = 0.0;
+        float  peak         = 0.0f;
+
+        for (const auto sample : mono)
+        {
+            sumOfSquares += static_cast<double> (sample) * sample;
+            peak = std::max (peak, std::abs (sample));
+        }
+
+        if (sumOfSquares / numSamples <= 1.0e-12 || peak <= 1.0e-6f)
+            return analysis;
     }
 
-    const auto meanSquare = sumOfSquares / numSamples;
-
-    if (meanSquare <= 1.0e-12 || peak <= 1.0e-6f)
-        return analysis;    // silence: nothing here is worth describing
-
-    analysis.crestDb = 20.0f * std::log10 (peak) - toDecibels (meanSquare, -200.0f);
-
-    //--- loudness -------------------------------------------------------------
+    //--- level, crest and loudness --------------------------------------------
     /*
         One K-weighting pass, not two. The integrated loudness here and the
         descriptors the dynamics telemetry compares before against after are the
@@ -308,6 +334,7 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
     if (const auto descriptors = measureLoudness (buffer, sampleRate); descriptors.valid)
     {
         analysis.loudnessLufs     = std::max (descriptors.loudnessLufs, WindowAnalysis::silenceLufs);
+        analysis.crestDb          = descriptors.crestDb;
         analysis.plrDb            = descriptors.plrDb;
         analysis.psrDb            = descriptors.psrDb;
         analysis.loudnessRangeLu  = descriptors.loudnessRangeLu;

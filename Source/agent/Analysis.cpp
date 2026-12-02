@@ -221,9 +221,15 @@ juce::String describeCharacter (const AnalysisSnapshot& snapshot)
 
     //--- what the level is doing over time ------------------------------------
     {
-        if (snapshot.transientsPerSecond > 2.0f && snapshot.crestDb > 10.0f)
+        /*
+            Both thresholds dropped by 3 dB when the crest moved onto the same
+            channel-summed footing as PLR and PSR: the number means the same thing
+            about the material, it just reads about 3 dB lower on correlated
+            audio. These were 10 and 6 against the old mono-mixdown crest.
+        */
+        if (snapshot.transientsPerSecond > 2.0f && snapshot.crestDb > 7.0f)
             parts.add ("percussive, " + formatOneDecimal (snapshot.transientsPerSecond) + " hits/s");
-        else if (snapshot.crestDb < 6.0f)
+        else if (snapshot.crestDb < 3.0f)
             parts.add ("dense, little dynamic range");
         else if (snapshot.transientsPerSecond < 0.5f)
             parts.add ("sustained");

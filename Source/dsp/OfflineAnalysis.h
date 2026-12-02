@@ -119,6 +119,23 @@ struct LoudnessDescriptors
     float plrDb         = 0.0f;
     float psrDb         = 0.0f;
 
+    /** Peak to RMS, on the same footing as the three above: the same
+        max-across-channels peak and the same unit-weight channel sum, differing
+        from PLR only in that it is not K-weighted.
+
+        It used to be measured off a mono mixdown while PLR and PSR were measured
+        off the two-channel sum, which made them two numbers on two scales that
+        looked comparable and were not - about 3 dB apart on correlated material
+        and further apart on decorrelated material, since averaging two channels
+        drops the RMS more than it drops the peak. The model was told a crest and
+        a PSR in one table and invited to reason across both.
+
+        The cost of agreement is that a sine no longer reads the textbook 3 dB -
+        the channel sum puts it at 0 - so this is a comparative number, not one
+        to check against published figures. PSR is the one carrying thresholds.
+    */
+    float crestDb       = 0.0f;
+
     /** Percentiles need a population. EBU had to publish a supplement for short
         programmes for exactly this reason, so a range measured over a handful of
         blocks is not reported at all rather than reported badly.
