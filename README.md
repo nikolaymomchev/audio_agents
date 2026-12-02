@@ -145,11 +145,13 @@ comparison, and reconciling the two is open work.
 
 ## Licence
 
-The code in this repository is the author's own; JUCE is fetched at configure time and
-carries [its own licence](https://juce.com/get-juce/) (AGPLv3 or commercial — the free
-Starter tier permits closed-source distribution under a revenue threshold). **No licence
-has been chosen for this repository yet**, which means default copyright applies: ask
-before reusing.
+The source in this repository is [MIT](LICENSE).
+
+That covers this code only. JUCE is **not** included here — CMake fetches it at configure
+time — and it carries [its own licence](https://juce.com/get-juce/): AGPLv3 or commercial,
+with a free Starter tier that permits closed-source distribution under a revenue
+threshold. Building or shipping anything containing JUCE is subject to whichever of those
+you accept, independently of the MIT licence on this code.
 
 Keys are stored in `%APPDATA%\audio_agents\audio_agents.settings` and deliberately never
 enter the plugin's saved state, because plugin state goes into the DAW project file and
