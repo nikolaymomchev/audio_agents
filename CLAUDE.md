@@ -429,7 +429,29 @@ so this cost no field on `ContentBlock` and no state-format change, which is wha
 previously assumed to need. A chip that belongs to neither module - a bypass, or a reset
 that cleared both - is not clickable rather than picking one arbitrarily.
 
-**Still to do in stage 4:** step 7, calibration, which needs ears rather than tests: run
-live turns through ChatProbe and see whether "punchy", "glue", "tighter" and "squash it"
-land on the same settings twice. Stage 3's step 6 is the same job for the spectrum
-vocabulary and should happen in the same session.
+**Stage 4 step 7 and stage 3 step 6 - calibration - are done as far as tests can take
+them.** `CalibrationProbe --runs 5` scores 34/35 across seven cases. The EQ vocabulary is
+steady to the decibel on repeated runs; the dynamics vocabulary lands in the right quadrant
+every time with a threshold spread of a few dB. What is *not* answered is whether the moves
+sound right, which needs a mixer and is the third of the job no probe can do.
+
+**Still open, in priority order:**
+
+- **`range_db` is not landing on gates.** One `gate` run pulled -49.7 dB and swallowed the
+  tails. The prompt advises `range 20` for a gate so reverb and room survive; the model
+  ignores it. Measurable today, no new DSP.
+- **PSR is misleading on heavily limited material** - see the note above. The model is
+  handed a number whose published thresholds do not hold in the region it is being used in.
+  Either scope it in the prompt or tell the model when not to trust it.
+- **Masking.** The plugin hears one channel, so it cannot see the problem a mixer actually
+  solves. iZotope's Masking Meter is the only shipping psychoacoustic model
+  (loudness-loss, AES 141 paper 9646); Trackspacer is 32-band spectral subtraction off a
+  sidechain. Either needs the other signal: a host sidechain bus for one masker, or
+  cross-instance communication for a whole mix. VST3 sanctions neither between instances -
+  `IConnectionPoint` is processor-to-controller within one instance only.
+- **The vocabulary table is intuition.** QMUL's SAFE project published 1679 EQ transforms
+  from 263 engineers, with *warm / bass / boom / box* clustering as a boost near 500 Hz
+  plus HF rolloff. The probe puts "mud" at 300 Hz. Worth reconciling, though the dataset
+  host is currently dead and only the plugin source survives on GitHub.
+- pluginval, and host verification of automation, session reload and bus negotiation -
+  deferred deliberately since stage 1.

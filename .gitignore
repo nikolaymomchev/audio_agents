@@ -11,3 +11,35 @@ out/
 *.VC.db
 *.VC.opendb
 CMakeUserPresets.json
+
+# Local Claude Code state: permissions and machine-specific settings.
+# The agent definitions in .claude/agents/ are deliberately tracked.
+.claude/settings.local.json
+
+# Secrets. Keys live in %APPDATA%\audio_agents\audio_agents.settings and must
+# never enter the repository - see ApiKeyStore and the note in CLAUDE.md.
+*.settings
+.env
+.env.*
+*.key
+*.pem
+secrets.json
+
+# Audio and datasets. CalibrationProbe synthesises its material from a fixed
+# seed precisely so none of this is needed: a run is reproducible and the
+# repository carries no audio.
+*.wav
+*.aif
+*.aiff
+*.flac
+*.mp3
+*.ogg
+*.m4a
+datasets/
+*.npz
+*.npy
+*.pkl
+
+# Build and tooling leftovers
+*.log
+Testing/
