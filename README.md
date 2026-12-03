@@ -45,7 +45,7 @@ and the loudness range moving 0.6 LU. One line of prompt guidance took that case
 
 ## Build
 
-Windows/MSVC is the developed platform. JUCE 8.0.4 is pinned and fetched by CMake.
+Windows/MSVC is the developed platform; macOS builds too. JUCE 8.0.4 is pinned and fetched by CMake.
 
 ```
 cmake -B build -G "Visual Studio 17 2022" -A x64
@@ -55,6 +55,18 @@ ctest --test-dir build -C Debug
 
 The VST3 installs to `%LOCALAPPDATA%\Programs\Common\VST3` rather than the JUCE default
 under `Program Files`, which needs elevation.
+
+macOS builds unchanged with the Command Line Tools:
+
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j8
+ctest --test-dir build
+```
+
+The VST3 goes to `~/Library/Audio/Plug-Ins/VST3`, the standalone to
+`build/AudioAgents_artefacts/Release/Standalone/`. Pass `-DAUDIO_AGENTS_VST3_COPY_DIR=...`
+if your DAW scans somewhere else.
 
 Suites: `BiquadTests`, `EqTests`, `SpectrumTests`, `CompressorTests`, `AgentTests` — all
 offline, no key, no network, registered with ctest.

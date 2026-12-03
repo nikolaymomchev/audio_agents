@@ -171,17 +171,18 @@ juce::var toolDefinitions()
             "user names a frequency; otherwise leave it out and let the region decide."));
 
         moveObject->setProperty ("shape", enumProperty (
-            { "bell", "low_shelf", "high_shelf", "high_pass", "low_pass" },
-            "Filter shape. Use a shelf at the extremes and a bell in between."));
+            { "bell", "low_shelf", "high_shelf", "high_pass", "low_pass", "notch" },
+            "Filter shape. Use a shelf at the extremes, a bell in between, and a notch "
+            "only for one narrow problem such as hum or a ringing resonance."));
 
         moveObject->setProperty ("gain_db", numberProperty (
             "Change in decibels, ADDED to whatever is already there. Range -12 to 12; "
-            "anything beyond is clamped. Ignored for high_pass and low_pass."));
+            "anything beyond is clamped. Ignored for high_pass, low_pass and notch."));
 
         moveObject->setProperty ("q", numberProperty (
             "Optional Q, 0.3 to 8. Default 0.7 for tonal shaping, 1.4 for corrective "
             "work, 3 or more only for a named problem frequency. Shelves ignore Q: "
-            "they have a fixed slope."));
+            "they have a fixed slope. A notch is as narrow as its Q, so give it 3 or more."));
 
         juce::var moveSchema = makeSchemaObject (moveProperties, { "region", "shape", "gain_db" });
 
@@ -503,7 +504,7 @@ namespace
         if (! shapeFromName (shapeName, request.shape))
         {
             error = label + "unknown shape \"" + shapeName
-                  + "\". Use bell, low_shelf, high_shelf, high_pass or low_pass.";
+                  + "\". Use bell, low_shelf, high_shelf, high_pass, low_pass or notch.";
             return false;
         }
 
@@ -525,7 +526,7 @@ namespace
             return false;
         }
 
-        if (centreHz > 0.0f)
+        if (! centreVar.isVoid())
         {
             // Clamping is reported rather than done quietly: silently moving a
             // request to 20 kHz teaches the model nothing about why.
@@ -660,6 +661,7 @@ namespace
             if (allocation.isRefusal())
             {
                 applied.add (BandAllocator::describe (allocation));
+                ++rejected;
                 continue;
             }
 
@@ -779,6 +781,7 @@ namespace
         juce::String      error;
 
         auto changedAnything = false;
+        auto anythingGiven   = false;
 
         //--- the parameters ---------------------------------------------------
         const auto read = [&] (const char* key, float lowest, float highest, const juce::String& unit, float& target)
@@ -787,7 +790,7 @@ namespace
                 return;
 
             if (readDynamicsValue (input, key, lowest, highest, unit, target, notes, error))
-                changedAnything = true;
+                changedAnything = anythingGiven = true;
         };
 
         read ("threshold_db",    -60.0f,    0.0f, " dB", state.thresholdDb);
@@ -809,6 +812,7 @@ namespace
             {
                 const auto quiet = requested == "quiet";
 
+                anythingGiven     = true;
                 changedAnything   = changedAnything || quiet != state.actsOnQuiet;
                 state.actsOnQuiet = quiet;
             }
@@ -848,6 +852,7 @@ namespace
         if (! enabledVar.isVoid())
         {
             state.enabled   = static_cast<bool> (enabledVar);
+            anythingGiven   = true;
             changedAnything = changedAnything || state.enabled != wasEnabled;
         }
         else if (changedAnything)
@@ -863,9 +868,19 @@ namespace
         }
 
         if (! changedAnything)
-            return errorResult ("No dynamics parameters were given. Send at least one of "
-                                "acts_on, threshold_db, ratio, attack_ms, release_ms, knee_db, "
-                                "makeup_db, range_db or sidechain_hp_hz.");
+        {
+            if (! anythingGiven)
+                return errorResult ("No dynamics parameters were given. Send at least one of "
+                                    "acts_on, threshold_db, ratio, attack_ms, release_ms, knee_db, "
+                                    "makeup_db, range_db or sidechain_hp_hz.");
+
+            // Something was sent, but it is what the processor already was. Saying
+            // "nothing was given" here sent the model looking for a missing field.
+            return errorResult (juce::String ("Nothing changed: the dynamics processor is already ")
+                                + (state.enabled ? "on" : "off") + " and acting on the "
+                                + (state.actsOnQuiet ? "quiet" : "loud")
+                                + " side. Send a different value, or another parameter.");
+        }
 
         //--- commit -----------------------------------------------------------
         // Same pairing as an EQ move: undo throws the change away, the A/B hold

@@ -22,7 +22,9 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <string>
+#include <vector>
 
 using namespace aa;
 using namespace aa::agent;
@@ -40,6 +42,141 @@ namespace
 
         return count;
     }
+
+    /** The one enabled band, or a default one if there is not exactly one. */
+    BandState theOnlyBand (const BandStates& bands)
+    {
+        if (enabledBandCount (bands) != 1)
+            return {};
+
+        for (const auto& band : bands)
+            if (band.enabled)
+                return band;
+
+        return {};
+    }
+
+    //--- a scripted model, for driving the loop -------------------------------
+    /*
+        Stands in for the HTTP client. Each request is answered by the script,
+        synchronously, with the request kept so a test can look at exactly what
+        the model would have been sent: which turns, whether the tools were
+        attached, where the volatile context landed.
+
+        The reply is computed before the request is stored and the callback is
+        invoked after, because the callback re-enters the loop and the loop calls
+        straight back in here for the next round.
+    */
+    struct ScriptedModel
+    {
+        std::function<Response (const LlmRequest&, int)> script;
+        std::vector<LlmRequest>                          requests;
+
+        ChatAgent::Transport transport()
+        {
+            return [this] (LlmRequest request, LlmClient::Callback callback)
+            {
+                const auto index = static_cast<int> (requests.size());
+                auto       reply = script (request, index);
+
+                requests.push_back (std::move (request));
+                callback (std::move (reply));
+                return true;
+            };
+        }
+    };
+
+    Response textReply (const juce::String& text, int inputTokens = 0, int outputTokens = 0)
+    {
+        Response reply;
+        reply.ok           = true;
+        reply.stopReason   = "end_turn";
+        reply.inputTokens  = inputTokens;
+        reply.outputTokens = outputTokens;
+        reply.content.push_back (ContentBlock::makeText (text));
+        return reply;
+    }
+
+    Response toolReply (std::vector<ContentBlock> blocks)
+    {
+        Response reply;
+        reply.ok         = true;
+        reply.stopReason = "tool_use";
+        reply.content    = std::move (blocks);
+        return reply;
+    }
+
+    Response failedReply (const juce::String& message)
+    {
+        Response reply;
+        reply.ok           = false;
+        reply.errorMessage = message;
+        return reply;
+    }
+
+    /** One +1 dB air move, which folds on repetition: after n of them the shelf
+        reads +n dB, so the number of rounds that actually ran is readable off
+        the fake.
+    */
+    ContentBlock airMove (const juce::String& id)
+    {
+        return ContentBlock::makeToolUse (id, "adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":1}],"rationale":"more air"})"));
+    }
+
+    /** The invariant both wires enforce and getStateInformation would otherwise
+        freeze: every tool_use in an assistant turn is answered by a tool_result
+        in the turn that follows it.
+    */
+    bool everyToolCallIsAnswered (const Transcript& transcript)
+    {
+        for (size_t i = 0; i < transcript.size(); ++i)
+        {
+            const auto& turn = transcript[i];
+
+            if (turn.role != Role::assistant)
+                continue;
+
+            for (const auto& block : turn.content)
+            {
+                if (block.type != ContentBlock::Type::toolUse)
+                    continue;
+
+                bool answered = false;
+
+                if (i + 1 < transcript.size() && transcript[i + 1].role == Role::user)
+                    for (const auto& result : transcript[i + 1].content)
+                        if (result.type == ContentBlock::Type::toolResult && result.toolUseId == block.toolUseId)
+                            answered = true;
+
+                if (! answered)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    bool isToolResultTurn (const Turn& turn)
+    {
+        return ! turn.content.empty() && turn.content.front().type == ContentBlock::Type::toolResult;
+    }
+
+    /** A fresh agent on the one provider that needs no key, so the loop can run
+        without touching the user's key store.
+    */
+    struct LoopFixture
+    {
+        FakeEq        eq;
+        ChatAgent     agent { eq.context() };
+        ScriptedModel model;
+
+        LoopFixture()
+        {
+            agent.setProvider (Provider::ollama);
+            agent.setTransport (model.transport());
+        }
+    };
 }
 
 //==============================================================================
@@ -202,6 +339,85 @@ int main()
         checkEqual (reuse.band, 3, "and it is the one that gets reused");
     }
 
+    //--- The allocator: the edges of the rules --------------------------------
+    {
+        // The fold threshold is a third of an octave. Either side of it is the
+        // difference between "that band grew" and "a second bell appeared".
+        BandStates bands {};
+        bands[3] = { true, dsp::BandType::bell, 1000.0f, 2.0f, 1.0f };
+
+        MoveRequest nearby;
+        nearby.frequencyHz = 1000.0f * std::pow (2.0f, 0.30f);
+        nearby.shape       = dsp::BandType::bell;
+        nearby.gainDb      = 1.0f;
+
+        MoveRequest farther = nearby;
+        farther.frequencyHz = 1000.0f * std::pow (2.0f, 0.40f);
+
+        const auto folded = BandAllocator::allocate (bands, nearby);
+        check (folded.outcome == Allocation::Outcome::folded, "0.3 octaves away folds");
+        checkClose (folded.result.frequencyHz, 1000.0, 0.01,
+                    "and the band keeps its own frequency rather than drifting toward the request");
+        check (BandAllocator::allocate (bands, farther).outcome == Allocation::Outcome::claimed,
+               "0.4 octaves away is a new band");
+
+        // Two candidates inside the window: the nearer one wins.
+        bands[4] = { true, dsp::BandType::bell, 1300.0f, 2.0f, 1.0f };
+        checkEqual (BandAllocator::allocate (bands, nearby).band, 4, "of two bands in range, the nearer one takes the fold");
+
+        // Folding is bounded by the band's own ceiling, not the per-move one.
+        BandStates high {};
+        high[2] = { true, dsp::BandType::bell, 500.0f, 17.0f, 1.0f };
+
+        MoveRequest three;
+        three.frequencyHz = 500.0f;
+        three.shape       = dsp::BandType::bell;
+        three.gainDb      = 3.0f;
+
+        const auto topped = BandAllocator::allocate (high, three);
+        checkClose (topped.result.gainDb, 18.0, 0.01, "a fold stops at the band's 18 dB ceiling");
+        check (! topped.wasClamped, "which is not reported as a per-move clamp, since the move itself was in range");
+
+        // The ceiling cuts both ways.
+        MoveRequest deepCut;
+        deepCut.frequencyHz = 1000.0f;
+        deepCut.shape       = dsp::BandType::bell;
+        deepCut.gainDb      = -40.0f;
+
+        const auto cut = BandAllocator::allocate (BandStates {}, deepCut);
+        check (cut.wasClamped, "an absurd cut is clamped too");
+        checkClose (cut.result.gainDb, -BandAllocator::maximumMoveDb, 0.01, "to minus the per-move ceiling");
+        check (BandAllocator::describe (cut).find ("clamped") != std::string::npos,
+               "and the description says so, so the model learns the limit");
+
+        // A pass filter has no gain: whatever was asked for, the band carries none.
+        MoveRequest highPass;
+        highPass.frequencyHz = 80.0f;
+        highPass.shape       = dsp::BandType::highPass;
+        highPass.gainDb      = 6.0f;
+
+        checkClose (BandAllocator::allocate (BandStates {}, highPass).result.gainDb, 0.0, 1.0e-6,
+                    "a high-pass is allocated with zero gain whatever gain was sent");
+
+        // And a band holding one is never "spare": zero gain says nothing about
+        // whether a cut is audible.
+        BandStates fullWithCut {};
+
+        for (int i = 0; i < dsp::EqModule::numBands; ++i)
+            fullWithCut[static_cast<size_t> (i)] = { true, dsp::BandType::bell,
+                                                     100.0f * static_cast<float> (i + 1), 6.0f, 1.0f };
+
+        fullWithCut[0] = { true, dsp::BandType::highPass, 60.0f, 0.0f, 0.707f };
+
+        MoveRequest bell;
+        bell.frequencyHz = 15000.0f;
+        bell.shape       = dsp::BandType::bell;
+        bell.gainDb      = 3.0f;
+
+        check (BandAllocator::allocate (fullWithCut, bell).isRefusal(),
+               "a high-pass at 0 dB is not reused as if it were doing nothing");
+    }
+
     //--- Tools ----------------------------------------------------------------
     {
         FakeEq eq;
@@ -264,6 +480,225 @@ int main()
         executeTool ("set_bypass", juce::JSON::parse (R"({"bypassed": true})"), eq.context());
         check (eq.bypassed, "set_bypass works");
         check (describeCurrentSettings (eq.context()).contains ("bypassed"), "and the settings summary says so");
+
+        const auto unbypassed = executeTool ("set_bypass", juce::var(), eq.context());
+        check (! eq.bypassed && unbypassed.chipLabel == "bypass off",
+               "set_bypass with no argument un-bypasses rather than erroring");
+    }
+
+    //--- The read-only, undo and reset tools ----------------------------------
+    {
+        FakeEq eq;
+
+        // The settings line is what the model reads every turn, so its shape
+        // matters: a shelf has no Q to report and a bell does.
+        executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":1.5},
+                         {"region":"mud","shape":"bell","gain_db":-2.5,"q":1.4}],"rationale":"x"})"), eq.context());
+
+        const auto settings = describeCurrentSettings (eq.context());
+        check (settings.contains ("high shelf at 13.0 kHz, +1.5 dB") && ! settings.contains ("+1.5 dB, Q"),
+               "a shelf is described without a Q, since it has none");
+        check (settings.contains ("bell at 300 Hz, -2.5 dB, Q 1.40"), "and a bell with its Q");
+
+        const auto read = executeTool ("get_current_settings", juce::var(), eq.context());
+        check (! read.isError && read.content == settings, "get_current_settings returns that same text");
+        check (read.chipLabel.isEmpty() && ! read.changedParameters, "and reading is not a move");
+
+        // Undo, the success path.
+        const auto undone = executeTool ("undo_last_move", juce::var(), eq.context());
+        check (! undone.isError && undone.changedParameters && undone.chipLabel == "undo",
+               "undoing a move is itself a move, with a chip");
+        check (undone.content.startsWith ("Undone") && undone.content.contains ("flat"),
+               "and reports the settings it left behind");
+        checkEqual (enabledBandCount (eq.bands), 0, "the fake agrees");
+    }
+
+    {
+        FakeEq eq;
+
+        executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":1.5}],"rationale":"x"})"), eq.context());
+        executeTool ("adjust_dynamics", juce::JSON::parse (R"({"threshold_db": -24, "rationale": "x"})"), eq.context());
+        eq.bypassed = true;
+
+        const auto snapshotsBefore = static_cast<int> (eq.undoStack.size());
+
+        // Scoped to one module: the other is left exactly as it was.
+        const auto eqOnly = executeTool ("reset_settings",
+                                         juce::JSON::parse (R"({"scope": "eq", "rationale": "start the EQ over"})"),
+                                         eq.context());
+
+        check (! eqOnly.isError && eqOnly.chipLabel == "reset eq", "reset_settings scoped to eq leaves an eq chip");
+        checkEqual (enabledBandCount (eq.bands), 0, "and flattens the EQ");
+        check (eq.dynamics.enabled, "without touching the dynamics processor");
+        check (eq.bypassed, "or the bypass");
+        checkEqual (static_cast<int> (eq.undoStack.size()), snapshotsBefore + 1, "it takes an undo snapshot like any move");
+        check (eqOnly.content.contains ("flat") && eqOnly.content.contains ("Current settings:"),
+               "and says what it did, with the settings after it");
+
+        // A scope the schema does not list is refused, with nothing touched.
+        const auto bad = executeTool ("reset_settings",
+                                      juce::JSON::parse (R"({"scope": "bands", "rationale": "x"})"), eq.context());
+
+        check (bad.isError && bad.content.contains ("scope must"), "an unknown scope is an error that names the choices");
+        checkEqual (eq.resetCalls, 1, "and resets nothing");
+        checkEqual (static_cast<int> (eq.undoStack.size()), snapshotsBefore + 1, "and takes no snapshot");
+
+        // Case and whitespace are forgiven, since the field is a free string.
+        const auto dynamicsOnly = executeTool ("reset_settings",
+                                               juce::JSON::parse (R"({"scope": " Dynamics ", "rationale": "x"})"),
+                                               eq.context());
+
+        check (dynamicsOnly.chipLabel == "reset dynamics" && ! eq.dynamics.enabled,
+               "the scope is read case-insensitively and trimmed");
+
+        // No scope at all is everything.
+        eq.dynamics.enabled = true;
+
+        const auto all = executeTool ("reset_settings", juce::JSON::parse (R"({"rationale": "x"})"), eq.context());
+
+        check (all.chipLabel == "reset all" && ! eq.dynamics.enabled && ! eq.bypassed,
+               "omitting the scope resets the whole plugin, bypass included");
+    }
+
+    //--- adjust_eq when every band is busy ------------------------------------
+    {
+        FakeEq eq;
+
+        for (int i = 0; i < dsp::EqModule::numBands; ++i)
+            eq.bands[static_cast<size_t> (i)] = { true, dsp::BandType::bell,
+                                                  100.0f * static_cast<float> (i + 1), 6.0f, 1.0f };
+
+        const auto refused = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","shape":"bell","gain_db":2}],"rationale":"x"})"), eq.context());
+
+        check (refused.isError, "a full EQ refuses the move");
+        check (refused.content.contains ("No band available"), "and tells the model why");
+        checkEqual (static_cast<int> (eq.undoStack.size()), 0, "a call that landed nothing leaves no undo entry");
+        checkEqual (eq.holdCalls, 0, "and no A/B hold");
+        checkEqual (eq.autoGainCalls, 0, "and does not re-trim");
+
+        // Oddities the strict schema would catch but the OpenAI wire will not.
+        FakeEq fresh;
+
+        check (executeTool ("adjust_eq", juce::JSON::parse (R"({"moves": "air", "rationale": "x"})"), fresh.context()).isError,
+               "moves that are not an array is an error, not a crash");
+        check (executeTool ("adjust_eq", juce::var(), fresh.context()).isError,
+               "and so is no input at all, which is what a malformed OpenAI call arrives as");
+
+        const auto wideQ = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"mid","shape":"bell","gain_db":2,"q":50}],"rationale":"x"})"), fresh.context());
+
+        check (! wideQ.isError, "an out-of-range Q is accepted");
+        checkClose (theOnlyBand (fresh.bands).q, 10.0, 0.01, "and clamped to the top of the range");
+
+        FakeEq passes;
+        const auto highPass = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"sub","shape":"high_pass","gain_db":6}],"rationale":"x"})"), passes.context());
+
+        check (! highPass.isError, "a high_pass with a gain_db is not refused");
+        checkClose (theOnlyBand (passes.bands).gainDb, 0.0, 1.0e-6, "the gain is simply ignored, as the schema says");
+    }
+
+    //--- a refusal is a rejection: the partial-call warning must survive it ----
+    {
+        /*
+            The allocator's refusal used to `continue` without counting as a
+            rejected move. On a call where move 1 landed and move 2 found no band,
+            the model was therefore told to "undo a previous move" and nothing
+            else - an invitation to resend the whole call, which would apply move
+            1 twice. Gains are additive; the warning exists for exactly this.
+        */
+        FakeEq eq;
+
+        for (int i = 0; i < dsp::EqModule::numBands - 1; ++i)
+            eq.bands[static_cast<size_t> (i)] = { true, dsp::BandType::bell,
+                                                  100.0f * static_cast<float> (i + 1), 6.0f, 1.0f };
+
+        const auto partial = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":2},
+                         {"region":"brilliance","shape":"bell","gain_db":2}],"rationale":"x"})"), eq.context());
+
+        check (! partial.isError, "one move landing in the last free band is not an error");
+        checkEqual (enabledBandCount (eq.bands), dsp::EqModule::numBands, "the EQ is now full");
+        check (partial.content.contains ("No band available"), "the refused move is explained");
+        check (partial.content.containsIgnoreCase ("twice"),
+               "and the model is warned not to resend the one that landed");
+    }
+
+    //--- notch is a real shape, so the tool offers it ---------------------------
+    {
+        FakeEq eq;
+
+        const auto hum = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"center_hz":50,"shape":"notch","q":8}],"rationale":"mains hum"})"), eq.context());
+
+        check (! hum.isError, "a notch needs no gain_db, like the pass filters");
+        check (theOnlyBand (eq.bands).type == dsp::BandType::notch, "and lands as a notch");
+        checkClose (theOnlyBand (eq.bands).frequencyHz, 50.0, 0.01, "at the frequency asked for");
+        checkClose (theOnlyBand (eq.bands).gainDb, 0.0, 1.0e-6, "with no gain");
+
+        FakeEq gained;
+        const auto withGain = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"mud","shape":"notch","gain_db":-6}],"rationale":"x"})"), gained.context());
+
+        check (! withGain.isError, "a notch with a gain_db is not refused");
+        checkClose (theOnlyBand (gained.bands).gainDb, 0.0, 1.0e-6, "the gain is ignored, as for a pass filter");
+
+        const auto schema = juce::JSON::toString (toolDefinitions());
+        check (schema.contains ("\"notch\""), "the schema lists notch as a shape");
+
+        FakeEq bad;
+        const auto unknown = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","shape":"comb","gain_db":3}],"rationale":"x"})"), bad.context());
+        check (unknown.content.contains ("notch"), "and the unknown-shape error names it too");
+    }
+
+    //--- center_hz of zero is a bad frequency, not a missing one ---------------
+    {
+        FakeEq eq;
+
+        const auto zero = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"center_hz":0,"shape":"bell","gain_db":2}],"rationale":"x"})"), eq.context());
+
+        check (zero.isError, "center_hz 0 is refused");
+        check (zero.content.contains ("20 Hz"), "as out of range, not as absent");
+        checkEqual (enabledBandCount (eq.bands), 0, "and nothing lands");
+
+        // With a region alongside it, zero must not silently fall back to the region.
+        const auto zeroWithRegion = executeTool ("adjust_eq", juce::JSON::parse (
+            R"({"moves":[{"region":"air","center_hz":-5,"shape":"bell","gain_db":2}],"rationale":"x"})"), eq.context());
+
+        check (zeroWithRegion.isError, "a negative center_hz is refused even when a region is given");
+        checkEqual (enabledBandCount (eq.bands), 0, "and the region is not used instead");
+    }
+
+    //--- adjust_dynamics: a value that matches the current state ---------------
+    {
+        FakeEq eq;
+
+        const auto alreadyOff = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"enabled": false, "rationale": "x"})"), eq.context());
+
+        check (alreadyOff.isError, "enabled false on an off processor changes nothing, so it is an error");
+        check (alreadyOff.content.contains ("already off"), "that says the processor is already off");
+        check (! alreadyOff.content.contains ("No dynamics parameters were given"),
+               "and not that nothing was sent");
+        checkEqual (static_cast<int> (eq.undoStack.size()), 0, "no undo entry for a no-op");
+
+        const auto sameSide = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"acts_on": "loud", "rationale": "x"})"), eq.context());
+
+        check (sameSide.isError && sameSide.content.contains ("already"),
+               "acts_on matching the current side is reported as already so");
+        check (! eq.dynamics.enabled, "and does not switch the processor on");
+
+        const auto nothing = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"rationale": "x"})"), eq.context());
+
+        check (nothing.isError && nothing.content.contains ("No dynamics parameters were given"),
+               "an empty call still gets the missing-parameters message");
     }
 
     //--- adjust_dynamics ------------------------------------------------------
@@ -379,6 +814,83 @@ int main()
         checkEqual (eq.autoGainCalls, 6, "a dynamics move level-matches like an EQ move");
     }
 
+    //--- adjust_dynamics: the other quadrants, and what gets refused ----------
+    {
+        /*
+            acts_on plus a ratio either side of 1:1 is what makes one processor
+            five, and the name the model reads back is how it knows which one it
+            built. These pin the names to the settings that earn them.
+        */
+        FakeEq eq;
+
+        // The settings line alone: the measurement table appended below it has a
+        // "range" of its own, which is the loudness range and not this one.
+        const auto settingsLine = [] (const ToolResult& result)
+        {
+            return result.content.upToFirstOccurrenceOf ("\n", false, false);
+        };
+
+        const auto gate = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"acts_on": "quiet", "threshold_db": -40, "ratio": 10, "range_db": 20, "rationale": "shut the bleed"})"),
+            eq.context());
+
+        check (! gate.isError && eq.dynamics.actsOnQuiet, "acts_on quiet points the processor below the threshold");
+        checkClose (eq.dynamics.rangeDb, 20.0, 0.01, "and range_db is set");
+        check (settingsLine (gate).contains ("Dynamics: gate, 10.0:1 below -40.0 dB"),
+               "a steep ratio with a limited range is called a gate");
+        check (settingsLine (gate).contains ("range 20.0 dB"), "and the range is reported, since it is holding the gain back");
+        check (gate.chipLabel.startsWith ("gate @"), "the chip says the same");
+
+        const auto expander = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"range_db": 60, "rationale": "let it fall away"})"), eq.context());
+
+        check (settingsLine (expander).contains ("Dynamics: expander,") && ! settingsLine (expander).contains ("range"),
+               "with the range opened up it is an expander, and a range of 60 is not reported");
+
+        const auto upward = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"ratio": 0.5, "rationale": "lift the verses"})"), eq.context());
+
+        check (upward.content.contains ("upward compressor, 1:2.0 below"),
+               "a ratio under 1 on the quiet side is an upward compressor, written the way the ratio reads");
+
+        const auto upwardExpander = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"acts_on": "LOUD", "rationale": "x"})"), eq.context());
+
+        check (! upwardExpander.isError && upwardExpander.content.contains ("upward expander"),
+               "acts_on is read case-insensitively, and ratio under 1 on the loud side is an upward expander");
+
+        // The refusals. Each must leave the settings alone and take no snapshot.
+        const auto snapshots = static_cast<int> (eq.undoStack.size());
+        const auto before    = eq.dynamics;
+
+        const auto sideways = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"acts_on": "sideways", "threshold_db": -30, "rationale": "x"})"), eq.context());
+
+        check (sideways.isError && sideways.content.contains ("acts_on must be"),
+               "an acts_on that is neither side is an error that names the two choices");
+        checkClose (eq.dynamics.thresholdDb, before.thresholdDb, 0.01,
+                    "and the threshold sent alongside it is not applied");
+        checkEqual (static_cast<int> (eq.undoStack.size()), snapshots, "and no snapshot is taken for a refused call");
+
+        check (executeTool ("adjust_dynamics", juce::JSON::parse (R"({"attack_ms": "fast", "rationale": "x"})"), eq.context())
+                   .content.contains ("attack_ms must be a number"),
+               "a non-numeric time constant is named in the complaint");
+
+        // Clamping at the far end, and the note that goes with it.
+        const auto deep = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"threshold_db": -80, "rationale": "x"})"), eq.context());
+
+        checkClose (eq.dynamics.thresholdDb, -60.0, 0.01, "a threshold below the floor lands on the floor");
+        check (deep.content.contains ("threshold_db -80.0 dB is outside the range"), "and the model is told where it asked for");
+
+        // enabled on its own is a change when the processor was off.
+        FakeEq off;
+        const auto on = executeTool ("adjust_dynamics", juce::JSON::parse (R"({"enabled": true, "rationale": "x"})"), off.context());
+
+        check (! on.isError && off.dynamics.enabled, "enabled true alone switches the processor on");
+        check (on.content.contains ("Dynamics did this:"), "and, being on, it reports a measurement");
+    }
+
     //--- Analysis: the table and the tool -------------------------------------
     {
         // The band centres and labels the model reads; the octave measurement
@@ -475,14 +987,20 @@ int main()
 
         const auto input = executeTool ("get_analysis", juce::JSON::parse (R"({"where": "input"})"), eq.context());
 
-        check (input.content.contains ("pre-EQ") && input.content.contains ("-14"),
+        // The whole band entry, not just the level: the output's peak is also
+        // -14, so a bare "-14" would pass against the wrong measurement.
+        check (input.content.contains ("pre-EQ") && input.content.contains ("31Hz -14/-8"),
                "and \"input\" reads the other side of the EQ");
 
         const auto middle = executeTool ("get_analysis",
                                          juce::JSON::parse (R"({"where": "pre_dynamics"})"), eq.context());
 
-        check (middle.content.contains ("-18"),
+        check (middle.content.contains ("31Hz -18/-12"),
                "\"pre_dynamics\" is the third point, between the two modules");
+
+        check (executeTool ("get_analysis", juce::JSON::parse (R"({"where": "somewhere"})"), eq.context())
+                   .content.contains ("31Hz -20/-14"),
+               "an unknown point falls back to the output rather than failing a read");
 
         /*
             The dynamics telemetry is the whole reason there are three points: a
@@ -759,6 +1277,72 @@ int main()
         check (! offline.ok && offline.retryable, "a failed connection is retryable");
 
         check (! parseAnthropicResponse (200, "not json at all").ok, "garbage does not parse as success");
+
+        // The fields the loop prices and the blocks it must not keep.
+        const auto detailed = parseAnthropicResponse (200, R"({
+            "model": "claude-opus-5", "stop_reason": "end_turn",
+            "content": [
+                {"type": "thinking", "thinking": "..."},
+                {"type": "text", "text": "Done."}
+            ],
+            "usage": {"input_tokens": 10, "output_tokens": 5, "cache_creation_input_tokens": 2000}
+        })");
+
+        check (detailed.ok && detailed.model == "claude-opus-5", "the answering model is read, for pricing a fallback");
+        checkEqual (detailed.cacheCreationTokens, 2000, "cache writes are reported");
+        checkEqual (static_cast<int> (detailed.content.size()), 1, "a thinking block is dropped rather than stored");
+
+        const auto forbidden = parseAnthropicResponse (403, "{}");
+        check (! forbidden.ok && ! forbidden.retryable && forbidden.errorMessage.contains ("permission"),
+               "403 is fatal and says it is a permissions problem, not a key typo");
+
+        check (parseAnthropicResponse (500, "{}").errorMessage.contains ("500"),
+               "a bare server error quotes its status");
+    }
+
+    //--- Request bodies: tools come and go ------------------------------------
+    {
+        /*
+            The wrap-up request omits the tools, and CLAUDE.md promises both wires
+            drop the field rather than send an empty array. This is that promise
+            as a check, since an empty tools array is a 400 on one API and
+            silently ignored on the other.
+        */
+        LlmRequest request;
+        request.provider     = Provider::anthropic;
+        request.model        = "claude-sonnet-5";
+        request.systemPrompt = "SYSTEM";
+        request.transcript   = { Turn::userText ("hello") };
+
+        check (! LlmClient::buildRequestBody (request).contains ("\"tools\""),
+               "no tools means no tools field on the Anthropic wire");
+
+        request.tools = toolDefinitions();
+        const auto withTools = juce::JSON::parse (LlmClient::buildRequestBody (request));
+        check (withTools.getProperty ("tools", {}).isArray(), "and an array when there is one");
+        check (withTools.getProperty ("system", {})[0].getProperty ("cache_control", {}).isObject(),
+               "the system block carries the cache breakpoint");
+        check (! withTools.hasProperty ("fallbacks"), "Sonnet is not sent fallbacks");
+
+        request.provider = Provider::ollama;
+        request.model    = "qwen2.5:7b";
+        request.tools    = juce::var();
+
+        const auto openAiBare = juce::JSON::parse (LlmClient::buildRequestBody (request));
+        check (! openAiBare.hasProperty ("tools"), "no tools means no tools field on the OpenAI wire either");
+        check (openAiBare.getProperty ("messages", {})[0].getProperty ("role", "").toString() == "system",
+               "and the system prompt rides as the first message");
+
+        request.tools = juce::Array<juce::var>();
+        check (! juce::JSON::parse (LlmClient::buildRequestBody (request)).hasProperty ("tools"),
+               "an empty array is dropped too, since some servers reject it");
+
+        check (! LlmClient::buildHeaders (request).contains ("Authorization"),
+               "a keyless provider sends no Authorization header");
+
+        request.apiKey = "sk-test";
+        check (LlmClient::buildHeaders (request).contains ("Authorization: Bearer sk-test"),
+               "and a key becomes a bearer token");
     }
 
     //--- OpenAI-compatible wire: tools ----------------------------------------
@@ -922,6 +1506,77 @@ int main()
                "an empty choices array is not a success");
         check (! parseOpenAiResponse (200, "not json at all").ok,
                "garbage does not parse as success");
+
+        // The rest of the finish_reason vocabulary.
+        const auto truncated = parseOpenAiResponse (200, R"({
+            "choices": [{ "finish_reason": "length", "message": { "content": "On it, and" } }]
+        })");
+
+        check (truncated.ok && truncated.stopReason == "max_tokens" && ! truncated.wantsToolUse(),
+               "a truncated reply is still a reply, renamed to max_tokens");
+
+        check (! parseOpenAiResponse (200, R"({
+            "choices": [{ "finish_reason": "content_filter", "message": { "content": "" } }]
+        })").ok, "content_filter is a refusal, and not a usable reply");
+
+        /*
+            Malformed arguments are the small-model failure mode. The call has to
+            survive the parse so the executor can answer it with an error the
+            model can correct, rather than vanish and leave the model believing
+            the move was made.
+        */
+        const auto broken = parseOpenAiResponse (200, R"({
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": { "tool_calls": [{ "id": "c7", "function": { "name": "adjust_eq", "arguments": "{not json" } }] }
+            }]
+        })");
+
+        check (broken.ok && broken.wantsToolUse() && broken.content.size() == 1,
+               "a call with unparseable arguments is kept");
+        check (broken.content.size() == 1 && broken.content[0].toolUseId == "c7"
+                   && broken.content[0].input.isVoid(),
+               "with its id, and an empty input");
+
+        FakeEq eq;
+        const auto answered = executeTool (broken.content[0].toolName, broken.content[0].input, eq.context());
+        check (answered.isError && enabledBandCount (eq.bands) == 0,
+               "which the executor turns into an error rather than a move");
+
+        // Cached tokens can exceed the prompt count on a confused server; the
+        // subtraction must not go negative.
+        const auto overCached = parseOpenAiResponse (200, R"({
+            "choices": [{ "finish_reason": "stop", "message": { "content": "x" } }],
+            "usage": { "prompt_tokens": 10, "completion_tokens": 1, "prompt_tokens_details": { "cached_tokens": 50 } }
+        })");
+
+        checkEqual (overCached.inputTokens, 0, "cache reads are capped at the prompt count");
+        checkEqual (overCached.cacheReadTokens, 10, "rather than driving the input count negative");
+    }
+
+    //--- The state codec: what a damaged or old project file does -------------
+    {
+        check (transcriptFromStateJson (juce::var()).empty(), "no transcript is an empty transcript");
+        check (transcriptFromStateJson (juce::JSON::parse (R"("not an array")")).empty(),
+               "and so is the wrong type, rather than a crash on reload");
+
+        const auto recovered = transcriptFromStateJson (juce::JSON::parse (R"([
+            {"role": "user", "content": []},
+            {"role": "assistant", "content": [{"type": "something_new", "text": "hi"}]},
+            {"role": "narrator", "content": [{"type": "text", "text": "x"}]}
+        ])"));
+
+        checkEqual (static_cast<int> (recovered.size()), 2, "a turn with no content is dropped");
+        check (recovered[0].role == Role::assistant && recovered[0].content[0].type == ContentBlock::Type::text,
+               "an unknown block type degrades to text");
+        check (recovered[1].role == Role::user, "and an unknown role degrades to user");
+
+        // A chip never goes out on a wire.
+        const auto result = ContentBlock::makeToolResult ("t1", "done", false, "mud -2 dB");
+        check (toVar (result, true).hasProperty ("chip") && ! toVar (result, false).hasProperty ("chip"),
+               "the chip label is in saved state and not in the request");
+        check (! toVar (result, false).hasProperty ("is_error"),
+               "and is_error is only written when it is true");
     }
 
     //--- Malformed tool input -------------------------------------------------
@@ -1039,6 +1694,382 @@ int main()
 
         request.baseUrl = "http://localhost:1234/v1/chat/completions";
         check (resolveEndpoint (request) == request.baseUrl, "an explicit one wins");
+    }
+
+    //--- Agent settings -------------------------------------------------------
+    {
+        FakeEq    eq;
+        ChatAgent agent { eq.context() };
+
+        agent.setModel ("claude-opus-5");
+        agent.setBaseUrl ("  http://proxy.local/v1/messages  ");
+        check (agent.getBaseUrl() == "http://proxy.local/v1/messages", "a typed base URL is trimmed");
+
+        agent.setModel ("");
+        check (agent.getModel() == "claude-opus-5", "an empty model id is ignored rather than stored");
+
+        agent.setProvider (Provider::deepSeek);
+        check (agent.getModel() == "deepseek-chat" && agent.getBaseUrl().isEmpty(),
+               "switching provider resets the model and endpoint, since the old ones mean nothing to it");
+
+        agent.setModel ("deepseek-reasoner");
+        agent.setProvider (Provider::deepSeek);
+        check (agent.getModel() == "deepseek-reasoner", "but re-selecting the same provider changes nothing");
+    }
+
+    //--- The loop: one turn, no tools -----------------------------------------
+    {
+        /*
+            Everything from here to the end drives ChatAgent through a scripted
+            transport rather than a socket - the loop, the context injection, the
+            round cap and the wrap-up were otherwise exercised only by ChatProbe,
+            which costs inference.
+        */
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+
+        model.script = [] (const LlmRequest&, int) { return textReply ("Nothing to change.", 100, 10); };
+
+        agent.send ("   hello   ");
+
+        check (agent.getStatus() == ChatAgent::Status::idle, "a plain reply ends the turn");
+        checkEqual (static_cast<int> (model.requests.size()), 1, "with one request");
+        checkEqual (static_cast<int> (agent.getTranscript().size()), 2, "and a two-turn transcript");
+        check (agent.getTranscript()[0].content.size() == 1 && agent.getTranscript()[0].content[0].text == "hello",
+               "the user turn is stored trimmed, and without the injected context");
+        check (agent.getTranscript()[1].role == Role::assistant
+                   && joinTextBlocks (agent.getTranscript()[1].content) == "Nothing to change.",
+               "the reply is stored as the assistant turn");
+        checkEqual (agent.getToolRoundsUsed(), 0, "no tool rounds were used");
+        check (! agent.wasStoppedAtRoundCap(), "and the cap was not hit");
+
+        // What went out.
+        const auto& request = model.requests[0];
+
+        check (request.provider == Provider::ollama && request.model == "qwen2.5:7b",
+               "the request carries the agent's provider and model");
+        check (request.systemPrompt == systemPrompt(), "and the fixed system prompt");
+        check (request.tools.isArray() && request.tools.getArray()->size() == 7, "with every tool attached");
+        checkEqual (static_cast<int> (request.transcript.size()), 1, "the transcript sent is the one turn");
+        check (request.transcript[0].content.size() == 2
+                   && request.transcript[0].content[0].text.contains ("<current_settings>")
+                   && request.transcript[0].content[0].text.contains ("<analysis>")
+                   && request.transcript[0].content[1].text == "hello",
+               "with the volatile context injected ahead of what the user typed");
+
+        // Usage is accumulated and, on a local model, free.
+        checkEqual (agent.getUsage().inputTokens, 100, "input tokens are counted");
+        checkEqual (agent.getUsage().outputTokens, 10, "and output tokens");
+        check (agent.getUsage().costKnown && agent.getUsage().estimatedCostUsd == 0.0,
+               "a local model costs nothing, and that is known rather than guessed");
+
+        agent.send ("   ");
+        checkEqual (static_cast<int> (model.requests.size()), 1, "a blank message sends nothing");
+
+        // The track description rides in the context, not the transcript.
+        agent.setTrackDescription ("male vocal");
+        agent.send ("more air");
+
+        check (model.requests[1].transcript.back().content[0].text.contains ("<track>male vocal</track>"),
+               "the track description is injected per turn");
+        check (model.requests[1].transcript[0].content.size() == 1,
+               "and only into the newest user turn, not the earlier ones");
+        checkEqual (agent.getUsage().inputTokens, 200, "usage keeps accumulating across turns");
+    }
+
+    //--- The loop: a tool round -----------------------------------------------
+    {
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+        auto& eq    = fixture.eq;
+
+        model.script = [] (const LlmRequest&, int index)
+        {
+            if (index == 0)
+                return toolReply ({ ContentBlock::makeText ("Lifting the top."),
+                                    ContentBlock::makeToolUse ("toolu_1", "adjust_eq", juce::JSON::parse (
+                                        R"({"moves":[{"region":"air","shape":"high_shelf","gain_db":1.5}],"rationale":"air"})")) });
+
+            return textReply ("Done - a touch more air.");
+        };
+
+        agent.send ("a bit more air");
+
+        check (agent.getStatus() == ChatAgent::Status::idle, "the turn ends on the plain reply");
+        checkEqual (static_cast<int> (model.requests.size()), 2, "two requests: the call and the reply");
+        checkEqual (agent.getToolRoundsUsed(), 1, "one tool round");
+        checkEqual (enabledBandCount (eq.bands), 1, "the move was executed against the plugin");
+        checkClose (theOnlyBand (eq.bands).gainDb, 1.5, 0.01, "as asked");
+
+        const auto& transcript = agent.getTranscript();
+        checkEqual (static_cast<int> (transcript.size()), 4, "user, assistant call, tool result, assistant reply");
+        check (transcript[1].hasToolUse(), "the tool call is kept in the transcript");
+        check (isToolResultTurn (transcript[2]) && transcript[2].content[0].toolUseId == "toolu_1",
+               "and answered by a result keyed to its id");
+        check (! transcript[2].content[0].isError && transcript[2].content[0].chipLabel.contains ("air"),
+               "that carries the chip the transcript draws");
+        check (everyToolCallIsAnswered (transcript), "nothing is left unanswered");
+
+        // The second request: history plus results, no context re-injected.
+        const auto& second = model.requests[1];
+        checkEqual (static_cast<int> (second.transcript.size()), 3, "the second request carries the call and its result");
+        check (isToolResultTurn (second.transcript[2]) && second.transcript[2].content.size() == 1,
+               "a tool-result turn is sent as is, with no context injected into it");
+        check (second.tools.isArray(), "and the tools are still on offer");
+
+        // Mid-round, nothing is injected anywhere: the context goes into the
+        // newest plain-text user turn only, and the newest user turn here holds
+        // results. The model works from those until the next thing the user says.
+        check (second.transcript[0].content.size() == 1,
+               "the opening user turn goes out bare on a mid-round request");
+    }
+
+    //--- The loop: parallel calls, one of them bad ----------------------------
+    {
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+
+        model.script = [] (const LlmRequest&, int index)
+        {
+            if (index == 0)
+                return toolReply ({ ContentBlock::makeToolUse ("a", "get_current_settings", juce::var()),
+                                    ContentBlock::makeToolUse ("b", "no_such_tool", juce::var()),
+                                    ContentBlock::makeToolUse ("c", "adjust_eq", juce::JSON::parse (
+                                        R"({"moves":[{"region":"mud","shape":"bell","gain_db":-2}],"rationale":"mud"})")) });
+
+            return textReply ("Done.");
+        };
+
+        agent.send ("do several things");
+
+        const auto& results = agent.getTranscript()[2];
+
+        check (isToolResultTurn (results) && results.content.size() == 3,
+               "three parallel calls are answered in one user turn");
+        check (results.content[0].toolUseId == "a" && results.content[1].toolUseId == "b"
+                   && results.content[2].toolUseId == "c",
+               "in the order they were made");
+        check (! results.content[0].isError && results.content[1].isError && ! results.content[2].isError,
+               "with the bad one flagged and the others not");
+        check (results.content[0].chipLabel.isEmpty() && results.content[2].chipLabel.isNotEmpty(),
+               "and a chip only on the one that moved something");
+        check (agent.getStatus() == ChatAgent::Status::idle && model.requests.size() == 2,
+               "a failed tool does not end the turn - the model gets to react to it");
+    }
+
+    //--- The loop: the shapes that must end a turn cleanly --------------------
+    {
+        // stop_reason tool_use with no tool_use block: an empty user turn would
+        // be a 400, so the turn simply ends.
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+
+        model.script = [] (const LlmRequest&, int index)
+        {
+            if (index == 0)
+            {
+                auto reply = toolReply ({ ContentBlock::makeText ("Let me think.") });
+                return reply;
+            }
+
+            return textReply ("Done.");
+        };
+
+        agent.send ("hello");
+
+        check (agent.getStatus() == ChatAgent::Status::idle, "a tool_use stop with no call ends the turn idle");
+        checkEqual (static_cast<int> (model.requests.size()), 1, "without sending an empty tool-result turn");
+        checkEqual (static_cast<int> (agent.getTranscript().size()), 2, "and the transcript ends on the assistant");
+
+        // A failed request: the error is surfaced and the transcript stays legal.
+        model.script = [] (const LlmRequest&, int index)
+        {
+            return index == 1 ? failedReply ("That API key was rejected. Check it in settings.")
+                              : textReply ("Done.");
+        };
+
+        agent.send ("again");
+
+        check (agent.getStatus() == ChatAgent::Status::failed, "a failed request fails the turn");
+        check (agent.lastError().contains ("rejected"), "with the client's message");
+        checkEqual (static_cast<int> (agent.getTranscript().size()), 3, "the user turn stays; no assistant turn is invented");
+        check (everyToolCallIsAnswered (agent.getTranscript()), "and nothing dangles");
+
+        // Failed is not waiting: the next message goes out and clears the error.
+        agent.send ("once more");
+
+        check (agent.getStatus() == ChatAgent::Status::idle && agent.lastError().isEmpty(),
+               "a turn after a failure runs and clears the error");
+    }
+
+    //--- The loop: nothing sends while a turn is in flight --------------------
+    {
+        FakeEq    eq;
+        ChatAgent agent { eq.context() };
+        agent.setProvider (Provider::ollama);
+
+        // A transport that never answers, which is what a slow provider looks like.
+        LlmClient::Callback held;
+        int                 sends = 0;
+
+        agent.setTransport ([&] (LlmRequest, LlmClient::Callback callback)
+        {
+            held = std::move (callback);
+            ++sends;
+            return true;
+        });
+
+        agent.send ("first");
+        check (agent.getStatus() == ChatAgent::Status::waiting, "the turn is in flight");
+
+        agent.send ("second");
+        checkEqual (sends, 1, "a second message while waiting is not sent");
+        checkEqual (static_cast<int> (agent.getTranscript().size()), 1, "nor added to the transcript");
+
+        agent.cancel();
+        check (agent.getStatus() == ChatAgent::Status::idle, "cancel returns the agent to idle");
+        checkEqual (static_cast<int> (agent.getTranscript().size()), 1, "with the question still in the transcript");
+
+        agent.send ("third");
+        checkEqual (sends, 2, "and a new message can go out");
+
+        agent.clearTranscript();
+        check (agent.getTranscript().empty() && agent.getStatus() == ChatAgent::Status::idle,
+               "clearing mid-turn cancels and empties");
+
+        // The held callbacks are never invoked; the real client drops a reply to
+        // a cancelled request by generation, which is its own concern.
+        held = nullptr;
+    }
+
+    //--- The loop: the round cap and the wrap-up ------------------------------
+    {
+        /*
+            The two bugs CLAUDE.md records here: a capped turn used to fail, over
+            a curve that had already moved, and a turn that ended with a tool_use
+            nobody answered bricked the conversation and the saved project with
+            it. The model below never stops calling tools, so the cap is the only
+            thing that can end the turn.
+        */
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+        auto& eq    = fixture.eq;
+
+        constexpr int cap = 8;   // ChatAgent::maximumToolRounds, which is private
+
+        model.script = [] (const LlmRequest& request, int index)
+        {
+            // The wrap-up is the request with no tools; the obedient model replies.
+            if (! request.tools.isArray())
+                return textReply ("I added air in steps and ran out of room to keep checking.");
+
+            return toolReply ({ airMove ("t" + juce::String (index)) });
+        };
+
+        agent.send ("keep adding air until it sounds right");
+
+        check (agent.getStatus() == ChatAgent::Status::idle, "running out of rounds is not an error");
+        check (agent.lastError().isEmpty(), "and leaves no error message");
+        check (agent.wasStoppedAtRoundCap(), "but the cap is recorded, since the reply reads like a finished turn");
+        check (agent.getToolRoundsUsed() >= cap, "and the round count says the budget was spent");
+
+        checkEqual (static_cast<int> (model.requests.size()), cap + 2,
+                    "one opening request, one per executed round, and the wrap-up");
+        checkClose (theOnlyBand (eq.bands).gainDb, static_cast<double> (cap), 0.01,
+                    "exactly the capped number of moves were executed; the one that hit the cap was not");
+        checkEqual (eq.autoGainCalls, cap, "and the trim ran once per executed move");
+
+        for (int i = 0; i <= cap; ++i)
+            check (model.requests[static_cast<size_t> (i)].tools.isArray(),
+                   "request " + std::to_string (i) + " offers the tools");
+
+        check (! model.requests.back().tools.isArray(), "the wrap-up request withdraws them");
+
+        const auto& transcript = agent.getTranscript();
+
+        check (everyToolCallIsAnswered (transcript), "every tool call is answered, the refused one included");
+        check (transcript.back().role == Role::assistant && ! transcript.back().hasToolUse(),
+               "and the transcript ends on the model's reply");
+
+        const auto& closing = transcript[transcript.size() - 2];
+        check (isToolResultTurn (closing) && closing.content[0].isError,
+               "the refused call is answered with an error result");
+        check (closing.content[0].text.contains ("Stopped after 8 rounds")
+                   && closing.content[0].text.contains ("Reply to the user now"),
+               "that says why and asks for the sentence");
+        check (closing.content[0].chipLabel.isEmpty(), "and draws no chip, since nothing moved");
+
+        // The wrap-up transcript as the model saw it: legal, and ending on the
+        // instruction rather than on an unanswered call.
+        const auto& wrapUp = model.requests.back().transcript;
+        check (everyToolCallIsAnswered (wrapUp) && isToolResultTurn (wrapUp.back()),
+               "the wrap-up request ends on the closing results");
+
+        // A reopened project gets the same legal transcript, with the cap flag
+        // reset: it describes a turn that is over.
+        ChatAgent reloaded { eq.context() };
+        reloaded.fromState (agent.toState());
+
+        check (everyToolCallIsAnswered (reloaded.getTranscript()) && reloaded.getTranscript().size() == transcript.size(),
+               "the saved transcript reopens whole and legal");
+        check (! reloaded.wasStoppedAtRoundCap(), "and a reloaded agent does not claim a cap it did not hit");
+
+        // The next turn starts fresh.
+        model.script = [] (const LlmRequest&, int) { return textReply ("Sure."); };
+        agent.send ("thanks");
+
+        check (! agent.wasStoppedAtRoundCap() && agent.getToolRoundsUsed() == 0,
+               "a new turn resets the cap flag and the round count");
+    }
+
+    //--- The loop: a provider that ignores the withdrawn tools ----------------
+    {
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+
+        model.script = [] (const LlmRequest&, int index) { return toolReply ({ airMove ("t" + juce::String (index)) }); };
+
+        agent.send ("never stop");
+
+        check (agent.getStatus() == ChatAgent::Status::failed, "a tool call after the tools were withdrawn fails the turn");
+        check (agent.lastError().contains ("withdrawn"), "and says what happened");
+        checkEqual (static_cast<int> (model.requests.size()), 10, "nothing further is sent");
+        check (everyToolCallIsAnswered (agent.getTranscript()), "yet the transcript is still legal");
+        check (isToolResultTurn (agent.getTranscript().back())
+                   && agent.getTranscript().back().content[0].text.contains ("no tools are available"),
+               "with the last call closed by a result that says so");
+        check (agent.wasStoppedAtRoundCap(), "and the cap is still on record");
+    }
+
+    //--- The loop: cost on a provider without a rate card ---------------------
+    {
+        FakeEq        eq;
+        ChatAgent     agent { eq.context() };
+        ScriptedModel model;
+
+        agent.setProvider (Provider::custom);
+        agent.setBaseUrl ("http://localhost:1234/v1/chat/completions");
+        agent.setModel ("local-model");
+        agent.setTransport (model.transport());
+
+        model.script = [] (const LlmRequest&, int) { return textReply ("Hi.", 50, 5); };
+
+        agent.send ("hello");
+
+        check (agent.getStatus() == ChatAgent::Status::idle, "a custom endpoint needs no key");
+        checkEqual (agent.getUsage().inputTokens, 50, "tokens are still counted");
+        check (! agent.getUsage().costKnown, "but the cost is marked unknown rather than shown as zero");
+
+        // The flag survives a save and reload, so the UI's caveat does too.
+        ChatAgent reloaded { eq.context() };
+        reloaded.fromState (agent.toState());
+        check (! reloaded.getUsage().costKnown, "and the unknown-cost flag is saved with the session");
     }
 
     return reportChecks();

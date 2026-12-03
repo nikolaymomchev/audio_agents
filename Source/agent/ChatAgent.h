@@ -126,6 +126,20 @@ public:
     juce::var toState() const;
     void      fromState (const juce::var&);
 
+    //--- exposed for tests ----------------------------------------------------
+    /** Where a built request goes. Left unset it is the HTTP client; a test
+        installs a scripted one so the loop - send, tool_use, execute,
+        tool_result, repeat - can be driven offline, which it otherwise cannot be
+        at all: the client is hard-wired to a socket and ChatProbe costs inference.
+
+        The contract is LlmClient::send's: return false if a request is already
+        in flight, otherwise call the callback exactly once with the reply. The
+        callback may run before send returns, which is what lets a test drive a
+        whole turn without pumping the message thread.
+    */
+    using Transport = std::function<bool (LlmRequest, LlmClient::Callback)>;
+    void setTransport (Transport);
+
 private:
     void runTurn();
     void handleResponse (Response);
@@ -177,6 +191,7 @@ private:
     ToolContext tools;
     ApiKeyStore keyStore;
     LlmClient   client;
+    Transport   transport;
 
     Transcript   transcript;
     Status       status = Status::idle;

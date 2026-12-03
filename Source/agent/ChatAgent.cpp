@@ -164,6 +164,11 @@ void ChatAgent::setModel (const juce::String& modelId)
         model = modelId;
 }
 
+void ChatAgent::setTransport (Transport newTransport)
+{
+    transport = std::move (newTransport);
+}
+
 //==============================================================================
 void ChatAgent::runTurn()
 {
@@ -204,13 +209,18 @@ void ChatAgent::runTurn()
 
     // Safe to capture this: the client is our own member, and our destructor
     // cancels it before anything can come back.
-    if (! client.send (std::move (request), [this] (Response response)
-                       {
-                           handleResponse (std::move (response));
-                       }))
+    auto onReply = [this] (Response response)
     {
+        handleResponse (std::move (response));
+    };
+
+    // A scripted transport may answer synchronously, so nothing below this call
+    // may assume the turn is still in flight when it returns.
+    const auto accepted = transport ? transport (std::move (request), std::move (onReply))
+                                    : client.send (std::move (request), std::move (onReply));
+
+    if (! accepted)
         fail ("A request is already in flight.");
-    }
 }
 
 Transcript ChatAgent::buildMessages() const
