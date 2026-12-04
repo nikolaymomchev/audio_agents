@@ -27,7 +27,15 @@ secrets.json
 
 # Audio and datasets. CalibrationProbe synthesises its material from a fixed
 # seed precisely so none of this is needed: a run is reproducible and the
-# repository carries no audio.
+# repository carries no audio. The restore battery's corpus is cut locally by
+# eval/fetch_clips.py; eval/manifest.json and eval/ATTRIBUTION.md are tracked,
+# the clips themselves are not.
+eval/clips/
+eval/.venv/
+# Run output and the per-run job directories the claude transport leaves
+# behind; the committed baseline is the exception.
+eval/runs/*
+!eval/runs/baseline.json
 *.wav
 *.aif
 *.aiff

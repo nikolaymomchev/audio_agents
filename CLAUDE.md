@@ -15,7 +15,8 @@ ctest --test-dir build -C Debug
 ```
 
 Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `EqTests`, `SpectrumTests`,
-`CompressorTests`, `AgentTests`, `ChatProbe`. The VST3 auto-installs to
+`CompressorTests`, `AgentTests`, `RestoreTests`, `ChatProbe`, `CalibrationProbe`,
+`ClipDescribe`, `RestoreProbe`. The VST3 auto-installs to
 `%LOCALAPPDATA%\Programs\Common\VST3` on build — the JUCE default is `Program Files` and
 needs elevation, so `CMakeLists.txt` overrides it.
 
@@ -77,7 +78,8 @@ Source/
     SystemPrompt.{h,cpp}      fixed prompt + volatile per-turn context
     ApiKeyStore.{h,cpp}       per-provider keys in user app-data
 Tests/                        BiquadTests, EqTests, SpectrumTests, AgentTests, CompressorTests,
-                              ChatProbe. Checks.h is the shared check harness and
+                              RestoreTests, ChatProbe, CalibrationProbe, ClipDescribe,
+                              RestoreProbe. Checks.h is the shared check harness and
                               FakeEq.h the shared three-seam fake - both were copied
                               per file before
 ```

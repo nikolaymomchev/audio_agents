@@ -45,7 +45,8 @@
 
 #include <juce_events/juce_events.h>
 
-#include "FakeEq.h"
+#include "Material.h"
+#include "MaterialEq.h"
 #include "agent/ChatAgent.h"
 #include "agent/LlmClient.h"
 #include "agent/Provider.h"
@@ -55,7 +56,7 @@
 
 using namespace aa;
 using namespace aa::agent;
-using aa::tests::FakeEq;
+using aa::tests::MaterialEq;
 
 namespace
 {
@@ -65,249 +66,32 @@ namespace
     // minimum. A window that can only just produce the number cannot show it
     // moving.
     constexpr double clipSeconds   = 20.0;
-    constexpr int    clipSamples   = (int) (sampleRate * clipSeconds);
 
     //==========================================================================
     //--- Material -------------------------------------------------------------
     /*
-        Deterministic: the same seed every run, so a difference between two runs of
-        this probe is the model changing its mind rather than the noise changing
-        under it.
+        The generators live in Material.h and the measuring fake in MaterialEq.h,
+        shared with RestoreTests: the restore battery cuts its references from the
+        same clips, and a second copy would have been a second seed to drift.
     */
-    struct Noise
-    {
-        juce::Random random { 20250903 };
-
-        float white() { return random.nextFloat() * 2.0f - 1.0f; }
-
-        /* Pink enough. Three one-poles at spread corners summed is not a -3 dB/oct
-           slope to a physicist, but it is a broadband signal with more energy low
-           than high, which is all the analysis is being asked to see. */
-        float pink()
-        {
-            const auto w = white();
-
-            low    += 0.0050f * (w - low);
-            middle += 0.0500f * (w - middle);
-            high   += 0.4000f * (w - high);
-
-            return 0.35f * (low * 8.0f + middle * 2.2f + high * 0.7f);
-        }
-
-    private:
-        float low = 0.0f, middle = 0.0f, high = 0.0f;
-    };
-
-    /** Runs one biquad shape over a buffer, to build material with a known defect. */
-    void applyShape (juce::AudioBuffer<float>& buffer, dsp::BandType type,
-                     float frequencyHz, float q, float gainDb)
-    {
-        const auto coefficients = dsp::BiquadCoefficients::make (type, sampleRate,
-                                                                 frequencyHz, q, gainDb);
-
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            dsp::Biquad filter;
-            filter.setCoefficients (coefficients);
-
-            auto* samples = buffer.getWritePointer (channel);
-
-            for (int i = 0; i < buffer.getNumSamples(); ++i)
-                samples[i] = filter.processSample (samples[i]);
-        }
-    }
+    namespace material = aa::tests::material;
 
     juce::AudioBuffer<float> makeSteadyNoise (float peakLevelDb)
     {
-        juce::AudioBuffer<float> buffer (2, clipSamples);
-        Noise noise;
-
-        for (int i = 0; i < clipSamples; ++i)
-        {
-            const auto sample = noise.pink();
-
-            buffer.setSample (0, i, sample);
-            buffer.setSample (1, i, sample * 0.97f);   // not mono, but not wide either
-        }
-
-        buffer.applyGain (juce::Decibels::decibelsToGain (peakLevelDb)
-                            / juce::jmax (1.0e-6f, buffer.getMagnitude (0, clipSamples)));
-        return buffer;
+        return material::makeSteadyNoise (sampleRate, clipSeconds, peakLevelDb);
     }
 
-    /** Bursts with a decay, and a floor between them: a drum-loop shape. A high
-        crest factor, a countable transient rate, and - with `floorDb` up - the
-        bleed a gate is asked to remove.
-    */
     juce::AudioBuffer<float> makeHits (float peakLevelDb, float floorDb, double hitsPerSecond,
                                        float decaySeconds)
     {
-        juce::AudioBuffer<float> buffer (2, clipSamples);
-        Noise noise;
-
-        const auto period = (int) (sampleRate / hitsPerSecond);
-        const auto decay  = (float) std::exp (-1.0 / (sampleRate * decaySeconds));
-        const auto floor  = juce::Decibels::decibelsToGain (floorDb);
-
-        auto envelope = 0.0f;
-
-        for (int i = 0; i < clipSamples; ++i)
-        {
-            if (i % period == 0)
-                envelope = 1.0f;
-
-            const auto sample = noise.pink() * (envelope + floor);
-
-            buffer.setSample (0, i, sample);
-            buffer.setSample (1, i, sample * 0.97f);
-
-            envelope *= decay;
-        }
-
-        buffer.applyGain (juce::Decibels::decibelsToGain (peakLevelDb)
-                            / juce::jmax (1.0e-6f, buffer.getMagnitude (0, clipSamples)));
-        return buffer;
+        return material::makeHits (sampleRate, clipSeconds, peakLevelDb, floorDb, hitsPerSecond, decaySeconds);
     }
 
-    //==========================================================================
-    /*
-        The fake the turn runs against: a real window of audio behind it.
-
-        FakeEq answers the three seams with arrays; this replaces its measurement
-        with the real thing, so the model is told what OfflineAnalysis makes of
-        actual samples, and so a move it makes changes what it is told next. The
-        chain here is the same one ApvtsEqAccess runs offline - EQ then dynamics -
-        for the same reason: a measurement that could not see the model's own move
-        makes the second round of a turn meaningless.
-    */
-    struct MaterialEq final : FakeEq
+    void applyShape (juce::AudioBuffer<float>& buffer, dsp::BandType type,
+                     float frequencyHz, float q, float gainDb)
     {
-        juce::AudioBuffer<float> material;
-
-        AnalysisSnapshot measureAnalysis (MeasurePoint point) const override
-        {
-            juce::AudioBuffer<float> audio;
-            audio.makeCopyOf (material, true);
-
-            if (point != MeasurePoint::input)
-            {
-                dsp::EqModule eq;
-                eq.prepare (sampleRate, audio.getNumChannels());
-
-                for (int band = 0; band < dsp::EqModule::numBands; ++band)
-                {
-                    const auto& state = bands[(size_t) band];
-
-                    dsp::BandSettings settings;
-                    settings.enabled     = state.enabled;
-                    settings.type        = state.type;
-                    settings.frequencyHz = state.frequencyHz;
-                    settings.gainDb      = state.gainDb;
-                    settings.q           = state.q;
-
-                    eq.setBand (band, settings);
-                }
-
-                eq.reset();
-                eq.process (audio);
-            }
-
-            dsp::LoudnessDescriptors before, after;
-            auto largest = 0.0f;
-            auto working = 0;
-            auto blocks  = 0;
-
-            if (point == MeasurePoint::output && dynamics.enabled)
-            {
-                dsp::CompressorSettings settings;
-                settings.enabled       = true;
-                settings.thresholdDb   = dynamics.thresholdDb;
-                settings.ratio         = dynamics.ratio;
-                settings.attackMs      = dynamics.attackMs;
-                settings.releaseMs     = dynamics.releaseMs;
-                settings.kneeDb        = dynamics.kneeDb;
-                settings.makeupDb      = dynamics.makeupDb;
-                settings.sidechainHpHz = dynamics.sidechainHpHz;
-                settings.rangeDb       = dynamics.rangeDb;
-                settings.actsOn        = dynamics.actsOnQuiet ? dsp::DynamicsTarget::quiet
-                                                              : dsp::DynamicsTarget::loud;
-
-                // Settings before prepare, as everywhere else: preparing first
-                // would measure the parameter ramp along with the envelope.
-                before = dsp::measureLoudness (audio, sampleRate);
-
-                dsp::CompressorModule compressor;
-                compressor.setSettings (settings);
-                compressor.prepare (sampleRate, audio.getNumChannels());
-                compressor.reset();
-
-                const auto blockLength = (int) (sampleRate * 0.005);
-
-                for (int start = 0; start < audio.getNumSamples(); start += blockLength)
-                {
-                    const auto length = juce::jmin (blockLength, audio.getNumSamples() - start);
-
-                    juce::AudioBuffer<float> block (audio.getArrayOfWritePointers(),
-                                                    audio.getNumChannels(), start, length);
-                    compressor.process (block);
-
-                    const auto change = compressor.getGainChangeDb();
-
-                    ++blocks;
-
-                    if (std::abs (change) > 0.5f)
-                        ++working;
-
-                    if (std::abs (change) > std::abs (largest))
-                        largest = change;
-                }
-
-                after = dsp::measureLoudness (audio, sampleRate);
-            }
-
-            const auto analysis = dsp::analyseWindow (audio, sampleRate);
-
-            AnalysisSnapshot snapshot;
-
-            if (! analysis.valid)
-                return snapshot;
-
-            snapshot.hasAudio            = true;
-            snapshot.isLive              = true;
-            snapshot.capturedSeconds     = analysis.seconds;
-            snapshot.secondsSinceCapture = 0.0f;
-            snapshot.averageDb           = analysis.octaveAverageDb;
-            snapshot.peakDb              = analysis.octavePeakDb;
-            snapshot.crestDb             = analysis.crestDb;
-            snapshot.loudnessLufs        = analysis.loudnessLufs;
-            snapshot.transientsPerSecond = analysis.transientsPerSecond;
-
-            snapshot.plrDb            = analysis.plrDb;
-            snapshot.psrDb            = analysis.psrDb;
-            snapshot.loudnessRangeLu  = analysis.loudnessRangeLu;
-            snapshot.hasLoudnessRange = analysis.hasLoudnessRange;
-
-            if (blocks > 0)
-            {
-                snapshot.dynamics.measured            = true;
-                snapshot.dynamics.psrBefore           = before.psrDb;
-                snapshot.dynamics.psrAfter            = after.psrDb;
-                snapshot.dynamics.loudnessBefore      = before.loudnessLufs;
-                snapshot.dynamics.loudnessAfter       = after.loudnessLufs;
-                snapshot.dynamics.deepestGainChangeDb = largest;
-                snapshot.dynamics.workingPercent      = 100.0f * (float) working / (float) blocks;
-
-                if (before.hasRange && after.hasRange)
-                {
-                    snapshot.dynamics.hasRange    = true;
-                    snapshot.dynamics.rangeBefore = before.loudnessRangeLu;
-                    snapshot.dynamics.rangeAfter  = after.loudnessRangeLu;
-                }
-            }
-
-            return snapshot;
-        }
-    };
+        material::applyShape (buffer, sampleRate, type, frequencyHz, q, gainDb);
+    }
 
     //==========================================================================
     //--- What a run produced --------------------------------------------------
@@ -417,17 +201,9 @@ namespace
     {
         auto buffer = makeHits (-6.0f, -60.0f, 2.0, 0.12f);
 
-        const auto sectionLength = (int) (sampleRate * 5.0);
-
-        for (int start = 0; start < buffer.getNumSamples(); start += sectionLength)
-        {
-            const auto length = juce::jmin (sectionLength, buffer.getNumSamples() - start);
-
-            // Every other section 12 dB down, which is a verse against a chorus
-            // rather than a fade.
-            if ((start / sectionLength) % 2 == 1)
-                buffer.applyGain (start, length, juce::Decibels::decibelsToGain (-12.0f));
-        }
+        // Every other section 12 dB down, which is a verse against a chorus
+        // rather than a fade.
+        material::stepSections (buffer, sampleRate, 5.0, -12.0f);
 
         return buffer;
     }
@@ -612,7 +388,8 @@ int main (int argc, char* argv[])
         for (const auto* testCase : selected)
         {
             MaterialEq eq;
-            eq.material = testCase->material();
+            eq.material   = testCase->material();
+            eq.sampleRate = sampleRate;
 
             std::printf ("%s - \"%s\"\n%s\n\n", testCase->name, testCase->prompt,
                          describeAnalysis (eq.measureAnalysis (MeasurePoint::input), "pre-EQ").toRawUTF8());
@@ -663,7 +440,8 @@ int main (int argc, char* argv[])
         for (int run = 0; run < runs; ++run)
         {
             MaterialEq eq;
-            eq.material = testCase->material();
+            eq.material   = testCase->material();
+            eq.sampleRate = sampleRate;
 
             ChatAgent agent (eq.context());
             agent.setProvider (provider);

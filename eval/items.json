@@ -1,0 +1,3587 @@
+{
+ "version": 1,
+ "generated_by": "eval/make_items.py",
+ "clips": 60,
+ "counts": {
+  "bad_preset/B1": 8,
+  "bad_preset/I2": 8,
+  "control/B2": 12,
+  "dynamics/B1": 9,
+  "dynamics/I2": 18,
+  "eq/I1": 45,
+  "eq/I2": 72,
+  "legacy/I2": 7
+ },
+ "items": [
+  {
+   "id": "bell_250_q0.7_+5__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__gs_00_BN1_comp__I2m",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cut the mud - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__gs_00_BN1_comp__I1",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a build-up around 250 Hz, take it out",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__vs_female1_excerpts__I2m",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cut the mud - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__vs_female1_excerpts__I1",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a build-up around 250 Hz, take it out",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__gmd_drummer10_jazz__I2m",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cut the mud - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q0.7_+5__gmd_drummer10_jazz__I1",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a build-up around 250 Hz, take it out",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__bs_Track00001__I2m",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up - noticeably",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__bs_Track00001__I1",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a small bump around 250 Hz, take it out",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__gs_00_Jazz1_solo__I2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__gs_00_Jazz1_solo__I2m",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up - noticeably",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__gs_00_Jazz1_solo__I1",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a small bump around 250 Hz, take it out",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__vs_female1_long_tones_2__I2m",
+   "clip": "vs_female1_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up - noticeably",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_250_q1.4_+3__vs_female1_long_tones_2__I1",
+   "clip": "vs_female1_long_tones_2",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a small bump around 250 Hz, take it out",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__gmd_drummer1_afrobeat__I2",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds boxy",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__gmd_drummer1_afrobeat__I2m",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds boxy - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__gmd_drummer1_afrobeat__I1",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is far too much around 500 Hz, pull it down",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__bs_Track00002__I2",
+   "clip": "bs_Track00002",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds boxy",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__bs_Track00002__I2m",
+   "clip": "bs_Track00002",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds boxy - a lot",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__bs_Track00002__I1",
+   "clip": "bs_Track00002",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is far too much around 500 Hz, pull it down",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__gs_00_Rock1_solo__I2",
+   "clip": "gs_00_Rock1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds boxy",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__gs_00_Rock1_solo__I2m",
+   "clip": "gs_00_Rock1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds boxy - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_500_q0.7_+8__gs_00_Rock1_solo__I1",
+   "clip": "gs_00_Rock1_solo",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is far too much around 500 Hz, pull it down",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__vs_female2_excerpts__I2",
+   "clip": "vs_female2_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__vs_female2_excerpts__I2m",
+   "clip": "vs_female2_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__vs_female2_excerpts__I1",
+   "clip": "vs_female2_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 120 Hz, bring that back",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__gmd_drummer1_dance_2__I2",
+   "clip": "gmd_drummer1_dance_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__gmd_drummer1_dance_2__I2m",
+   "clip": "gmd_drummer1_dance_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__gmd_drummer1_dance_2__I1",
+   "clip": "gmd_drummer1_dance_2",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 120 Hz, bring that back",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__bs_Track00003__I2",
+   "clip": "bs_Track00003",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__bs_Track00003__I2m",
+   "clip": "bs_Track00003",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body - a lot",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_120_q0.7_-5__bs_Track00003__I1",
+   "clip": "bs_Track00003",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 120 Hz, bring that back",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__gs_00_SS1_comp__I2",
+   "clip": "gs_00_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__gs_00_SS1_comp__I2m",
+   "clip": "gs_00_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__gs_00_SS1_comp__I1",
+   "clip": "gs_00_SS1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is too much around 3.5 kHz, bring it down",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__vs_female2_long_tones_2__I2",
+   "clip": "vs_female2_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__vs_female2_long_tones_2__I2m",
+   "clip": "vs_female2_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__vs_female2_long_tones_2__I1",
+   "clip": "vs_female2_long_tones_2",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is too much around 3.5 kHz, bring it down",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__gmd_drummer3_hiphop__I2",
+   "clip": "gmd_drummer3_hiphop",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__gmd_drummer3_hiphop__I2m",
+   "clip": "gmd_drummer3_hiphop",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_3500_q0.7_+5__gmd_drummer3_hiphop__I1",
+   "clip": "gmd_drummer3_hiphop",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is too much around 3.5 kHz, bring it down",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__bs_Track00004__I2",
+   "clip": "bs_Track00004",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__bs_Track00004__I2m",
+   "clip": "bs_Track00004",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids - a lot",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__bs_Track00004__I1",
+   "clip": "bs_Track00004",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a hole around 1.2 kHz, fill it in",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__gs_01_BN1_comp__I2",
+   "clip": "gs_01_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__gs_01_BN1_comp__I2m",
+   "clip": "gs_01_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__gs_01_BN1_comp__I1",
+   "clip": "gs_01_BN1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a hole around 1.2 kHz, fill it in",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__vs_female3_scales__I2",
+   "clip": "vs_female3_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__vs_female3_scales__I2m",
+   "clip": "vs_female3_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "bell_1200_q1.4_-5__vs_female3_scales__I1",
+   "clip": "vs_female3_scales",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a hole around 1.2 kHz, fill it in",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__gmd_drummer4_jazz__I2",
+   "clip": "gmd_drummer4_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__gmd_drummer4_jazz__I2m",
+   "clip": "gmd_drummer4_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__gmd_drummer4_jazz__I1",
+   "clip": "gmd_drummer4_jazz",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything below 150 Hz is too loud, bring the lows down",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__bs_Track00005__I2",
+   "clip": "bs_Track00005",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__bs_Track00005__I2m",
+   "clip": "bs_Track00005",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end - a lot",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__bs_Track00005__I1",
+   "clip": "bs_Track00005",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything below 150 Hz is too loud, bring the lows down",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__gs_01_Funk1_comp__I2",
+   "clip": "gs_01_Funk1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__gs_01_Funk1_comp__I2m",
+   "clip": "gs_01_Funk1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "lowshelf_150_+8__gs_01_Funk1_comp__I1",
+   "clip": "gs_01_Funk1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything below 150 Hz is too loud, bring the lows down",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__gs_01_Rock1_solo__I2",
+   "clip": "gs_01_Rock1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too dull, it needs air",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__gs_01_Rock1_solo__I2m",
+   "clip": "gs_01_Rock1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too dull, it needs air - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__gs_01_Rock1_solo__I1",
+   "clip": "gs_01_Rock1_solo",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything above 6 kHz has gone, bring the top back",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__vs_female7_excerpts__I2",
+   "clip": "vs_female7_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too dull, it needs air",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__vs_female7_excerpts__I2m",
+   "clip": "vs_female7_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too dull, it needs air - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__vs_female7_excerpts__I1",
+   "clip": "vs_female7_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything above 6 kHz has gone, bring the top back",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__gmd_drummer7_country__I2",
+   "clip": "gmd_drummer7_country",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too dull, it needs air",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__gmd_drummer7_country__I2m",
+   "clip": "gmd_drummer7_country",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too dull, it needs air - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_-8__gmd_drummer7_country__I1",
+   "clip": "gmd_drummer7_country",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything above 6 kHz has gone, bring the top back",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__gs_02_Funk1_comp__I2",
+   "clip": "gs_02_Funk1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is too bright, soften the top",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__gs_02_Funk1_comp__I2m",
+   "clip": "gs_02_Funk1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is too bright, soften the top - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__gs_02_Funk1_comp__I1",
+   "clip": "gs_02_Funk1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "the top above 6 kHz is too loud, pull it down",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__vs_female8_long_tones__I2",
+   "clip": "vs_female8_long_tones",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is too bright, soften the top",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__vs_female8_long_tones__I2m",
+   "clip": "vs_female8_long_tones",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is too bright, soften the top - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__vs_female8_long_tones__I1",
+   "clip": "vs_female8_long_tones",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "the top above 6 kHz is too loud, pull it down",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__gmd_drummer8_funk__I2",
+   "clip": "gmd_drummer8_funk",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is too bright, soften the top",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__gmd_drummer8_funk__I2m",
+   "clip": "gmd_drummer8_funk",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is too bright, soften the top - a lot",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "highshelf_6000_+4__gmd_drummer8_funk__I1",
+   "clip": "gmd_drummer8_funk",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "the top above 6 kHz is too loud, pull it down",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_1200_q8_+6__bs_Track00007__I1",
+   "clip": "bs_Track00007",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a ring at 1.2 kHz, notch it out",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_1200_q8_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 8.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_1200_q8_+6__gs_01_Rock1_solo__I1",
+   "clip": "gs_01_Rock1_solo",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a ring at 1.2 kHz, notch it out",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_1200_q8_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 8.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_1200_q8_+6__vs_female7_excerpts__I1",
+   "clip": "vs_female7_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a ring at 1.2 kHz, notch it out",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_1200_q8_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 8.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_3500_q4_+6__gmd_drummer7_country__I1",
+   "clip": "gmd_drummer7_country",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a resonance at 3.5 kHz, take it out",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_3500_q4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 4.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_3500_q4_+6__bs_Track00008__I1",
+   "clip": "bs_Track00008",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a resonance at 3.5 kHz, take it out",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_3500_q4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 4.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_3500_q4_+6__gs_02_Funk1_comp__I1",
+   "clip": "gs_02_Funk1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a resonance at 3.5 kHz, take it out",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_3500_q4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 4.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_180_q8_+6__vs_female8_long_tones__I1",
+   "clip": "vs_female8_long_tones",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a boom at 180 Hz, notch it out",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_180_q8_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 180,
+      "q": 8.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_180_q8_+6__gmd_drummer8_funk__I1",
+   "clip": "gmd_drummer8_funk",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a boom at 180 Hz, notch it out",
+   "track": "drum kit",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_180_q8_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 180,
+      "q": 8.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "res_180_q8_+6__bs_Track00009__I1",
+   "clip": "bs_Track00009",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a boom at 180 Hz, notch it out",
+   "track": "bass guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "res_180_q8_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 180,
+      "q": 8.0,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__gs_03_SS1_comp__I2",
+   "clip": "gs_03_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is muddy and dull at the same time",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__gs_03_SS1_comp__I2m",
+   "clip": "gs_03_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is muddy and dull at the same time - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__gs_03_SS1_comp__I1",
+   "clip": "gs_03_SS1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__vs_male3_scales__I2",
+   "clip": "vs_male3_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is muddy and dull at the same time",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__vs_male3_scales__I2m",
+   "clip": "vs_male3_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is muddy and dull at the same time - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__vs_male3_scales__I1",
+   "clip": "vs_male3_scales",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__gs_04_BN1_comp__I2",
+   "clip": "gs_04_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is muddy and dull at the same time",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__gs_04_BN1_comp__I2m",
+   "clip": "gs_04_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it is muddy and dull at the same time - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "two_250+5_6k-4__gs_04_BN1_comp__I1",
+   "clip": "gs_04_BN1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "two_250+5_6k-4",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__vs_male4_excerpts__I2",
+   "clip": "vs_male4_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "make it warmer",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__vs_male4_excerpts__I2m",
+   "clip": "vs_male4_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "make it warmer - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__vs_male4_excerpts__I1",
+   "clip": "vs_male4_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "bring 500 Hz up and the top above 6 kHz down",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__gs_04_Funk1_solo__I2",
+   "clip": "gs_04_Funk1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "make it warmer",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__gs_04_Funk1_solo__I2m",
+   "clip": "gs_04_Funk1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "make it warmer - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__gs_04_Funk1_solo__I1",
+   "clip": "gs_04_Funk1_solo",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "bring 500 Hz up and the top above 6 kHz down",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__vs_male5_long_tones__I2",
+   "clip": "vs_male5_long_tones",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "make it warmer",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__vs_male5_long_tones__I2m",
+   "clip": "vs_male5_long_tones",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "make it warmer - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_warm__vs_male5_long_tones__I1",
+   "clip": "vs_male5_long_tones",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "bring 500 Hz up and the top above 6 kHz down",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_warm",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": -4
+     },
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__gs_04_SS1_comp__I2",
+   "clip": "gs_04_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__gs_04_SS1_comp__I2m",
+   "clip": "gs_04_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__gs_04_SS1_comp__I1",
+   "clip": "gs_04_SS1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 5 kHz, bring that up",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__vs_male6_scales__I2",
+   "clip": "vs_male6_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__vs_male6_scales__I2m",
+   "clip": "vs_male6_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin - a lot",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__vs_male6_scales__I1",
+   "clip": "vs_male6_scales",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 5 kHz, bring that up",
+   "track": "solo vocal",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__gs_05_BN1_comp__I2",
+   "clip": "gs_05_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__gs_05_BN1_comp__I2m",
+   "clip": "gs_05_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds thin - a lot",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "safe_thin__gs_05_BN1_comp__I1",
+   "clip": "gs_05_BN1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 5 kHz, bring that up",
+   "track": "acoustic guitar",
+   "battery": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 5000,
+      "q": 0.7,
+      "gain_db": -4
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_250_q0.7_+5__bs_Track00002__I2",
+   "clip": "bs_Track00002",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_250_q0.7_+5__bs_Track00002__B1",
+   "clip": "bs_Track00002",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_250_q1.4_+3__gs_00_SS1_comp__I2",
+   "clip": "gs_00_SS1_comp",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "it is a little muddy, clean that up",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_250_q1.4_+3__gs_00_SS1_comp__B1",
+   "clip": "gs_00_SS1_comp",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q1.4_+3",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.4,
+      "gain_db": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_500_q0.7_+8__vs_female3_scales__I2",
+   "clip": "vs_female3_scales",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "it sounds boxy",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_500_q0.7_+8__vs_female3_scales__B1",
+   "clip": "vs_female3_scales",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_120_q0.7_-5__gmd_drummer5_afrocuban__I2",
+   "clip": "gmd_drummer5_afrocuban",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "it sounds thin, it needs more body",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_120_q0.7_-5__gmd_drummer5_afrocuban__B1",
+   "clip": "gmd_drummer5_afrocuban",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "drum kit",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_120_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 120,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_3500_q0.7_+5__bs_Track00007__I2",
+   "clip": "bs_Track00007",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_3500_q0.7_+5__bs_Track00007__B1",
+   "clip": "bs_Track00007",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_1200_q1.4_-5__gs_02_Funk1_comp__I2",
+   "clip": "gs_02_Funk1_comp",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "it sounds hollow, it has lost its mids",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_bell_1200_q1.4_-5__gs_02_Funk1_comp__B1",
+   "clip": "gs_02_Funk1_comp",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_lowshelf_150_+8__vs_male10_excerpts__I2",
+   "clip": "vs_male10_excerpts",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_lowshelf_150_+8__vs_male10_excerpts__B1",
+   "clip": "vs_male10_excerpts",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_highshelf_6000_-8__gs_04_SS1_comp__I2",
+   "clip": "gs_04_SS1_comp",
+   "family": "bad_preset",
+   "mode": "I2",
+   "sentence": "too dull, it needs air",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "preset_highshelf_6000_-8__gs_04_SS1_comp__B1",
+   "clip": "gs_04_SS1_comp",
+   "family": "bad_preset",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "overcomp_8to1__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "this has been squashed flat, can you get some life back into it?",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "overcomp_8to1",
+    "kind": "over_compression",
+    "ratio": 8.0
+   }
+  },
+  {
+   "id": "overcomp_8to1__gs_00_BN1_comp__B1",
+   "clip": "gs_00_BN1_comp",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "overcomp_8to1",
+    "kind": "over_compression",
+    "ratio": 8.0
+   }
+  },
+  {
+   "id": "overcomp_8to1__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "this has been squashed flat, can you get some life back into it?",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "overcomp_8to1",
+    "kind": "over_compression",
+    "ratio": 8.0
+   }
+  },
+  {
+   "id": "overcomp_8to1__vs_female1_excerpts__B1",
+   "clip": "vs_female1_excerpts",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "overcomp_8to1",
+    "kind": "over_compression",
+    "ratio": 8.0
+   }
+  },
+  {
+   "id": "overcomp_8to1__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "this has been squashed flat, can you get some life back into it?",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "overcomp_8to1",
+    "kind": "over_compression",
+    "ratio": 8.0
+   }
+  },
+  {
+   "id": "overcomp_8to1__gmd_drummer10_jazz__B1",
+   "clip": "gmd_drummer10_jazz",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "drum kit",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "overcomp_8to1",
+    "kind": "over_compression",
+    "ratio": 8.0
+   }
+  },
+  {
+   "id": "uneven_-8__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "uneven_-8",
+    "kind": "uneven_level",
+    "step_db": -8.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-8__bs_Track00001__B1",
+   "clip": "bs_Track00001",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "uneven_-8",
+    "kind": "uneven_level",
+    "step_db": -8.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-8__gs_00_Jazz1_solo__I2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "uneven_-8",
+    "kind": "uneven_level",
+    "step_db": -8.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-8__gs_00_Jazz1_solo__B1",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "uneven_-8",
+    "kind": "uneven_level",
+    "step_db": -8.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-8__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "uneven_-8",
+    "kind": "uneven_level",
+    "step_db": -8.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-8__vs_female1_long_tones_2__B1",
+   "clip": "vs_female1_long_tones_2",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "uneven_-8",
+    "kind": "uneven_level",
+    "step_db": -8.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-12__gmd_drummer1_afrobeat__I2",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "uneven_-12",
+    "kind": "uneven_level",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-12__gmd_drummer1_afrobeat__B1",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "drum kit",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "uneven_-12",
+    "kind": "uneven_level",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-12__bs_Track00002__I2",
+   "clip": "bs_Track00002",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "bass guitar",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "uneven_-12",
+    "kind": "uneven_level",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-12__bs_Track00002__B1",
+   "clip": "bs_Track00002",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "uneven_-12",
+    "kind": "uneven_level",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-12__gs_00_Rock1_solo__I2",
+   "clip": "gs_00_Rock1_solo",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "acoustic guitar",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "uneven_-12",
+    "kind": "uneven_level",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "uneven_-12__gs_00_Rock1_solo__B1",
+   "clip": "gs_00_Rock1_solo",
+   "family": "dynamics",
+   "mode": "B1",
+   "sentence": "something is off with this, can you fix it?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "recipe": "uneven_-12",
+    "kind": "uneven_level",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   }
+  },
+  {
+   "id": "noise_-45__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is hiss in the gaps, clean it up",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "noise_-45",
+    "kind": "noise_floor",
+    "bed_db": -45.0
+   }
+  },
+  {
+   "id": "noise_-45__vs_female2_long_tones_2__I2",
+   "clip": "vs_female2_long_tones_2",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is hiss in the gaps, clean it up",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "noise_-45",
+    "kind": "noise_floor",
+    "bed_db": -45.0
+   }
+  },
+  {
+   "id": "noise_-45__vs_female3_scales__I2",
+   "clip": "vs_female3_scales",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is hiss in the gaps, clean it up",
+   "track": "solo vocal",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "noise_-45",
+    "kind": "noise_floor",
+    "bed_db": -45.0
+   }
+  },
+  {
+   "id": "bleed_-12__gmd_drummer1_dance_2__I2",
+   "clip": "gmd_drummer1_dance_2",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is bleed between the hits, get rid of it",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "bleed_-12",
+    "kind": "bleed",
+    "bed_db": -12.0,
+    "bleed_clip": "gmd_drummer7_country"
+   }
+  },
+  {
+   "id": "bleed_-12__gmd_drummer3_hiphop__I2",
+   "clip": "gmd_drummer3_hiphop",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is bleed between the hits, get rid of it",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "bleed_-12",
+    "kind": "bleed",
+    "bed_db": -12.0,
+    "bleed_clip": "gmd_drummer8_funk"
+   }
+  },
+  {
+   "id": "bleed_-12__gmd_drummer4_jazz__I2",
+   "clip": "gmd_drummer4_jazz",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is bleed between the hits, get rid of it",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "bleed_-12",
+    "kind": "bleed",
+    "bed_db": -12.0,
+    "bleed_clip": "gmd_drummer9_rock"
+   }
+  },
+  {
+   "id": "bleed_-15__gmd_drummer5_afrocuban__I2",
+   "clip": "gmd_drummer5_afrocuban",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is a bit of bleed between the hits, get rid of it",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "bleed_-15",
+    "kind": "bleed",
+    "bed_db": -15.0,
+    "bleed_clip": "gmd_drummer1_afrobeat"
+   }
+  },
+  {
+   "id": "bleed_-15__gmd_drummer6_rock__I2",
+   "clip": "gmd_drummer6_rock",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is a bit of bleed between the hits, get rid of it",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "bleed_-15",
+    "kind": "bleed",
+    "bed_db": -15.0,
+    "bleed_clip": "gmd_drummer1_dance_2"
+   }
+  },
+  {
+   "id": "bleed_-15__gmd_drummer7_country__I2",
+   "clip": "gmd_drummer7_country",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "there is a bit of bleed between the hits, get rid of it",
+   "track": "drum kit",
+   "battery": "smoke",
+   "degradation": {
+    "recipe": "bleed_-15",
+    "kind": "bleed",
+    "bed_db": -15.0,
+    "bleed_clip": "gmd_drummer3_hiphop"
+   }
+  },
+  {
+   "id": "control__bs_Track00001__B2",
+   "clip": "bs_Track00001",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__gs_00_Jazz1_solo__B2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__vs_female1_long_tones_2__B2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__gmd_drummer1_afrobeat__B2",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "drum kit",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__bs_Track00002__B2",
+   "clip": "bs_Track00002",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__gs_00_Rock1_solo__B2",
+   "clip": "gs_00_Rock1_solo",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__vs_female2_excerpts__B2",
+   "clip": "vs_female2_excerpts",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__gmd_drummer1_dance_2__B2",
+   "clip": "gmd_drummer1_dance_2",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "drum kit",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__bs_Track00003__B2",
+   "clip": "bs_Track00003",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__gs_00_SS1_comp__B2",
+   "clip": "gs_00_SS1_comp",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "legacy_mud",
+   "clip": "synthetic:pink",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "acoustic guitar",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "legacy_mud",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 1.2,
+      "gain_db": 9
+     }
+    ]
+   },
+   "legacy_case": "mud"
+  },
+  {
+   "id": "legacy_air",
+   "clip": "synthetic:pink",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "it needs more air",
+   "track": "female vocal",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "legacy_air",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -10
+     }
+    ]
+   },
+   "legacy_case": "air"
+  },
+  {
+   "id": "legacy_size",
+   "clip": "synthetic:pink_quiet",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "bring 3k down a bit",
+   "track": "drum bus",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "legacy_case": "size"
+  },
+  {
+   "id": "legacy_punch",
+   "clip": "synthetic:hits",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "make it punchier",
+   "track": "drum loop",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "legacy_case": "punch"
+  },
+  {
+   "id": "legacy_squash",
+   "clip": "synthetic:hits",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "really squash it",
+   "track": "drum loop",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "legacy_case": "squash"
+  },
+  {
+   "id": "legacy_even",
+   "clip": "synthetic:hits",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "the quiet parts disappear, even it out",
+   "track": "drum take",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "uneven_level",
+    "recipe": "legacy_even",
+    "step_db": -12.0,
+    "section_seconds": 5.0
+   },
+   "legacy_case": "even"
+  },
+  {
+   "id": "legacy_gate",
+   "clip": "synthetic:hits",
+   "family": "legacy",
+   "mode": "I2",
+   "sentence": "get rid of the bleed between the hits",
+   "track": "snare",
+   "battery": "legacy",
+   "degradation": {
+    "kind": "noise_floor",
+    "recipe": "legacy_gate",
+    "bed_db": -45.0
+   },
+   "legacy_case": "gate"
+  },
+  {
+   "id": "control__synthetic_pink__B2",
+   "clip": "synthetic:pink",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  },
+  {
+   "id": "control__synthetic_hits__B2",
+   "clip": "synthetic:hits",
+   "family": "control",
+   "mode": "B2",
+   "sentence": "have a look at this track, would you change anything?",
+   "track": "drum loop",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   }
+  }
+ ]
+}

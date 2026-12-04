@@ -1,0 +1,18 @@
+[project]
+name = "audio-agents-eval"
+version = "0.1.0"
+description = "Corpus tooling for the degrade-and-restore battery (EVAL_PROPOSAL.md). The measurement lives in C++; this only fetches, cuts and declares."
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "soundfile>=0.12",
+    "pyloudnorm>=0.1.1",
+    "pyyaml>=6.0",
+]
+
+# Run from the repository root, with -I so nothing in the raw data directory can
+# shadow a module:
+#
+#   uv run --project eval python -I eval/fetch_clips.py --raw /path/to/raw
+#   uv run --project eval python -I eval/fetch_clips.py --raw /path/to/raw --describe
+#   uv run --project eval python -I eval/make_items.py

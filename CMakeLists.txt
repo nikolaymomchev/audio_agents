@@ -196,12 +196,61 @@ target_link_libraries(ChatProbe
     PUBLIC  juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
 
+# The restore battery's metric and oracle (EVAL_PROPOSAL.md, phase 0): degrade a
+# synthetic clip with the plugin's own filters, undo it through the real tool
+# surface, and check the score can tell the exact inverse from no move and from a
+# random one. Offline, seeded, no key. Links the agent layer because the oracle
+# goes through executeTool like a model's call would, and juce_dsp for the FFTs.
+juce_add_console_app(RestoreTests PRODUCT_NAME "RestoreTests")
+target_sources(RestoreTests PRIVATE
+    Tests/RestoreTests.cpp
+    Tests/Restore.cpp
+    Source/dsp/CompressorModule.cpp
+    Source/dsp/EqModule.cpp
+    Source/dsp/OfflineAnalysis.cpp
+    Source/dsp/SpectrumAnalyser.cpp
+    ${AA_AGENT_SOURCES})
+target_include_directories(RestoreTests PRIVATE Source)
+target_compile_definitions(RestoreTests PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1
+    # The battery's item declarations, checked as data by the suite when present.
+    AA_EVAL_ITEMS="${CMAKE_SOURCE_DIR}/eval/items.json")
+target_link_libraries(RestoreTests
+    PRIVATE juce::juce_dsp
+            juce::juce_data_structures
+            juce::juce_events
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+# Measures a clip on disk the way the agent would hear it: OfflineAnalysis over
+# the whole file, printed as JSON. eval/fetch_clips.py --describe shells out to it
+# so the corpus is described by the same code that describes it to the model,
+# rather than by a numpy approximation. Not a test; nothing to assert.
+juce_add_console_app(ClipDescribe PRODUCT_NAME "ClipDescribe")
+target_sources(ClipDescribe PRIVATE
+    Tests/ClipDescribe.cpp
+    Source/dsp/OfflineAnalysis.cpp
+    Source/dsp/SpectrumAnalyser.cpp)
+target_include_directories(ClipDescribe PRIVATE Source)
+target_compile_definitions(ClipDescribe PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(ClipDescribe
+    PRIVATE juce::juce_dsp
+            juce::juce_audio_formats
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
 enable_testing()
 add_test(NAME biquad     COMMAND BiquadTests)
 add_test(NAME eq         COMMAND EqTests)
 add_test(NAME spectrum   COMMAND SpectrumTests)
 add_test(NAME agent      COMMAND AgentTests)
 add_test(NAME compressor COMMAND CompressorTests)
+add_test(NAME restore    COMMAND RestoreTests)
 
 # Calibration: does a spoken request land in the same place twice, and does it
 # point the right way on material with a known defect? Synthesises its own audio,
@@ -224,6 +273,38 @@ target_compile_definitions(CalibrationProbe PUBLIC
     JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(CalibrationProbe
     PRIVATE juce::juce_dsp
+            juce::juce_data_structures
+            juce::juce_events
+    PUBLIC  juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+
+# The restore battery against a live model: every selected item of
+# eval/items.json, degraded, handed to the agent, scored with eval::score, one
+# JSON line per run. Two transports - ChatAgent with a key, or the Claude Code
+# CLI on a subscription with this executable serving the tools over MCP - and
+# one scorer. Costs inference on either, so not registered with ctest.
+juce_add_console_app(RestoreProbe PRODUCT_NAME "RestoreProbe")
+target_sources(RestoreProbe PRIVATE
+    Tests/RestoreProbe.cpp
+    Tests/Restore.cpp
+    Source/dsp/CompressorModule.cpp
+    Source/dsp/EqModule.cpp
+    Source/dsp/OfflineAnalysis.cpp
+    Source/dsp/SpectrumAnalyser.cpp
+    ${AA_AGENT_SOURCES})
+target_include_directories(RestoreProbe PRIVATE Source)
+target_compile_definitions(RestoreProbe PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1
+    JUCE_MODAL_LOOPS_PERMITTED=1
+    # Defaults for --items, --clips, --manifest and --out, so the probe can be
+    # run from any directory.
+    AA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(RestoreProbe
+    PRIVATE juce::juce_dsp
+            juce::juce_audio_formats
+            juce::juce_cryptography
             juce::juce_data_structures
             juce::juce_events
     PUBLIC  juce::juce_recommended_config_flags

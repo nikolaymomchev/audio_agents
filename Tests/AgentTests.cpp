@@ -649,6 +649,24 @@ int main()
         const auto schema = juce::JSON::toString (toolDefinitions());
         check (schema.contains ("\"notch\""), "the schema lists notch as a shape");
 
+        /*
+            The first restore battery put a notch on every +6 dB resonance it was
+            asked to tame - nine of nine, F around -1.8 - because the shape's
+            description offered it for "a ringing resonance". The wording now says
+            what a notch is, and the prompt says what a resonance gets instead.
+        */
+        check (schema.contains ("bottomless"), "and says a notch is bottomless");
+        check (schema.contains ("narrow bell cut"), "and sends a resonance to a bell instead");
+        check (! schema.containsIgnoreCase ("ringing"), "without offering it for a ring");
+
+        // Named frequencies went to the nearest region word ("above 6 kHz" became
+        // an 8 kHz shelf) until center_hz was said to win.
+        check (schema.contains ("overrides the region"), "center_hz is said to override the region");
+        check (systemPrompt().contains ("WHEN THE REQUEST NAMES NO PROBLEM"),
+               "the prompt has a diagnosis procedure for a request that names no problem");
+        check (systemPrompt().contains ("make no move"),
+               "which ends in no move when nothing stands out");
+
         FakeEq bad;
         const auto unknown = executeTool ("adjust_eq", juce::JSON::parse (
             R"({"moves":[{"region":"air","shape":"comb","gain_db":3}],"rationale":"x"})"), bad.context());

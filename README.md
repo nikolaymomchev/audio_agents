@@ -68,8 +68,9 @@ The VST3 goes to `~/Library/Audio/Plug-Ins/VST3`, the standalone to
 `build/AudioAgents_artefacts/Release/Standalone/`. Pass `-DAUDIO_AGENTS_VST3_COPY_DIR=...`
 if your DAW scans somewhere else.
 
-Suites: `BiquadTests`, `EqTests`, `SpectrumTests`, `CompressorTests`, `AgentTests` — all
-offline, no key, no network, registered with ctest.
+Suites: `BiquadTests`, `EqTests`, `SpectrumTests`, `CompressorTests`, `AgentTests`,
+`RestoreTests` — all offline, no key, no network, registered with ctest. `ClipDescribe`
+prints a clip's analysis as JSON for the corpus tooling.
 
 ### Running a turn without a DAW
 
@@ -86,6 +87,26 @@ CalibrationProbe --case even --runs 5                # one case
 
 `ChatProbe` and `CalibrationProbe` are not in ctest: they cost inference.
 
+### The restore battery
+
+`RestoreProbe` runs the degrade-and-restore battery in `EVAL_PROPOSAL.md`: a clean clip
+from `eval/clips`, a known defect applied with the plugin's own filters, the agent asked
+to fix it, and the result scored by how much of the defect is left. One JSON line per
+run goes to `eval/runs/`.
+
+```
+RestoreProbe --transport claude --battery smoke              # Claude Code CLI on your subscription, no key
+RestoreProbe --transport api --provider anthropic --battery smoke   # ChatAgent with the key from the plugin's store
+RestoreProbe --transport claude --item <id> --runs 5 --baselines    # one item five times, plus no-move / oracle / random
+uv run --project eval python -I eval/summarise.py eval/runs/<run>.jsonl
+```
+
+The `claude` transport runs the plugin's system prompt and tools through the Claude Code
+CLI in headless mode, with this executable serving the tools over MCP; it measures the
+prompt and the tool surface but not `ChatAgent`'s own loop (round cap, wrap-up, context
+injection), which only the `api` transport exercises. Clips come from
+`eval/fetch_clips.py` first; see the licence section.
+
 ## How it works
 
 The model never sees a raw parameter. `band3_freq = 8471` is a bad interface; musical
@@ -99,7 +120,7 @@ Source/
               the system prompt, and the analysis the model is told about
   ui/         EQ curve and dynamics transfer curve, both drawn from the same static
               gain law the DSP applies, so the picture cannot drift from the audio
-Tests/        five offline suites, plus the two probes
+Tests/        six offline suites, the two probes, and RestoreProbe for the battery
 ```
 
 Three design decisions worth naming:
@@ -168,3 +189,27 @@ you accept, independently of the MIT licence on this code.
 Keys are stored in `%APPDATA%\audio_agents\audio_agents.settings` and deliberately never
 enter the plugin's saved state, because plugin state goes into the DAW project file and
 project files get mailed to collaborators.
+
+### Evaluation audio
+
+The restore battery under `eval/` is scored on excerpts of published recordings. The audio
+is not in this repository: `eval/fetch_clips.py` downloads the originals and cuts the
+excerpts, and `eval/manifest.json` records which file, offset and licence each one came
+from. The sources are Creative Commons Attribution 4.0 (CC BY 4.0), which is separate from
+and does not change the MIT licence on this code. Full per-clip credits are in
+`eval/ATTRIBUTION.md`.
+
+- GuitarSet: Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello. Solo acoustic guitar,
+  mono-mic recordings. Zenodo, https://doi.org/10.5281/zenodo.3371780. CC BY 4.0.
+- VocalSet: J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo. Solo singing voice. Zenodo,
+  https://doi.org/10.5281/zenodo.1193957. CC BY 4.0.
+- Groove MIDI Dataset: J. Gillick, A. Roberts, J. Engel, D. Eck, D. Bamman. Drum kit
+  performances, "Learning to Groove with Inverse Sequence Transformations", ICML 2019.
+  https://magenta.tensorflow.org/datasets/groove. CC BY 4.0.
+- BabySlakh: E. Manilow, G. Wichern, P. Seetharaman, J. Le Roux. Synthesised bass stems,
+  "Cutting Music Source Separation Some Slakh", WASPAA 2019. Zenodo,
+  https://doi.org/10.5281/zenodo.4603870. CC BY 4.0.
+
+The excerpts are modified: cut to 20 s, loudness-normalised, and then deliberately
+degraded with EQ and dynamics changes so the agent can be scored on undoing them. The
+degraded versions are generated on the fly and are not redistributed.

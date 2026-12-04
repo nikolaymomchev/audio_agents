@@ -167,13 +167,17 @@ juce::var toolDefinitions()
             "Which region to move. Regions map to: " + regionList + "."));
 
         moveObject->setProperty ("center_hz", numberProperty (
-            "Optional exact centre frequency in Hz, 20 to 20000. Only set this when the "
-            "user names a frequency; otherwise leave it out and let the region decide."));
+            "Exact centre frequency in Hz, 20 to 20000. Set it whenever the user names a "
+            "frequency or a range edge (\"above 6 kHz\" is a high_shelf with center_hz "
+            "6000), or when the measurement puts the problem between two regions. It "
+            "overrides the region. Leave it out otherwise and let the region decide."));
 
         moveObject->setProperty ("shape", enumProperty (
             { "bell", "low_shelf", "high_shelf", "high_pass", "low_pass", "notch" },
-            "Filter shape. Use a shelf at the extremes, a bell in between, and a notch "
-            "only for one narrow problem such as hum or a ringing resonance."));
+            "Filter shape. Use a shelf at the extremes, a bell in between. A notch is "
+            "bottomless - it removes one frequency entirely - so use it only for hum, a "
+            "whistle or a tone that should not be there at all; a resonance that should "
+            "come down rather than vanish is a narrow bell cut, Q 3 or more."));
 
         moveObject->setProperty ("gain_db", numberProperty (
             "Change in decibels, ADDED to whatever is already there. Range -12 to 12; "
@@ -202,8 +206,11 @@ juce::var toolDefinitions()
         tools.add (makeTool ("adjust_eq",
             "Apply EQ moves. Gains are ADDITIVE to the current curve, so a second small "
             "move in the same region grows the band that is already there rather than "
-            "stacking a new one. Prefer named regions over raw Hz unless the user names a "
-            "frequency. Prefer cuts to boosts. Never exceed 6 dB in a single move. "
+            "stacking a new one. Use center_hz when the user names a frequency or the "
+            "measurement puts the problem between two regions; the region words are for "
+            "requests that name neither. Size an unqualified request from the measurement, "
+            "not from habit. Prefer cuts to boosts. Never exceed 6 dB on words alone, or "
+            "8 dB when the measurement shows the problem is that big. "
             "Note that adjust_dynamics works the other way round - it sets values rather "
             "than adding to them.",
             makeSchemaObject (properties, { "moves", "rationale" })));
