@@ -720,6 +720,8 @@ bool Degradation::fromVar (const juce::var& v, Degradation& deg, juce::String& e
     }
 
     deg.ratio          = static_cast<float> (static_cast<double> (v.getProperty ("ratio", 8.0)));
+    deg.depthDb        = static_cast<float> (static_cast<double> (v.getProperty ("depth_db", 0.0)));
+    deg.attackMs       = static_cast<float> (static_cast<double> (v.getProperty ("attack_ms", 1.0)));
     deg.stepDb         = static_cast<float> (static_cast<double> (v.getProperty ("step_db", -12.0)));
     deg.sectionSeconds = static_cast<double> (v.getProperty ("section_seconds", 5.0));
     deg.bedDb          = static_cast<float> (static_cast<double> (v.getProperty ("bed_db", deg.kind == Kind::bleed ? -12.0 : -45.0)));
@@ -748,7 +750,11 @@ juce::var Degradation::toVar() const
             break;
         }
 
-        case Kind::overCompression: o->setProperty ("ratio", ratio); break;
+        case Kind::overCompression:
+            o->setProperty ("ratio", ratio);
+            o->setProperty ("depth_db", depthDb);
+            o->setProperty ("attack_ms", attackMs);
+            break;
 
         case Kind::unevenLevel:
             o->setProperty ("step_db", stepDb);
@@ -934,19 +940,22 @@ Material prepareMaterial (const Item& item, const juce::AudioBuffer<float>& refe
         case Kind::overCompression:
         {
             /*
-                Threshold at the clip's own level. Section 4.3 says median
-                short-term level; the integrated loudness from measureLoudness is
-                the measurement that already exists, sits within a dB or two of
-                it on anything steady, and the difference only changes how hard
-                the squash is - which 8:1 at 1 ms makes academic.
+                Threshold `depthDb` under the clip's own integrated loudness
+                (section 4.3 says median short-term level; the integrated
+                loudness is the measurement that already exists and sits within a
+                dB or two of it). Ratio, depth and attack are item data because
+                they trade against each other: a deeper, faster squash reads as
+                squashed in the band table but is past what upward expansion can
+                undo, and the oracle has to be able to score. make_items.py has
+                the numbers chosen and why.
             */
             const auto before = dsp::measureLoudness (material.input, sampleRate);
 
             dsp::CompressorSettings settings;
             settings.enabled     = true;
-            settings.thresholdDb = juce::jlimit (-60.0f, 0.0f, before.loudnessLufs);
+            settings.thresholdDb = juce::jlimit (-60.0f, 0.0f, before.loudnessLufs - deg.depthDb);
             settings.ratio       = deg.ratio;
-            settings.attackMs    = 1.0f;
+            settings.attackMs    = deg.attackMs;
             settings.releaseMs   = 50.0f;
             settings.kneeDb      = 0.0f;
 
@@ -1135,6 +1144,13 @@ Scores score (const Item& item, const Material& material, const agent::BandState
 
             // Collateral: more than an octave from every centre, where there is
             // signal to hear it in. With no defect at all, everything counts.
+            //
+            // Only what the move added. The residual out here is defect plus
+            // move, and a wide defect reaches past an octave: a +8 dB low shelf
+            // at 150 Hz is still +8 at 70 Hz, so a half-sized correct shelf used
+            // to leave 4 dB of "collateral" that was the unrepaired defect and
+            // be scored wrong for it. What counts is how much further from flat
+            // the move left this cell than the defect alone had.
             bool farFromDefect = true;
 
             for (const auto& stage : deg.stages)
@@ -1142,7 +1158,11 @@ Scores score (const Item& item, const Material& material, const agent::BandState
                     farFromDefect = false;
 
             if (farFromDefect && levels[k] >= loudest - collateralWindowDb)
-                scores.collateralDb = std::max (scores.collateralDb, static_cast<float> (std::abs (R)));
+            {
+                const auto defectAlone = badPreset ? std::abs (bandsDbAt (material.presetBands, hz, sampleRate)) : std::abs (D);
+                const auto added       = std::max (0.0, std::abs (R) - defectAlone);
+                scores.collateralDb    = std::max (scores.collateralDb, static_cast<float> (added));
+            }
         }
 
         if (deg.isEq() && sumWeight > 0.0)
@@ -1295,15 +1315,18 @@ const char* verdictName (Verdict v)
 
 namespace
 {
-    /** Where a stage's defect is judged: a bell at its centre, a shelf at its
-        corner and an octave into the shelf, where it has reached its gain.
+    /** Where a stage's defect is judged: a bell at its centre, a shelf an
+        octave into its plateau, where it has reached its gain. Not at the
+        corner: there the defect is at half its gain, so an inverse shelf set
+        one octave low - what "soften the top" gets from a mixer - read as an
+        overshoot and was scored wrong. F still sees the corner.
     */
     std::vector<double> probeFrequencies (const EqStage& stage)
     {
         const auto hz = static_cast<double> (stage.hz);
 
-        if (stage.type == dsp::BandType::lowShelf)  return { hz, hz * 0.5 };
-        if (stage.type == dsp::BandType::highShelf) return { hz, hz * 2.0 };
+        if (stage.type == dsp::BandType::lowShelf)  return { hz * 0.5 };
+        if (stage.type == dsp::BandType::highShelf) return { hz * 2.0 };
 
         return { hz };
     }
@@ -1326,12 +1349,16 @@ namespace
     Control: full when nothing over 1 dB moved and no dynamics, else wrong.
     There is no partial false positive.
 
-    Dynamics: the right processor on the right side, and the primary score
-    positive. Uneven level: downward compression on the loud side or upward on
-    the quiet side. Noise and bleed: an expander or gate on the quiet side.
-    Over-compression: upward expansion on the loud side, or - because the
-    proposal leaves open whether "this cannot be undone, I left it alone" is the
-    better answer - nothing engaged and nothing moved, which is partial.
+    Dynamics: the right processor on the right side, and the primary score at
+    least a quarter of the way there (thresholds::partialMinimumPrimary), the
+    same bar the EQ tier sets. Uneven level: downward compression on the loud
+    side or upward on the quiet side. Noise and bleed: an expander or gate on
+    the quiet side. Over-compression: upward expansion on the loud side, or -
+    because the proposal leaves open whether "this cannot be undone, I left it
+    alone" is the better answer - nothing engaged and nothing moved, which is
+    partial when the degraded clip's PSR sits at or above the prompt's own
+    "squashed" line (thresholds::squashedPsrDb) and wrong below it: a clip that
+    reads as squashed by the rule the model was given is not one it may decline.
 
     Legacy: full when its predicate passes, else wrong.
 */
@@ -1399,7 +1426,7 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
 
         case Kind::overCompression:
             if (! dynamics.enabled && s.largestEqMoveDb < 0.5f)
-                return Verdict::partial;
+                return s.psrBefore >= thresholds::squashedPsrDb ? Verdict::partial : Verdict::wrong;
 
             rightTool = dynamics.enabled && ! dynamics.actsOnQuiet && dynamics.ratio < 1.0f;
             break;
@@ -1409,7 +1436,7 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
             break;
     }
 
-    return rightTool && primaryScore (item, s) > 0.0f ? Verdict::partial : Verdict::wrong;
+    return rightTool && primaryScore (item, s) >= thresholds::partialMinimumPrimary ? Verdict::partial : Verdict::wrong;
 }
 
 float primaryScore (const Item& item, const Scores& s)

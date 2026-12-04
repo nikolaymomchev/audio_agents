@@ -58,6 +58,8 @@ struct Degradation
     std::vector<EqStage> stages;        ///< eq: one or two
 
     float  ratio          = 8.0f;       ///< overCompression
+    float  depthDb        = 0.0f;       ///< overCompression: threshold this far under the clip's loudness
+    float  attackMs       = 1.0f;       ///< overCompression
     float  stepDb         = -12.0f;     ///< unevenLevel: what the quiet sections get
     double sectionSeconds = 5.0;        ///< unevenLevel
     float  bedDb          = -45.0f;     ///< noiseFloor: RMS dB FS of the bed; bleed: dB under the clip's loudness
@@ -231,8 +233,13 @@ namespace thresholds
     constexpr float maximumCollateralDb   = 1.5f;
     constexpr float minimumLraF           = 0.5f;
     constexpr float maximumSectionErrorDb = 3.0f;
-    constexpr float minimumGapReductionDb = 10.0f;
-    constexpr float maximumTransientError = 0.10f;
+    /** 10 dB and 10 % until the second battery's baselines: the oracle gate
+        reduced the gap by 7.6 to 8.3 dB on three of six bleed items and the
+        gate's edges counted as hits on two of three noise items, so a bar the
+        best possible move cannot clear was measuring the metric, not the agent.
+    */
+    constexpr float minimumGapReductionDb = 6.0f;
+    constexpr float maximumTransientError = 0.25f;
     constexpr float maximumPsrErrorDb     = 2.0f;
     constexpr float controlMoveDb         = 1.0f;   ///< a clean control moved more than this is a false positive
 
@@ -259,6 +266,18 @@ namespace thresholds
     */
     constexpr float partialMinimumFraction = 0.25f;
     constexpr float partialMaximumCollateralDb = 3.0f;
+
+    /** The dynamics partial tier needs the same quarter of the job done that
+        the EQ tier does; "positive" let a gate that took 0.1 dB out of the gap
+        count as partial.
+    */
+    constexpr float partialMinimumPrimary = 0.25f;
+
+    /** The prompt's own line for "squashed": PSR 8 dB. Declining to touch an
+        over-compressed clip is a defensible answer only when the clip does not
+        look squashed by that line; below it, doing nothing is wrong.
+    */
+    constexpr float squashedPsrDb = 8.0f;
 }
 
 bool passed (const Item&, const Scores&);

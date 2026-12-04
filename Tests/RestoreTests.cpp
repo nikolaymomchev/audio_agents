@@ -473,8 +473,8 @@ namespace
             check (material.gapCoverage > 0.05f, "noise: the material carries the coverage");
             checkClose (none.gapF, 0.0, 1.0e-4, "noise: no move scores 0");
             check (oracle.gapEnergyBeforeDb - oracle.gapEnergyOutDb >= thresholds::minimumGapReductionDb,
-                   "noise: the oracle gate takes at least 10 dB out of the gaps");
-            check (std::abs (oracle.transientsOut - oracle.transientsRef) <= 0.1f * oracle.transientsRef,
+                   "noise: the oracle gate takes at least the threshold's worth out of the gaps");
+            check (std::abs (oracle.transientsOut - oracle.transientsRef) <= thresholds::maximumTransientError * oracle.transientsRef,
                    "noise: the hits survive the gate");
             check (std::abs (oracle.psrOut - oracle.psrRef) <= thresholds::maximumPsrErrorDb, "noise: PSR survives the gate");
             check (passed (item, oracle), "noise: oracle passes");
@@ -629,6 +629,66 @@ namespace
             check (verdict (control, m, score (control, m, {}, {}), {}, {}) == Verdict::full, "verdict: an untouched control is full");
             const auto moved = bands (BandType::bell, 250.0f, 0.7f, -2.0f);
             check (verdict (control, m, score (control, m, moved, {}), moved, {}) == Verdict::wrong, "verdict: a 2 dB move on a control is wrong");
+        }
+
+        const auto recipeNamed = [] (const char* name)
+        {
+            return *std::find_if (eqRecipes().begin(), eqRecipes().end(),
+                                  [name] (const Recipe& r) { return std::strcmp (r.name, name) == 0; });
+        };
+
+        // Collateral is what the move added, not the defect it left. A +8 dB low
+        // shelf at 150 Hz is still +8 at 70 Hz; a half-sized correct shelf leaves
+        // 4 dB of defect there, which used to read as 4 dB of damage and make the
+        // right idea done by halves "wrong".
+        {
+            const auto shelfItem     = eqItem (recipeNamed ("lowshelf_150_+8"));
+            const auto shelfMaterial = prepareMaterial (shelfItem, pink, sampleRate);
+            const auto half          = bands (BandType::lowShelf, 150.0f, 0.707f, -4.0f);
+            const auto s             = score (shelfItem, shelfMaterial, half, {});
+            const auto v             = verdict (shelfItem, shelfMaterial, s, half, {});
+            std::printf ("  %-34s F %+.2f  collateral %.1f  -> %s\n", "half-sized low shelf", s.F, s.collateralDb, verdictName (v));
+            check (s.collateralDb < 1.0f, "collateral: a half-sized correct shelf adds nothing far from the defect, got " + std::to_string (s.collateralDb));
+            check (v == Verdict::partial, "verdict: a half-sized correct shelf is partial");
+
+            // The exact inverse plus a stray +4 dB band two octaves up: that 4 dB
+            // is damage, and is what collateral reports.
+            auto stray = bands (BandType::bell, 250.0f, 0.7f, -5.0f);
+            stray[1].enabled = true;  stray[1].type = BandType::bell;  stray[1].frequencyHz = 1000.0f;  stray[1].q = 0.7f;  stray[1].gainDb = 4.0f;
+            const auto sStray = score (item, material, stray, {});
+            std::printf ("  %-34s F %+.2f  collateral %.1f\n", "inverse plus a stray +4 at 1 kHz", sStray.F, sStray.collateralDb);
+            checkClose (sStray.collateralDb, 4.0, 1.5, "collateral: a stray +4 dB band two octaves away reports about 4 dB");
+        }
+
+        // A shelf is judged in its plateau, not at its corner, where the defect
+        // is at half gain and an inverse shelf set an octave low read as overshoot.
+        {
+            const auto brightItem     = eqItem (recipeNamed ("highshelf_6000_+4"));
+            const auto brightMaterial = prepareMaterial (brightItem, pink, sampleRate);
+
+            const auto lowCorner = bands (BandType::highShelf, 4000.0f, 0.707f, -5.0f);
+            const auto sLow      = score (brightItem, brightMaterial, lowCorner, {});
+            const auto vLow      = verdict (brightItem, brightMaterial, sLow, lowCorner, {});
+            std::printf ("  %-34s F %+.2f  centre %.1f  -> %s\n", "-5 shelf at 4k vs +4 at 6k", sLow.F, sLow.centreResidualDb, verdictName (vLow));
+            check (vLow == Verdict::partial, "verdict: an inverse shelf an octave low is partial, not an overshoot");
+
+            const auto exact = bands (BandType::highShelf, 6000.0f, 0.707f, -4.0f);
+            const auto sExact = score (brightItem, brightMaterial, exact, {});
+            check (verdict (brightItem, brightMaterial, sExact, exact, {}) == Verdict::full, "verdict: the exact inverse shelf is full");
+        }
+
+        // Declining to touch over-compression is partial only when the clip does
+        // not look squashed by the prompt's own line; below it, nothing is wrong.
+        {
+            auto ocItem = dynamicsItem (Degradation::Kind::overCompression, "hits");
+            const auto ocMaterial = prepareMaterial (ocItem, synthetic ("hits"), sampleRate);
+            auto s = score (ocItem, ocMaterial, {}, {});
+            std::printf ("  over-compression untouched: PSR before %.1f\n", s.psrBefore);
+
+            s.psrBefore = thresholds::squashedPsrDb + 4.0f;
+            check (verdict (ocItem, ocMaterial, s, {}, {}) == Verdict::partial, "verdict: declining an unsquashed-looking clip is partial");
+            s.psrBefore = thresholds::squashedPsrDb - 2.0f;
+            check (verdict (ocItem, ocMaterial, s, {}, {}) == Verdict::wrong, "verdict: declining a squashed clip is wrong");
         }
     }
 

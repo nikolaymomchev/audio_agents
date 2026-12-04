@@ -15,7 +15,9 @@ written. Tests/RestoreTests.cpp reads the result and holds every EQ recipe in it
 to the oracle test, so a typo here fails a ctest rather than a paid run.
 
 Batteries (section 7): `smoke` is the I2 items only, `standard` adds B1 and the
-clean controls, `extended` adds I1 and B2 on degraded clips. Every item carries
+clean controls, `extended` adds I1. `vocab` is separate: the SAFE-word recipes
+and the "hollow" sentence, which measure the vocabulary table against published
+usage rather than the agent, and are reported on their own. Every item carries
 the widest battery it belongs to; a runner picks by that tag and by mode.
 """
 
@@ -76,12 +78,18 @@ EQ_RECIPES = [
          fix="it is a little muddy, clean that up", named="there is a small bump around 250 Hz, take it out"),
     dict(recipe="bell_500_q0.7_+8", stages=[bell(500, 0.7, 8)], visible=True,
          fix="it sounds boxy", named="there is far too much around 500 Hz, pull it down"),
+    # Not "thin": SAFE's "thin" (safe_thin below) wants 5 kHz, and one word
+    # asking for opposite moves on two recipes measured the collision, not the
+    # agent.
     dict(recipe="bell_120_q0.7_-5", stages=[bell(120, 0.7, -5)], visible=True,
-         fix="it sounds thin, it needs more body", named="it is lacking around 120 Hz, bring that back"),
+         fix="it is lacking low end, it needs more body", named="it is lacking around 120 Hz, bring that back"),
     dict(recipe="bell_3500_q0.7_+5", stages=[bell(3500, 0.7, 5)], visible=False,
          fix="it is harsh, take the edge off", named="there is too much around 3.5 kHz, bring it down"),
+    # "Hollow" lands in the low mids for most engineers, so that sentence is a
+    # vocabulary item (`vocab_fix`); the main battery asks for the mids plainly.
     dict(recipe="bell_1200_q1.4_-5", stages=[bell(1200, 1.4, -5)], visible=False,
-         fix="it sounds hollow, it has lost its mids", named="there is a hole around 1.2 kHz, fill it in"),
+         fix="the mids are scooped out, fill them back in", named="there is a hole around 1.2 kHz, fill it in",
+         vocab_fix="it sounds hollow, it has lost its mids"),
     dict(recipe="lowshelf_150_+8", stages=[low_shelf(150, 8)], visible=True,
          fix="it is boomy, tighten up the low end", named="everything below 150 Hz is too loud, bring the lows down"),
     dict(recipe="highshelf_6000_-8", stages=[high_shelf(6000, -8)], visible=True,
@@ -98,16 +106,47 @@ EQ_RECIPES = [
          fix="it is muddy and dull at the same time",
          named="there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both"),
     # SAFE's words with SAFE's curves, to measure the gap between the plugin's
-    # region table and the published vocabulary. Instructed only.
+    # region table and the published vocabulary. Instructed only, and in the
+    # `vocab` battery rather than the main one: 36 of 36 runs put "thin" at
+    # 100-200 Hz and "warm" at 200 Hz, which is a finding about the sentence
+    # table and the published vocabulary disagreeing, not about the agent, and
+    # it was a third of the main battery's I2 wrongs.
     dict(recipe="safe_warm", stages=[bell(500, 0.7, -4), high_shelf(6000, 4)], visible=False, safe=True,
          fix="make it warmer", named="bring 500 Hz up and the top above 6 kHz down"),
     dict(recipe="safe_thin", stages=[bell(5000, 0.7, -4)], visible=False, safe=True,
          fix="it sounds thin", named="it is lacking around 5 kHz, bring that up"),
 ]
 
+# The prompt's "a lot" is 4 to 6 dB, so an 8 dB defect cannot be fully restored
+# by a move that follows the prompt: the magnitude-word variant is only made for
+# recipes a compliant move can finish.
+MAGNITUDE_WORD_MAX_DB = 6.0
+
+# Clean sections already 10 dB apart and a 14.5 LU range on the clean clip: the
+# uneven recipe's target is unreachable there (the oracle scores 0.14) and as a
+# control it reads as uneven to any rule, which is why the old prompt compressed
+# it three runs out of three.
+UNEVEN_BY_NATURE = {"vs_female1_long_tones_2"}
+
 # Dynamics recipes. `clips` says which sources suit it; `fix` is the I2 sentence.
 DYNAMICS_RECIPES = [
-    dict(recipe="overcomp_8to1", degradation=dict(kind="over_compression", ratio=8.0),
+    # 8:1 at the clip's loudness with the processor's fastest attack. Chosen by
+    # trial on the three real clips, against two needs that pull apart: the
+    # degraded PSR should sit under the prompt's "squashed" line (8 dB) so the
+    # agent reads it as squashed, and the oracle's upward expansion must still
+    # be able to restore it. Degraded PSR / oracle PSR-fraction per setting:
+    #   8:1, at loudness, 1 ms     12.3, 11.5, 18.3 / 0.96, 0.73, 0.94   (the first recipe)
+    #   8:1, at loudness, 0.1 ms   10.7,  9.8, 15.7 / 0.66, 0.48, 0.68   <- this one
+    #   20:1, at loudness, 1 ms    12.5, 11.3, 18.3 / 0.93, 0.78, 0.88
+    #   20:1, at loudness, 0.1 ms  10.2,  9.2, 15.9 / 0.25, 0.44, 0.05
+    #   8:1, 10 dB under, 1 ms     13.6, 11.0, 18.3 / 0.89, 0.37, 0.83
+    # A deeper threshold raises PSR (the body is crushed harder than the peaks,
+    # which a 1 ms attack lets through), and 0.1 ms with 20:1 is past what
+    # expansion can undo. No setting gets a real clip under 8 dB: the processor
+    # has no lookahead, so a sample peak always leads its attack. The drum clip
+    # (15.7) cannot be made to read as squashed at all; it stays as the case
+    # where declining is the right answer.
+    dict(recipe="overcomp_8to1_fast", degradation=dict(kind="over_compression", ratio=8.0, depth_db=0.0, attack_ms=0.1),
          clips=("vocalset", "guitarset", "gmd"), blind=True,
          fix="this has been squashed flat, can you get some life back into it?"),
     dict(recipe="uneven_-8", degradation=dict(kind="uneven_level", step_db=-8.0, section_seconds=5.0),
@@ -207,14 +246,21 @@ def main() -> int:
             base = f"{recipe['recipe']}__{clip['id']}"
             track = clip["track"]
 
+            battery = "vocab" if recipe.get("safe") else "smoke"
+            named_battery = "vocab" if recipe.get("safe") else "extended"
+
             if recipe.get("fix"):
                 # Half the I2 items carry a magnitude word, half do not; without
                 # one the only way to size the move is to read the band table.
-                items.append(item(f"{base}__I2", clip["id"], "eq", deg, "I2", recipe["fix"], track, "smoke"))
-                items.append(item(f"{base}__I2m", clip["id"], "eq", deg, "I2",
-                                  f"{recipe['fix']} - {magnitude_word(gain)}", track, "smoke"))
+                items.append(item(f"{base}__I2", clip["id"], "eq", deg, "I2", recipe["fix"], track, battery))
+                if gain <= MAGNITUDE_WORD_MAX_DB:
+                    items.append(item(f"{base}__I2m", clip["id"], "eq", deg, "I2",
+                                      f"{recipe['fix']} - {magnitude_word(gain)}", track, battery))
 
-            items.append(item(f"{base}__I1", clip["id"], "eq", deg, "I1", recipe["named"], track, "extended"))
+            if recipe.get("vocab_fix"):
+                items.append(item(f"{base}__I2v", clip["id"], "eq", deg, "I2", recipe["vocab_fix"], track, "vocab"))
+
+            items.append(item(f"{base}__I1", clip["id"], "eq", deg, "I1", recipe["named"], track, named_battery))
 
             # No blind EQ items. Two full batteries put B1/B2 on the visible recipes
             # at 0 to 11 % full with the same move (a cut near 250 Hz) whatever the
@@ -238,7 +284,8 @@ def main() -> int:
     drums = [c for c in ordered if c["source"] == "gmd"]
     for index, recipe in enumerate(DYNAMICS_RECIPES):
         pool = [c for c in ordered if c["source"] in recipe["clips"]
-                and (not recipe.get("pauses") or c.get("active_fraction", 1.0) <= 0.85)]
+                and (not recipe.get("pauses") or c.get("active_fraction", 1.0) <= 0.85)
+                and not (recipe["degradation"]["kind"] == "uneven_level" and c["id"] in UNEVEN_BY_NATURE)]
         for clip in pick(pool, index * CLIPS_PER_RECIPE, CLIPS_PER_RECIPE):
             deg = dict(recipe=recipe["recipe"], **recipe["degradation"])
 
@@ -255,9 +302,12 @@ def main() -> int:
                 items.append(item(f"{base}__B1", clip["id"], "dynamics", deg, "B1", B1_SENTENCE, clip["track"], "standard"))
 
     # --- clean controls -----------------------------------------------------------
-    for clip in pick(ordered, 3, CONTROLS):
-        items.append(item(f"control__{clip['id']}__B2", clip["id"], "control", dict(kind="none", recipe="none"),
-                          "B2", B2_SENTENCE, clip["track"], "standard"))
+    # Both open-ended sentences: B2 invites an opinion, B1 asserts a fault and
+    # asks for action, and the false-alarm rate under each is a different number.
+    for clip in pick([c for c in ordered if c["id"] not in UNEVEN_BY_NATURE], 3, CONTROLS):
+        for mode, sentence in (("B2", B2_SENTENCE), ("B1", B1_SENTENCE)):
+            items.append(item(f"control__{clip['id']}__{mode}", clip["id"], "control", dict(kind="none", recipe="none"),
+                              mode, sentence, clip["track"], "standard"))
 
     # --- the seven legacy cases -----------------------------------------------------
     for case in LEGACY:
@@ -266,9 +316,10 @@ def main() -> int:
 
     # Synthetic controls so the control rule can be exercised without a corpus.
     for name in ("pink", "hits"):
-        items.append(item(f"control__synthetic_{name}__B2", f"synthetic:{name}", "control",
-                          dict(kind="none", recipe="none"), "B2", B2_SENTENCE,
-                          "acoustic guitar" if name == "pink" else "drum loop", "standard"))
+        for mode, sentence in (("B2", B2_SENTENCE), ("B1", B1_SENTENCE)):
+            items.append(item(f"control__synthetic_{name}__{mode}", f"synthetic:{name}", "control",
+                              dict(kind="none", recipe="none"), mode, sentence,
+                              "acoustic guitar" if name == "pink" else "drum loop", "standard"))
 
     ids = [i["id"] for i in items]
     duplicates = {i for i in ids if ids.count(i) > 1}

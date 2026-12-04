@@ -6,8 +6,10 @@ One Markdown table per family/mode with, per group: items, runs, the verdict
 tiers full / partial / wrong (full is pass@1: problem, direction and magnitude
 right; partial: problem and direction right, magnitude off; wrong: none of it),
 pass^k (the fraction of items whose every run was full, k being the number of
-runs the item had), the mean primary score, and the no-move / oracle / random
-means when the run carried --baselines. Records written before the verdict
+runs the item had), the mean primary score, `named` for the two-turn open-ended
+dynamics items (did the description name the right kind of problem before the
+scripted "fix it"), and the no-move / oracle / random means when the run
+carried --baselines. Records written before the verdict
 existed show "n/a" in the tier columns and still count in pass@1. Failed
 runs - a transport error, not a model miss - are listed separately and left out
 of the pass rates, so a flaky network does not read as a worse prompt.
@@ -66,7 +68,7 @@ def summarise(records):
     print()
 
     has_baselines = any(baselines.values())
-    header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary"]
+    header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary", "named"]
     if has_baselines:
         header += ["nomove", "oracle", "random"]
 
@@ -91,9 +93,13 @@ def summarise(records):
                 wrong = f"{mean(1.0 if t == 'wrong' or t is None else 0.0 for t in tiers):.0%}"
             pass_all = mean(1.0 if all(x.get("passed") for x in rs) else 0.0 for rs in by_item.values())
             primary = mean(r.get("primary", 0.0) for r in runs)
-            row += [f"{full:.0%}", partial, wrong, f"{pass_all:.0%}", f"{primary:+.2f}"]
+            # Two-turn items (open-ended dynamics): did the first reply name the
+            # right kind of problem before being asked to fix it?
+            two_turn = [r for r in runs if "named" in r]
+            named = f"{mean(1.0 if r['named'] else 0.0 for r in two_turn):.0%}" if two_turn else "-"
+            row += [f"{full:.0%}", partial, wrong, f"{pass_all:.0%}", f"{primary:+.2f}", named]
         else:
-            row += ["-", "-", "-", "-", "-"]
+            row += ["-", "-", "-", "-", "-", "-"]
 
         if has_baselines:
             b = baselines.get(group, {})

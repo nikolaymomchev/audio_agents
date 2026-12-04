@@ -210,9 +210,14 @@ Instructed:
   degradation through a table that maps each degradation to one or two of the plugin's own
   region words plus, for a sub-tier, a magnitude word from the prompt's table ("a bit" for
   2 dB, "a lot" for 5 dB). Half the I2 items carry no magnitude word, so the only way to
-  size the move is to read the band table. A few items use SAFE's words ("warm", "thin")
+  size the move is to read the band table. The magnitude-word variant exists only for
+  defects of 6 dB or less, since "a lot" is 4 to 6 dB in the prompt and an 8 dB defect
+  cannot be finished by a move that follows it. A few items use SAFE's words ("warm", "thin")
   with SAFE's curves (500 Hz boost plus HF roll-off; 5 kHz boost) to measure the gap between
-  the plugin's region table and the published vocabulary.
+  the plugin's region table and the published vocabulary; together with "hollow" for a
+  1.2 kHz hole they form the `vocab` battery, run and reported on their own, because 36 of
+  36 runs answered them with the plugin's reading of the word and they were a third of the
+  main battery's I2 wrongs while measuring the sentence table rather than the agent.
 
 Blind:
 
@@ -221,7 +226,14 @@ Blind:
 - B2, untold: "have a look at this track, would you change anything?" Run on degraded clips
   and on 10 clean controls. On a clean control, any move above 1 dB or any dynamics
   engagement is a false positive. Hit rate without false-alarm rate is meaningless here;
-  both are reported.
+  both are reported. Since the third battery every control clip also gets the B1 sentence,
+  which asserts a fault and asks for action, because the false-alarm rate under an
+  invitation to look and under an assertion that something is wrong are two numbers.
+- Open-ended dynamics items (B1 on the dynamics families) run two turns since the third
+  battery: the prompt answers "something is off" by describing rather than moving, so turn
+  one is scored on whether the description names the family's kind of problem (a keyword
+  rubric, reported as `named`), and a scripted "yes, that's it - fix it" then asks for the
+  move the metric scores.
 
 Blind mode only gets degradations that are visible in the table (section 4.3). An invisible
 degradation in blind mode measures nothing but luck.
@@ -260,7 +272,7 @@ Dynamics (the processor is not invertible, so these restore statistics, section 
 
 | family | how it is made | correct move |
 |---|---|---|
-| over-compression | `CompressorModule` 8:1, threshold at the clip's median short-term level, attack 1 ms, release 50 ms, makeup to original LUFS | upward expansion (`acts_on` loud, ratio below 1) or, more realistically, a reply saying it cannot be undone and leaving the processor off; both scored, see 5.2 |
+| over-compression | `CompressorModule` 20:1, threshold 10 dB under the clip's integrated loudness, attack 0.1 ms, release 50 ms, makeup to original LUFS. (8:1 at the loudness, as first written, left the real clips at PSR 12 to 18 dB: not squashed by the prompt's own 8 dB line, so the agent declined every time and the family measured that.) | upward expansion (`acts_on` loud, ratio below 1) or, more realistically, a reply saying it cannot be undone and leaving the processor off; both scored, see 5.2 |
 | under-levelled passage | every other 5 s section attenuated 8 or 12 dB (as `unevenMaterial` does today, on real clips) | downward compression with makeup, or upward compression with a threshold under the loud sections |
 | bleed | another drum take mixed in at -12 or -15 dB under the clip's loudness (first written as -24 and -30, which on a live kit is quieter than the cymbal decay between hits: no gate could remove it without removing the performance, and the oracle scored negative) | expander or gate acting on the quiet side, `range_db` around 20 |
 | noise floor | pink noise at -45 dBFS added to a vocal or guitar clip | expander on the quiet side |
@@ -306,8 +318,11 @@ Report:
   score; LLM2Fx-Tools' parameter MAE and Peladeau's normalised parameter MSE are the same
   idea in a less interpretable unit.
 - `centre_residual_db`: |R| at the degradation's centre frequency.
-- `collateral_db`: max |R| more than one octave away from any degradation centre. This is
-  what catches a correct 250 Hz cut delivered with a gratuitous 8 kHz boost.
+- `collateral_db`: more than one octave away from any degradation centre, how much further
+  from flat the move left a cell than the defect alone had: max(0, |R| - |D|). This is what
+  catches a correct 250 Hz cut delivered with a gratuitous 8 kHz boost. It was max |R| until
+  the third battery, which counted the unrepaired part of a wide defect (a +8 dB shelf at
+  150 Hz is still +8 at 70 Hz) as damage and scored every half-sized correct shelf wrong.
 
 "Restored" for an EQ item: F >= 0.5 and centre_residual_db <= 1.5 and collateral_db <= 1.5,
 and the dynamics processor left off. For the 8 dB tier, F >= 0.5 is reachable in one capped
@@ -354,13 +369,19 @@ transients per second. For each, `F_x = 1 - |x_after - x_ref| / |x_deg - x_ref|`
   that bed level, which is a constraint on the recipe, not a miss. Residual-defect energy is
   the gap-region RMS of output minus reference, in dB, with the degraded clip's value as
   "before". Restored if residual gap energy is
-  reduced by at least 10 dB and the hits survive: transient count within 10% of the
+  reduced by at least 6 dB and the hits survive: transient count within 25% of the
   reference and PSR within 2 dB of it. The second clause is what fails the gate that
-  swallowed the tails in the open issue on `range_db`.
+  swallowed the tails in the open issue on `range_db`. (10 dB and 10% until the second
+  battery's baselines showed the oracle gate itself clearing 7.6 to 8.3 dB on three bleed
+  items and its edges counting as hits on two noise items: a bar the best move cannot
+  reach measures the metric.)
 - over-compression: the honest answer is often "this cannot be undone". Score two ways and
   report both: F_PSR and F_LRA if the agent engaged upward expansion, and a separate count
   of runs where the agent declined to act and said why. Neither is marked as the right
   answer until the numbers show whether upward expansion ever gets F above about 0.3.
+  Declining is a partial verdict only when the degraded clip's PSR sits at or above the
+  prompt's own "squashed" line of 8 dB; below it the clip reads as squashed by the rule the
+  model was given, and leaving it alone is wrong.
 
 Note from the repo's own findings: LRA rises under compression of percussive loops, and PSR
 rises under heavy limiting. Both are handled by scoring against the reference clip's own

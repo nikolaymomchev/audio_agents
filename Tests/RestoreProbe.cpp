@@ -399,9 +399,61 @@ namespace
 
         double seconds = 0.0;
 
+        /** Open-ended dynamics items run two turns: described, then asked to
+            fix. `named` is whether the first reply named the right kind of
+            problem; `turn1Reply` is that reply, `reply` the second.
+        */
+        bool         twoTurn = false;
+        int          turns   = 1;
+        bool         named   = false;
+        juce::String turn1Reply;
+
         BandStates    bands {};
         DynamicsState dynamics {};
     };
+
+    /** The plugin's own default model id (Provider.cpp), not the CLI's alias:
+        "sonnet" resolved to claude-sonnet-5-5 while the plugin ships
+        claude-sonnet-5, and a battery should measure the model the plugin uses.
+    */
+    constexpr const char* claudeDefaultModel = "claude-sonnet-5";
+
+    /** The scripted second turn of an open-ended dynamics item. */
+    const juce::String followUpSentence = "yes, that's it - fix it";
+
+    /** Did a description of an open-ended request name the family's kind of
+        problem? A keyword rubric, deliberately loose: it asks whether the reply
+        talks about level evenness, squash, or what sits in the rests, not
+        whether it diagnosed the recipe.
+    */
+    bool replyNamesDefect (Degradation::Kind kind, const juce::String& reply)
+    {
+        const auto text = reply.toLowerCase();
+
+        const auto any = [&] (std::initializer_list<const char*> words)
+        {
+            for (const auto* w : words)
+                if (text.contains (w))
+                    return true;
+            return false;
+        };
+
+        switch (kind)
+        {
+            case Degradation::Kind::unevenLevel:
+                return any ({ "range", "uneven", "level jump", "quiet part", "louder section", "quieter section", "even", "jumps" });
+            case Degradation::Kind::overCompression:
+                return any ({ "squash", "compress", "psr", "crest", "flat", "no dynamics", "pumping", "limited" });
+            case Degradation::Kind::noiseFloor:
+            case Degradation::Kind::bleed:
+                return any ({ "rest", "gap", "floor", "hiss", "bleed", "noise", "between the hits", "between hits" });
+            case Degradation::Kind::eq:
+            case Degradation::Kind::none:
+                break;
+        }
+
+        return false;
+    }
 
     struct RunOptions
     {
@@ -620,85 +672,140 @@ namespace
         jobDir.getChildFile ("system_prompt.txt").replaceWithText (system);
 
         const auto stderrFile = jobDir.getChildFile ("claude.stderr");
-        const auto model      = options.model.isNotEmpty() ? options.model : juce::String ("sonnet");
+        const auto model      = options.model.isNotEmpty() ? options.model : juce::String (claudeDefaultModel);
+
+        /*
+            An open-ended request on a dynamics defect is two turns. The prompt
+            answers "something is off" by describing rather than moving, so the
+            first turn is scored on whether the description names the right kind
+            of problem, and a scripted "yes, that's it - fix it" then asks for the
+            move the metric scores. The second turn resumes the CLI session, so
+            the model sees its own description; the serve process reloads the
+            state the first turn left.
+        */
+        const auto twoTurn = item.family == Family::dynamics && item.mode == Mode::blindTold;
+        outcome.twoTurn = twoTurn;
 
         /*
             The fixed flags live in the shell line and only the variable content
             is passed as arguments, because juce::ChildProcess drops an empty
             argument on the way to execvp, and two of the flags that matter take
             one: --tools "" and --setting-sources "". With them dropped the CLI
-            read the next flag as the value and refused to start.
+            read the next flag as the value and refused to start. The session
+            flags differ per call, so they are spliced into the line as text.
         */
-        juce::StringArray args;
-        args.add ("/bin/sh");
-        args.add ("-c");
-        args.add ("exec \"$1\" -p --model \"$2\" --system-prompt \"$3\" --tools \"\" "
-                  "--mcp-config \"$4\" --strict-mcp-config --allowedTools \"mcp__audio_agents__*\" "
-                  "--permission-mode bypassPermissions --no-session-persistence --setting-sources \"\" "
-                  "--max-budget-usd \"$5\" --output-format json \"$6\" < /dev/null 2> \"$0\"");
-        args.add (stderrFile.getFullPathName());
-        args.add (options.claudeBin);
-        args.add (model);
-        args.add (system);
-        args.add (jobDir.getChildFile ("mcp.json").getFullPathName());
-        args.add (claudeMaxBudgetUsd);
-        args.add (userText);
-
-        const auto started = std::chrono::steady_clock::now();
-
-        juce::ChildProcess process;
-
-        if (! process.start (args, juce::ChildProcess::wantStdOut))
+        const auto invoke = [&] (const juce::String& text, const juce::String& resumeId,
+                                 const juce::String& stdoutName) -> juce::var
         {
-            outcome.failed = true;
-            outcome.error  = "could not start " + options.claudeBin;
-            return outcome;
-        }
+            const juce::String sessionFlags = resumeId.isNotEmpty() ? juce::String ("--resume \"$7\"")
+                                            : twoTurn               ? juce::String()
+                                                                    : juce::String ("--no-session-persistence");
 
-        const auto output = process.readAllProcessOutput();
-        process.waitForProcessToFinish (5000);
+            juce::StringArray args;
+            args.add ("/bin/sh");
+            args.add ("-c");
+            args.add ("exec \"$1\" -p --model \"$2\" --system-prompt \"$3\" --tools \"\" "
+                      "--mcp-config \"$4\" --strict-mcp-config --allowedTools \"mcp__audio_agents__*\" "
+                      "--permission-mode bypassPermissions " + sessionFlags + " --setting-sources \"\" "
+                      "--max-budget-usd \"$5\" --output-format json \"$6\" < /dev/null 2>> \"$0\"");
+            args.add (stderrFile.getFullPathName());
+            args.add (options.claudeBin);
+            args.add (model);
+            args.add (system);
+            args.add (jobDir.getChildFile ("mcp.json").getFullPathName());
+            args.add (claudeMaxBudgetUsd);
+            args.add (text);
+            args.add (resumeId.isNotEmpty() ? resumeId : juce::String ("-"));
 
-        outcome.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
+            const auto started = std::chrono::steady_clock::now();
 
-        jobDir.getChildFile ("claude.stdout").replaceWithText (output);
+            juce::ChildProcess process;
 
-        const auto reply = juce::JSON::parse (output);
-
-        if (! reply.isObject())
-        {
-            outcome.failed = true;
-            outcome.error  = "claude exit " + juce::String (static_cast<int> (process.getExitCode()))
-                           + ", no JSON on stdout: " + output.substring (0, 200).trim()
-                           + " | stderr: " + stderrFile.loadFileAsString().substring (0, 300).trim();
-            return outcome;
-        }
-
-        outcome.reply = reply.getProperty ("result", "").toString();
-
-        if (static_cast<bool> (reply.getProperty ("is_error", false)))
-        {
-            outcome.failed = true;
-            outcome.error  = "claude: " + reply.getProperty ("api_error", "").toString()
-                           + " " + outcome.reply.substring (0, 300);
-        }
-
-        // The CLI counts assistant turns; everything but the last was a tool round.
-        outcome.rounds = juce::jmax (0, static_cast<int> (reply.getProperty ("num_turns", 0)) - 1);
-
-        if (const auto usage = reply.getProperty ("modelUsage", juce::var()); usage.isObject())
-        {
-            for (const auto& entry : usage.getDynamicObject()->getProperties())
+            if (! process.start (args, juce::ChildProcess::wantStdOut))
             {
-                const auto& u = entry.value;
-
-                outcome.modelUsed = outcome.modelUsed.isEmpty() ? entry.name.toString()
-                                                                : outcome.modelUsed + "+" + entry.name.toString();
-                outcome.inputTokens         += static_cast<int> (u.getProperty ("inputTokens", 0));
-                outcome.outputTokens        += static_cast<int> (u.getProperty ("outputTokens", 0));
-                outcome.cacheReadTokens     += static_cast<int> (u.getProperty ("cacheReadInputTokens", 0));
-                outcome.cacheCreationTokens += static_cast<int> (u.getProperty ("cacheCreationInputTokens", 0));
-                outcome.costUsd             += static_cast<double> (u.getProperty ("costUSD", 0.0));
+                outcome.failed = true;
+                outcome.error  = "could not start " + options.claudeBin;
+                return {};
             }
+
+            const auto output = process.readAllProcessOutput();
+            process.waitForProcessToFinish (5000);
+
+            outcome.seconds += std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
+
+            jobDir.getChildFile (stdoutName).replaceWithText (output);
+
+            const auto reply = juce::JSON::parse (output);
+
+            if (! reply.isObject())
+            {
+                outcome.failed = true;
+                outcome.error  = "claude exit " + juce::String (static_cast<int> (process.getExitCode()))
+                               + ", no JSON on stdout: " + output.substring (0, 200).trim()
+                               + " | stderr: " + stderrFile.loadFileAsString().substring (0, 300).trim();
+                return {};
+            }
+
+            if (static_cast<bool> (reply.getProperty ("is_error", false)))
+            {
+                outcome.failed = true;
+                outcome.error  = "claude: " + reply.getProperty ("api_error", "").toString()
+                               + " " + reply.getProperty ("result", "").toString().substring (0, 300);
+            }
+
+            // The CLI counts assistant turns; everything but the last was a tool round.
+            outcome.rounds += juce::jmax (0, static_cast<int> (reply.getProperty ("num_turns", 0)) - 1);
+
+            if (const auto usage = reply.getProperty ("modelUsage", juce::var()); usage.isObject())
+            {
+                for (const auto& entry : usage.getDynamicObject()->getProperties())
+                {
+                    const auto& u = entry.value;
+
+                    if (! outcome.modelUsed.contains (entry.name.toString()))
+                        outcome.modelUsed = outcome.modelUsed.isEmpty() ? entry.name.toString()
+                                                                        : outcome.modelUsed + "+" + entry.name.toString();
+                    outcome.inputTokens         += static_cast<int> (u.getProperty ("inputTokens", 0));
+                    outcome.outputTokens        += static_cast<int> (u.getProperty ("outputTokens", 0));
+                    outcome.cacheReadTokens     += static_cast<int> (u.getProperty ("cacheReadInputTokens", 0));
+                    outcome.cacheCreationTokens += static_cast<int> (u.getProperty ("cacheCreationInputTokens", 0));
+                    outcome.costUsd             += static_cast<double> (u.getProperty ("costUSD", 0.0));
+                }
+            }
+
+            return reply;
+        };
+
+        const auto first = invoke (userText, {}, "claude.stdout");
+
+        if (outcome.failed)
+            return outcome;
+
+        outcome.reply = first.getProperty ("result", "").toString();
+
+        if (twoTurn)
+        {
+            outcome.turn1Reply = outcome.reply;
+            outcome.named      = replyNamesDefect (item.deg.kind, outcome.turn1Reply);
+            outcome.turns      = 2;
+
+            const auto sessionId = first.getProperty ("session_id", "").toString();
+
+            if (sessionId.isEmpty())
+            {
+                outcome.failed = true;
+                outcome.error  = "turn 1 returned no session_id to resume";
+                return outcome;
+            }
+
+            jobDir.getChildFile ("prompt2.txt").replaceWithText (followUpSentence);
+
+            const auto second = invoke (followUpSentence, sessionId, "claude2.stdout");
+
+            if (outcome.failed)
+                return outcome;
+
+            outcome.reply = second.getProperty ("result", "").toString();
         }
 
         // The CLI prices at list; the subscription pays for it, so the number
@@ -864,6 +971,20 @@ namespace
             eq.sampleRate = material.sampleRate;
             eq.bands      = material.presetBands;
 
+            // A second turn of the same job resumes where the first left off:
+            // the CLI spawns a fresh server per call, so the state it mirrored
+            // to disk is the only memory between them.
+            const auto stateFile = jobDir.getChildFile ("state.json");
+            juce::String stateError;
+
+            if (stateFile.existsAsFile())
+            {
+                if (stateFromVar (juce::JSON::parse (stateFile), eq.bands, eq.dynamics, stateError))
+                    log ("resumed state from " + stateFile.getFileName());
+                else
+                    log ("state.json present but unreadable, starting from the preset: " + stateError);
+            }
+
             return true;
         }
 
@@ -1024,7 +1145,7 @@ namespace
 
     //==========================================================================
     //--- selection -------------------------------------------------------------------
-    /** smoke < standard < extended; legacy is its own list. An item is tagged
+    /** smoke < standard < extended; legacy and vocab are their own lists. An item is tagged
         with the narrowest battery it belongs to, so "standard" takes everything
         tagged smoke or standard.
     */
@@ -1056,9 +1177,10 @@ namespace
             }
             else
             {
-                if (selection.battery == "legacy" ? item.battery != "legacy"
-                                                  : batteryRank (item.battery) < 0
-                                                        || batteryRank (item.battery) > batteryRank (selection.battery))
+                // legacy and vocab are their own lists, not rungs of the ladder.
+                if (batteryRank (selection.battery) < 0 ? item.battery != selection.battery
+                                                        : batteryRank (item.battery) < 0
+                                                              || batteryRank (item.battery) > batteryRank (selection.battery))
                     continue;
 
                 if (selection.modes.size() > 0 && ! selection.modes.contains (modeName (item.mode)))
@@ -1341,7 +1463,7 @@ int main (int argc, char* argv[])
         std::printf ("item       %s\ntransport  %s\nmodel      %s\nclip       %s at %.0f Hz, %.1f s\n"
                      "system     %d chars\ntools      %s\n\n--- user text ---\n%s\n",
                      item.id.toRawUTF8(), options.transport.toRawUTF8(),
-                     (options.model.isNotEmpty() ? options.model : juce::String (options.transport == "claude" ? "sonnet" : "provider default")).toRawUTF8(),
+                     (options.model.isNotEmpty() ? options.model : juce::String (options.transport == "claude" ? claudeDefaultModel : "provider default")).toRawUTF8(),
                      item.clipId.toRawUTF8(), prepared.material.sampleRate,
                      prepared.material.input.getNumSamples() / prepared.material.sampleRate,
                      systemPrompt().length(), toolNames.joinIntoString (", ").toRawUTF8(),
@@ -1382,7 +1504,7 @@ int main (int argc, char* argv[])
     }
 
     const auto modelLabel = options.model.isNotEmpty() ? options.model
-                          : options.transport == "claude" ? juce::String ("sonnet") : juce::String ("default");
+                          : options.transport == "claude" ? juce::String (claudeDefaultModel) : juce::String ("default");
 
     context.out = fileArgument (args, "--out",
                                 "eval/runs/" + options.transport + "_" + modelLabel.replaceCharacters ("/:", "--")
@@ -1508,6 +1630,14 @@ int main (int argc, char* argv[])
             o->setProperty ("tool_rounds", outcome.rounds);
             o->setProperty ("ran_out_of_rounds", outcome.ranOutOfRounds);
             o->setProperty ("reply",   outcome.reply);
+            o->setProperty ("turns",   outcome.turns);
+
+            if (outcome.twoTurn)
+            {
+                o->setProperty ("named",       outcome.named);
+                o->setProperty ("turn1_reply", outcome.turn1Reply);
+            }
+
             o->setProperty ("seconds", outcome.seconds);
             o->setProperty ("failed",  outcome.failed);
             o->setProperty ("error",   outcome.error);
@@ -1566,9 +1696,10 @@ int main (int argc, char* argv[])
 
             tally.primarySum += value;
 
-            std::printf ("%-56s %s %-6s %-7s %+.2f  %d calls %d rounds  %5.1fs\n", item.id.toRawUTF8(),
+            std::printf ("%-56s %s %-6s %-7s %+.2f  %d calls %d rounds  %5.1fs%s\n", item.id.toRawUTF8(),
                          modeName (item.mode), options.transport.toRawUTF8(), verdictName (tier), value,
-                         static_cast<int> (outcome.calls.size()), outcome.rounds, outcome.seconds);
+                         static_cast<int> (outcome.calls.size()), outcome.rounds, outcome.seconds,
+                         outcome.twoTurn ? (outcome.named ? "  2 turns, named" : "  2 turns, NOT named") : "");
         }
     }
 

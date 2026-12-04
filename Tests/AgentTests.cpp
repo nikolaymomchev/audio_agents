@@ -664,8 +664,8 @@ int main()
         check (schema.contains ("overrides the region"), "center_hz is said to override the region");
         check (systemPrompt().contains ("WHEN THE REQUEST NAMES NO PROBLEM"),
                "the prompt has a diagnosis procedure for a request that names no problem");
-        check (systemPrompt().contains ("make no move"),
-               "which ends in no move when nothing stands out");
+        check (systemPrompt().contains ("reporting, not fixing"),
+               "which reports rather than moves: the thresholds it first carried fired on five of twelve clean controls");
 
         FakeEq bad;
         const auto unknown = executeTool ("adjust_eq", juce::JSON::parse (
