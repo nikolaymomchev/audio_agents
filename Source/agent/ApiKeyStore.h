@@ -53,6 +53,12 @@ public:
     /** Where the user can get one. Empty for providers that need no key. */
     static juce::String consoleUrl (Provider);
 
+    /** The settings file's location, so anything else that belongs next to it
+        (the vocabulary) lands in the same folder without a second copy of the
+        options.
+    */
+    static juce::PropertiesFile::Options storageOptions();
+
 private:
     juce::PropertiesFile& properties();
 

@@ -76,6 +76,7 @@ Source/
                               DynamicsAccess / PluginAccess seams and ToolContext
     BandAllocator.{h,cpp}     region -> band slot; folds repeats into one band
     SystemPrompt.{h,cpp}      fixed prompt + volatile per-turn context
+    Vocabulary.{h,cpp}        the word table: defaults, the user's file, the prompt table generated from it
     ApiKeyStore.{h,cpp}       per-provider keys in user app-data
 Tests/                        BiquadTests, EqTests, SpectrumTests, AgentTests, CompressorTests,
                               RestoreTests, ChatProbe, CalibrationProbe, ClipDescribe,
@@ -247,6 +248,17 @@ project files get mailed to collaborators. Keys live in
 `%APPDATA%\audio_agents\audio_agents.settings`, one property per provider. Two processes
 each hold their own in-memory copy, so **last save wins** — do not change keys in the plugin
 and elsewhere at the same time.
+
+**The word table is a file, and every word in it is a rule.** `audio_agents.vocabulary.json`
+sits next to the settings file and is written as a template the first time the plugin
+runs. `Vocabulary.cpp` holds the defaults; the prompt's WHAT THE WORDS MEAN table is
+generated from the entries marked `core`, and `lookup_vocabulary` answers from all of
+them, so the prompt and the file cannot say different things. The model applies an entry
+literally ("boxy" at 500 Hz to 1 kHz on a bass as well as a vocal), which is why the
+defaults stop at the eight words with a measured (SAFE: warm, bright) or textbook meaning.
+Do not grow the table to look thorough; a word with no source is a guess the model will
+follow. A malformed file keeps the defaults and logs why; it never throws, because hosts
+instantiate plugins while scanning.
 
 **The shelf node sits at the full gain, off the curve.** This is intentional and has been
 decided: the node's height is the shelf's plateau level. Moving it to gain/2 would put it

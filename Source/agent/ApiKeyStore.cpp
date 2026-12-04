@@ -15,7 +15,7 @@ namespace
     constexpr const char* legacyAnthropicKeyName = "anthropicApiKey";
 }
 
-ApiKeyStore::ApiKeyStore()
+juce::PropertiesFile::Options ApiKeyStore::storageOptions()
 {
     juce::PropertiesFile::Options options;
     options.applicationName     = "audio_agents";
@@ -23,7 +23,12 @@ ApiKeyStore::ApiKeyStore()
     options.osxLibrarySubFolder = "Application Support";
     options.folderName          = "audio_agents";
 
-    applicationProperties.setStorageParameters (options);
+    return options;
+}
+
+ApiKeyStore::ApiKeyStore()
+{
+    applicationProperties.setStorageParameters (storageOptions());
 }
 
 juce::PropertiesFile& ApiKeyStore::properties()

@@ -327,8 +327,11 @@ input validates exactly — worth it when the JSON drives filter coefficients.
 
 Companion tools: `get_analysis`, `get_current_settings`, `undo_last_move`, `set_bypass`,
 `reset_settings` (scope `all`, `eq` or `dynamics`, driven off each parameter's own default
-rather than a second table of starting values), and `adjust_dynamics` for the dynamics
-processor — which is absolute where `adjust_eq` is additive, because ratios do not stack.
+rather than a second table of starting values), `lookup_vocabulary` (what a timbre word
+means in this plugin's user-editable vocabulary, `audio_agents.vocabulary.json`; the
+prompt's word table is generated from the same entries), and `adjust_dynamics` for the
+dynamics processor — which is absolute where `adjust_eq` is additive, because ratios do
+not stack.
 
 Values are **clamped again at the DSP boundary**, regardless of schema. Three layers
 (schema range, strict validation, hard clamp), because the one that fails will be the one

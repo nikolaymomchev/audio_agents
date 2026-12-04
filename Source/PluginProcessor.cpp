@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 
 #include "PluginEditor.h"
+#include "agent/Vocabulary.h"
 
 //==============================================================================
 AudioAgentsProcessor::AudioAgentsProcessor()
@@ -25,6 +26,12 @@ AudioAgentsProcessor::AudioAgentsProcessor()
 
     outputTrimParameter = apvts.getRawParameterValue (aa::params::outputTrimId);
     bypassParameter     = apvts.getRawParameterValue (aa::params::bypassId);
+
+    // The word table the prompt teaches, from the user's file next to the
+    // settings; written as a template the first time so there is something to
+    // edit. A bad file keeps the defaults and says so in the log, never throws:
+    // hosts instantiate plugins while scanning.
+    aa::agent::vocabulary().loadOrCreate (aa::agent::Vocabulary::defaultFile());
 
     // The analysers are drained here rather than by the editor, so the agent can
     // be asked what the track sounds like with the window shut.

@@ -1,5 +1,7 @@
 #include "Tools.h"
 
+#include "Vocabulary.h"
+
 #include "Message.h"
 
 #include <algorithm>
@@ -378,6 +380,22 @@ juce::var toolDefinitions()
             "Bypass or un-bypass the plugin, for when the user wants to hear the "
             "difference.",
             makeSchemaObject (properties, { "bypassed" })));
+    }
+
+    //--- lookup_vocabulary ----------------------------------------------------
+    {
+        juce::var properties;
+        auto* propertiesObject = newObject (properties);
+
+        propertiesObject->setProperty ("word", stringProperty (
+            "The timbre word to look up, as the user said it: \"woolly\", \"honky\", "
+            "\"crunchy\"."));
+
+        tools.add (makeTool ("lookup_vocabulary",
+            "Look up what a word means in this plugin's vocabulary, which the user can "
+            "edit. Call it for a timbre word that is not in your table before moving; it "
+            "is cheap. It changes nothing.",
+            makeSchemaObject (properties, { "word" })));
     }
 
     return tools;
@@ -1047,6 +1065,35 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
                                             : "The plugin is now active.";
         result.chipLabel         = bypassed ? "bypass on" : "bypass off";
         result.changedParameters = true;
+        return result;
+    }
+
+    if (name == "lookup_vocabulary")
+    {
+        const auto word = input.getProperty ("word", {}).toString().trim();
+
+        if (word.isEmpty())
+            return errorResult ("lookup_vocabulary needs a word.");
+
+        // Read-only, like get_analysis: no chip, no snapshot. An unknown word is
+        // an answer, not a failure - the model is told to use its own reading.
+        ToolResult result;
+
+        if (const auto* entry = vocabulary().find (word))
+        {
+            result.content = entry->word + ": " + entry->meaning;
+
+            if (entry->synonyms.size() > 0)
+                result.content << " Also: " << entry->synonyms.joinIntoString (", ") << ".";
+
+            if (entry->source.isNotEmpty())
+                result.content << " (" << entry->source << ")";
+        }
+        else
+        {
+            result.content = "No entry for '" + word + "'. Use the measurement and your own reading.";
+        }
+
         return result;
     }
 

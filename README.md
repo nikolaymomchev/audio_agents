@@ -74,6 +74,13 @@ The model never sees a raw parameter. `band3_freq = 8471` is a bad interface for
 language model and a worse one for a user reading the transcript; named regions with a
 gain are a good one. Region to band is resolved in C++.
 
+The words are a file. `audio_agents.vocabulary.json`, written next to the settings file
+on first run, holds what "warm", "boxy" or "thin" mean to this plugin; the prompt's word
+table is generated from its core entries and a `lookup_vocabulary` tool answers from all
+of them, so a word you add is one the model will use. Every entry is a rule it applies
+literally, which is why the defaults stop at eight words with a measured or textbook
+meaning.
+
 Everything the model is told is measured from a capture buffer, not a meter: ten seconds
 of pre-EQ audio, re-rendered through the current EQ and dynamics settings offline. That is
 why the plugin can answer "did that help?" without replaying anything, and why the
@@ -129,33 +136,43 @@ anything?" and "something is off, can you fix it?", where any move is a false al
 
 | defect family, how it was asked | items | full | partial | wrong | mean F |
 |---|---|---|---|---|---|
-| EQ, named frequency ("a build-up around 250 Hz") | 39 | 52 % | 39 % | 9 % | 0.58 |
-| EQ, vocabulary ("cut the mud") | 51 | 31 % | 39 % | 30 % | 0.32 |
-| EQ, vocabulary gap (SAFE's "warm" and "thin", "hollow") | 15 | 0 % | 7 % | 93 % | −0.37 |
-| bad preset, told ("it sounds boxy") | 8 | 88 % | 12 % | 0 % | 0.85 |
-| bad preset, open-ended ("something is off") | 8 | 58 % | 4 % | 38 % | 0.59 |
-| dynamics, told ("the quiet parts disappear") | 18 | 6 % | 63 % | 31 % | 0.36 |
-| dynamics, open-ended, two turns | 9 | 15 % | 37 % | 48 % | 0.33 |
+| EQ, named frequency ("a build-up around 250 Hz") | 39 | 51 % | 44 % | 5 % | 0.55 |
+| EQ, vocabulary ("cut the mud") | 51 | 36 % | 41 % | 23 % | 0.36 |
+| EQ, vocabulary battery ("warm", "thin", "hollow") | 15 | 56 % | 33 % | 11 % | 0.52 |
+| bad preset, told ("it sounds boxy") | 8 | 96 % | 4 % | 0 % | 0.86 |
+| bad preset, open-ended ("something is off") | 8 | 38 % | 12 % | 50 % | 0.45 |
+| dynamics, told ("the quiet parts disappear") | 18 | 7 % | 57 % | 35 % | 0.34 |
+| dynamics, open-ended, two turns | 9 | 26 % | 33 % | 41 % | 0.42 |
 | controls, 24 clean clips, both sentences | 24 | 100 % | | 0 % | |
 
-61 of 157 items are full on all three runs and 115 are never wrong. The oracle is full on
+63 of 157 items are full on all three runs and 119 are never wrong. The oracle is full on
 every EQ and bad-preset item; its dynamics ceilings are 0.61 (over-compression) to 0.98
-(noise), which bounds the dynamics rows. `eval/runs/` has the run files; the summariser
-prints this table from them.
+(noise), which bounds the dynamics rows. Two identical runs of this battery agree on 87 %
+of verdicts, so a group under about twenty items moves by several points on its own.
+`eval/runs/` has the run files; the summariser prints this table from them.
 
 **What the numbers say.** Given a named frequency the agent puts the band in the right
 place and the right direction almost every time, and under-sizes it about half the time.
-Given vocabulary it is right more often than not when the word and the defect agree, and
-systematically elsewhere: "warm" and "thin" in the SAFE project's definitions (500 Hz with
-a top roll-off; 5 kHz) get a 200 Hz body boost from the model every time, and those items
-are reported separately as a vocabulary battery because they measure a disagreement
-between two tables, not a mistake. A left-on preset is read from the settings and backed
+Given vocabulary it follows the word table in the prompt: "harsh", "mud" and "warm" land
+where the table says, "boxy" lands in the right range but under-sized against an 8 dB
+defect, and "thin" is the one word it reads its own way. The vocabulary rows need a
+caveat the named-frequency rows do not: each sentence was paired with its defect by the
+item generator, from the same word table the prompt carries, so a vocabulary score says
+how closely the model follows the table, not whether the table is what engineers mean.
+The table's provenance is uneven. The SAFE project (Stables, Enderby, De Man, Fazekas,
+Reiss, 2014 to 2016) recorded what 263 engineers did when they wanted a sound to be
+"warm" or "bright", about 500 settings each, and those two entries are measured; every
+other word in SAFE has fewer than ten settings, so "boxy", "muddy", "harsh", "thin" and
+"boomy" come from SAFE's cluster descriptions and the ranges mixing textbooks repeat.
+The first version of the battery read SAFE's "thin" backwards and scored eighteen correct
+low-end boosts as wrong; the vocabulary-gap battery exists to keep that kind of
+disagreement out of the main table. A left-on preset is read from the settings and backed
 off when the user names the complaint. On open-ended requests the agent describes and
 asks rather than moving: the 24 controls are clean on every run, and the cost is visible
 in the same table, since a left-on band under "something is off" is now sometimes only
 reported, and an uneven take takes a second turn ("yes, fix it") to get a compressor. On
-that second turn the description had named the loudness range on 26 of 27 runs; the fix
-that followed was right on 14.
+that second turn the description had named the defect on 23 of 27 runs; the fix that
+followed was full on 7 and partial on 9.
 
 **What they do not say, and why.**
 
@@ -176,9 +193,10 @@ that followed was right on 14.
   with no lookahead the first peak of every hit gets through, and PSR stays above the
   prompt's 8 dB line on every clip. A model that reads the numbers and declines is scored
   partial, and that is the honest answer on that material.
-- *The vocabulary sentences come from the plugin's own region table*, so a vocabulary
-  score partly measures agreement between the sentence generator and the prompt. The
-  named-frequency rows are the control for that.
+- *The vocabulary rows are self-consistency.* Sentence and defect were paired by the
+  same table the prompt teaches, so they measure whether the model follows the table.
+  The named-frequency rows are the control for that, and the table itself is measured
+  for two words and taught for the rest.
 - *One model, through a different loop.* The claude transport runs the prompt under Claude
   Code's loop with about 2k tokens of harness context on top. The plugin's own loop
   (`--transport api`) has not been run on this battery. Two identical runs agree on 87 %

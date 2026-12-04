@@ -2035,7 +2035,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2062,7 +2062,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2080,7 +2080,7 @@
    "clip": "vs_male4_excerpts",
    "family": "eq",
    "mode": "I1",
-   "sentence": "bring 500 Hz up and the top above 6 kHz down",
+   "sentence": "bring 350 Hz up and the top above 6 kHz down",
    "track": "solo vocal",
    "battery": "vocab",
    "degradation": {
@@ -2089,7 +2089,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2116,7 +2116,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2143,7 +2143,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2161,7 +2161,7 @@
    "clip": "gs_04_Funk1_solo",
    "family": "eq",
    "mode": "I1",
-   "sentence": "bring 500 Hz up and the top above 6 kHz down",
+   "sentence": "bring 350 Hz up and the top above 6 kHz down",
    "track": "acoustic guitar",
    "battery": "vocab",
    "degradation": {
@@ -2170,7 +2170,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2197,7 +2197,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2224,7 +2224,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2242,7 +2242,7 @@
    "clip": "vs_male5_long_tones",
    "family": "eq",
    "mode": "I1",
-   "sentence": "bring 500 Hz up and the top above 6 kHz down",
+   "sentence": "bring 350 Hz up and the top above 6 kHz down",
    "track": "solo vocal",
    "battery": "vocab",
    "degradation": {
@@ -2251,7 +2251,7 @@
     "stages": [
      {
       "type": "bell",
-      "hz": 500,
+      "hz": 350,
       "q": 0.7,
       "gain_db": -4
      },
@@ -2265,8 +2265,8 @@
    }
   },
   {
-   "id": "safe_thin__gs_04_SS1_comp__I2",
-   "clip": "gs_04_SS1_comp",
+   "id": "safe_thin__gs_03_BN1_solo__I2",
+   "clip": "gs_03_BN1_solo",
    "family": "eq",
    "mode": "I2",
    "sentence": "it sounds thin",
@@ -2277,17 +2277,17 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__gs_04_SS1_comp__I2m",
-   "clip": "gs_04_SS1_comp",
+   "id": "safe_thin__gs_03_BN1_solo__I2m",
+   "clip": "gs_03_BN1_solo",
    "family": "eq",
    "mode": "I2",
    "sentence": "it sounds thin - a lot",
@@ -2298,20 +2298,20 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__gs_04_SS1_comp__I1",
-   "clip": "gs_04_SS1_comp",
+   "id": "safe_thin__gs_03_BN1_solo__I1",
+   "clip": "gs_03_BN1_solo",
    "family": "eq",
    "mode": "I1",
-   "sentence": "it is lacking around 5 kHz, bring that up",
+   "sentence": "the lows below 150 Hz have gone, bring them back",
    "track": "acoustic guitar",
    "battery": "vocab",
    "degradation": {
@@ -2319,17 +2319,17 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__vs_male6_scales__I2",
-   "clip": "vs_male6_scales",
+   "id": "safe_thin__vs_male1_excerpts__I2",
+   "clip": "vs_male1_excerpts",
    "family": "eq",
    "mode": "I2",
    "sentence": "it sounds thin",
@@ -2340,17 +2340,17 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__vs_male6_scales__I2m",
-   "clip": "vs_male6_scales",
+   "id": "safe_thin__vs_male1_excerpts__I2m",
+   "clip": "vs_male1_excerpts",
    "family": "eq",
    "mode": "I2",
    "sentence": "it sounds thin - a lot",
@@ -2361,20 +2361,20 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__vs_male6_scales__I1",
-   "clip": "vs_male6_scales",
+   "id": "safe_thin__vs_male1_excerpts__I1",
+   "clip": "vs_male1_excerpts",
    "family": "eq",
    "mode": "I1",
-   "sentence": "it is lacking around 5 kHz, bring that up",
+   "sentence": "the lows below 150 Hz have gone, bring them back",
    "track": "solo vocal",
    "battery": "vocab",
    "degradation": {
@@ -2382,17 +2382,17 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__gs_05_BN1_comp__I2",
-   "clip": "gs_05_BN1_comp",
+   "id": "safe_thin__gs_03_Rock1_comp__I2",
+   "clip": "gs_03_Rock1_comp",
    "family": "eq",
    "mode": "I2",
    "sentence": "it sounds thin",
@@ -2403,17 +2403,17 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__gs_05_BN1_comp__I2m",
-   "clip": "gs_05_BN1_comp",
+   "id": "safe_thin__gs_03_Rock1_comp__I2m",
+   "clip": "gs_03_Rock1_comp",
    "family": "eq",
    "mode": "I2",
    "sentence": "it sounds thin - a lot",
@@ -2424,20 +2424,20 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }
   },
   {
-   "id": "safe_thin__gs_05_BN1_comp__I1",
-   "clip": "gs_05_BN1_comp",
+   "id": "safe_thin__gs_03_Rock1_comp__I1",
+   "clip": "gs_03_Rock1_comp",
    "family": "eq",
    "mode": "I1",
-   "sentence": "it is lacking around 5 kHz, bring that up",
+   "sentence": "the lows below 150 Hz have gone, bring them back",
    "track": "acoustic guitar",
    "battery": "vocab",
    "degradation": {
@@ -2445,10 +2445,10 @@
     "recipe": "safe_thin",
     "stages": [
      {
-      "type": "bell",
-      "hz": 5000,
-      "q": 0.7,
-      "gain_db": -4
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
      }
     ]
    }

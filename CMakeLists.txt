@@ -44,7 +44,8 @@ set(AA_AGENT_SOURCES
     Source/agent/OpenAiWire.cpp
     Source/agent/Provider.cpp
     Source/agent/SystemPrompt.cpp
-    Source/agent/Tools.cpp)
+    Source/agent/Tools.cpp
+    Source/agent/Vocabulary.cpp)
 
 juce_add_plugin(AudioAgents
     COMPANY_NAME                "audio_agents"

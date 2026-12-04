@@ -78,9 +78,8 @@ EQ_RECIPES = [
          fix="it is a little muddy, clean that up", named="there is a small bump around 250 Hz, take it out"),
     dict(recipe="bell_500_q0.7_+8", stages=[bell(500, 0.7, 8)], visible=True,
          fix="it sounds boxy", named="there is far too much around 500 Hz, pull it down"),
-    # Not "thin": SAFE's "thin" (safe_thin below) wants 5 kHz, and one word
-    # asking for opposite moves on two recipes measured the collision, not the
-    # agent.
+    # Not "thin": that word belongs to the safe_thin recipe below, and one word
+    # on two recipes measures the collision, not the agent.
     dict(recipe="bell_120_q0.7_-5", stages=[bell(120, 0.7, -5)], visible=True,
          fix="it is lacking low end, it needs more body", named="it is lacking around 120 Hz, bring that back"),
     dict(recipe="bell_3500_q0.7_+5", stages=[bell(3500, 0.7, 5)], visible=False,
@@ -111,10 +110,21 @@ EQ_RECIPES = [
     # 100-200 Hz and "warm" at 200 Hz, which is a finding about the sentence
     # table and the published vocabulary disagreeing, not about the agent, and
     # it was a third of the main battery's I2 wrongs.
-    dict(recipe="safe_warm", stages=[bell(500, 0.7, -4), high_shelf(6000, 4)], visible=False, safe=True,
-         fix="make it warmer", named="bring 500 Hz up and the top above 6 kHz down"),
-    dict(recipe="safe_thin", stages=[bell(5000, 0.7, -4)], visible=False, safe=True,
-         fix="it sounds thin", named="it is lacking around 5 kHz, bring that up"),
+    # SAFE's data has 532 "warm" settings: a broad boost peaking near 280 Hz (+2 dB
+    # still at 500 Hz) with the top eased above 4 kHz (ACM MM 2016 fig. 2 says
+    # "around 500 Hz"). The defect is the inverse, centred where the data peaks.
+    dict(recipe="safe_warm", stages=[bell(350, 0.7, -4), high_shelf(6000, 4)], visible=False, safe=True,
+         fix="make it warmer", named="bring 350 Hz up and the top above 6 kHz down"),
+    # SAFE's "thin" curve (cluster 8, and the 7 saved settings) is the lows cut
+    # below 250 Hz with extra 2 to 5 kHz: a word names the sound aimed for, so
+    # "it sounds thin" wants the inverse. The first version of this recipe read
+    # "a boost centred around 5 kHz" as "lacking 5 kHz" and scored 18 correct
+    # low-end boosts as wrong.
+    # One stage, the lows: SAFE's curve also carries extra 2 to 5 kHz, but the
+    # complaint is about what is missing, and a two-stage recipe scored a correct
+    # low boost wrong for leaving the top alone.
+    dict(recipe="safe_thin", stages=[low_shelf(150, -6)], visible=False, safe=True,
+         fix="it sounds thin", named="the lows below 150 Hz have gone, bring them back"),
 ]
 
 # The prompt's "a lot" is 4 to 6 dB, so an 8 dB defect cannot be fully restored

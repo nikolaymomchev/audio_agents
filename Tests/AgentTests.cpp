@@ -18,6 +18,7 @@
 #include "agent/AnthropicWire.h"
 #include "agent/Message.h"
 #include "agent/Tools.h"
+#include "agent/Vocabulary.h"
 
 #include <array>
 #include <cmath>
@@ -662,6 +663,10 @@ int main()
         // Named frequencies went to the nearest region word ("above 6 kHz" became
         // an 8 kHz shelf) until center_hz was said to win.
         check (schema.contains ("overrides the region"), "center_hz is said to override the region");
+        // The word table: the model's own reading put "boxy" at 250 Hz and gave
+        // "warm" no top roll-off; SAFE's measured curves say otherwise.
+        check (systemPrompt().contains ("WHAT THE WORDS MEAN"), "the prompt carries a word table");
+        check (systemPrompt().contains ("boxy     too much between 500 Hz and 1 kHz"), "with SAFE's boxy");
         check (systemPrompt().contains ("WHEN THE REQUEST NAMES NO PROBLEM"),
                "the prompt has a diagnosis procedure for a request that names no problem");
         check (systemPrompt().contains ("reporting, not fixing"),
@@ -671,6 +676,86 @@ int main()
         const auto unknown = executeTool ("adjust_eq", juce::JSON::parse (
             R"({"moves":[{"region":"air","shape":"comb","gain_db":3}],"rationale":"x"})"), bad.context());
         check (unknown.content.contains ("notch"), "and the unknown-shape error names it too");
+    }
+
+    //--- The vocabulary: a word table the user can edit ---------------------------
+    {
+        /*
+            The word table is the plugin's promise about its vocabulary, generated
+            from the same entries the lookup tool answers from, so the prompt and
+            the user's file cannot drift. A user-added word is a rule the model
+            applies literally, which is why the defaults stop at the words with a
+            measured or textbook meaning.
+        */
+        vocabulary().reset();
+
+        const auto schema = juce::JSON::toString (toolDefinitions());
+        check (schema.contains ("\"lookup_vocabulary\""), "the schema lists lookup_vocabulary");
+
+        FakeEq eq;
+
+        const auto boxy = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":"boxy"})"), eq.context());
+        check (! boxy.isError, "a known word is not an error");
+        check (boxy.content.contains ("500 Hz and 1 kHz"), "and boxy answers with SAFE's range");
+        check (boxy.chipLabel.isEmpty() && ! boxy.changedParameters, "a lookup changes nothing");
+
+        const auto box = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":" BOX "})"), eq.context());
+        check (box.content.startsWith ("boxy:"), "a synonym matches, whatever the case and spacing");
+
+        const auto woolly = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":"woolly"})"), eq.context());
+        check (! woolly.isError, "an unknown word is an answer, not a failure");
+        check (woolly.content.contains ("No entry for 'woolly'"), "and says so");
+
+        const auto blank = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":""})"), eq.context());
+        check (blank.isError, "but no word at all is refused");
+
+        // The prompt table is generated, and says what the entries say.
+        check (systemPrompt().contains (vocabulary().describeCoreTable()), "the prompt carries the generated table");
+        check (vocabulary().describeCoreTable().contains ("  boxy     too much between 500 Hz and 1 kHz"),
+               "formatted as the table always was");
+        check (systemPrompt().contains ("lookup_vocabulary"), "and the prompt points at the tool for other words");
+
+        // A user file merges over the defaults: a known word is replaced, a new one added.
+        const auto file = juce::File::createTempFile (".json");
+        file.replaceWithText (R"({"comment":"x","entries":[
+            {"word":"boxy","meaning":"too much at 400 Hz, by decree.","source":"me","core":true},
+            {"word":"woolly","synonyms":["wool"],"meaning":"too much 200 to 400 Hz with no top.","source":"me"}]})");
+
+        check (vocabulary().loadFile (file), "a well-formed file loads");
+        check (vocabulary().find ("boxy") != nullptr && vocabulary().find ("boxy")->meaning.contains ("400 Hz, by decree"),
+               "and replaces the default for a word it names");
+        check (vocabulary().find ("wool") != nullptr && vocabulary().find ("wool")->word == "woolly",
+               "and adds a word it does not, reachable by synonym");
+        check (vocabulary().find ("warm") != nullptr, "leaving the other defaults alone");
+        check (systemPrompt().contains ("by decree") && ! systemPrompt().contains ("woolly"),
+               "the prompt table follows the file, core entries only");
+        checkEqual (static_cast<int> (vocabulary().entries().size()),
+                    static_cast<int> (defaultVocabulary().size()) + 1, "one entry more than the defaults");
+
+        const auto woollyNow = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":"woolly"})"), eq.context());
+        check (woollyNow.content.startsWith ("woolly: too much 200 to 400 Hz"), "and the tool answers from the file");
+
+        // A bad file changes nothing and says why.
+        vocabulary().reset();
+        file.replaceWithText ("{ this is not json");
+        check (! vocabulary().loadFile (file), "a malformed file is refused");
+        check (vocabulary().lastError().isNotEmpty(), "with a reason");
+        checkEqual (static_cast<int> (vocabulary().entries().size()),
+                    static_cast<int> (defaultVocabulary().size()), "and the defaults stand");
+
+        file.replaceWithText (R"([{"word":"ok","meaning":"fine"},{"meaning":"no word"}])");
+        check (! vocabulary().loadFile (file), "an entry without a word refuses the whole file");
+        check (vocabulary().find ("ok") == nullptr, "including the entries that were fine");
+
+        // The template round-trips.
+        file.deleteFile();
+        check (vocabulary().writeTemplateIfMissing (file) && file.existsAsFile(), "the template is written when missing");
+        check (vocabulary().loadFile (file), "and loads back");
+        checkEqual (static_cast<int> (vocabulary().entries().size()),
+                    static_cast<int> (defaultVocabulary().size()), "as exactly the defaults");
+
+        file.deleteFile();
+        vocabulary().reset();
     }
 
     //--- center_hz of zero is a bad frequency, not a missing one ---------------
@@ -1087,7 +1172,7 @@ int main()
         const auto tools = toolDefinitions();
         const auto* array = tools.getArray();
 
-        check (array != nullptr && array->size() == 7, "seven tools are defined");
+        check (array != nullptr && array->size() == 8, "eight tools are defined");
 
         bool sawAdjust    = false;
         bool sawDynamics  = false;
@@ -1768,7 +1853,7 @@ int main()
         check (request.provider == Provider::ollama && request.model == "qwen2.5:7b",
                "the request carries the agent's provider and model");
         check (request.systemPrompt == systemPrompt(), "and the fixed system prompt");
-        check (request.tools.isArray() && request.tools.getArray()->size() == 7, "with every tool attached");
+        check (request.tools.isArray() && request.tools.getArray()->size() == 8, "with every tool attached");
         checkEqual (static_cast<int> (request.transcript.size()), 1, "the transcript sent is the one turn");
         check (request.transcript[0].content.size() == 2
                    && request.transcript[0].content[0].text.contains ("<current_settings>")
@@ -1794,6 +1879,43 @@ int main()
         check (model.requests[1].transcript[0].content.size() == 1,
                "and only into the newest user turn, not the earlier ones");
         checkEqual (agent.getUsage().inputTokens, 200, "usage keeps accumulating across turns");
+    }
+
+    //--- The loop: a lookup before a move ---------------------------------------
+    {
+        LoopFixture fixture;
+        auto& agent = fixture.agent;
+        auto& model = fixture.model;
+        auto& eq    = fixture.eq;
+
+        model.script = [] (const LlmRequest&, int index)
+        {
+            if (index == 0)
+                return toolReply ({ ContentBlock::makeToolUse ("toolu_v", "lookup_vocabulary",
+                                                               juce::JSON::parse (R"({"word":"woolly"})")) });
+            if (index == 1)
+                return toolReply ({ ContentBlock::makeToolUse ("toolu_e", "adjust_eq", juce::JSON::parse (
+                                        R"({"moves":[{"region":"mud","shape":"bell","gain_db":-3}],"rationale":"wool"})")) });
+
+            return textReply ("Took some of the wool out around 300 Hz.");
+        };
+
+        agent.send ("it sounds woolly");
+
+        check (agent.getStatus() == ChatAgent::Status::idle, "the turn ends after the lookup and the move");
+        checkEqual (static_cast<int> (model.requests.size()), 3, "three requests: lookup, move, reply");
+
+        // The lookup's answer went back to the model as a plain tool result.
+        const auto& afterLookup = model.requests[1].transcript;
+        auto sawAnswer = false;
+
+        for (const auto& turn : afterLookup)
+            for (const auto& block : turn.content)
+                if (block.type == ContentBlock::Type::toolResult && block.toolUseId == "toolu_v")
+                    sawAnswer = block.text.contains ("No entry for 'woolly'") && ! block.isError && block.chipLabel.isEmpty();
+
+        check (sawAnswer, "the lookup result reached the next request, not an error and without a chip");
+        checkClose (theOnlyBand (eq.bands).gainDb, -3.0, 1.0e-6, "and the move that followed landed");
     }
 
     //--- The loop: a tool round -----------------------------------------------
