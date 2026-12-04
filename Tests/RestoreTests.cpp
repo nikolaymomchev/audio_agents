@@ -631,6 +631,38 @@ namespace
             check (verdict (control, m, score (control, m, moved, {}), moved, {}) == Verdict::wrong, "verdict: a 2 dB move on a control is wrong");
         }
 
+        // Instructed controls: "cut the mud" with nothing at 250 Hz. Two right
+        // answers - nothing, or a small move where the sentence pointed.
+        {
+            Item control;
+            control.id = "test_instructed_control";  control.clipId = "synthetic:pink";
+            control.family = Family::control;  control.mode = Mode::instructedVocabulary;
+            control.sentence = "cut the mud";  control.expectedHz = 250.0f;
+            const auto m = prepareMaterial (control, pink, sampleRate);
+
+            const auto v = [&] (const agent::BandStates& b, const agent::DynamicsState& d = {})
+            {
+                return verdict (control, m, score (control, m, b, d), b, d);
+            };
+
+            check (v ({}) == Verdict::full, "instructed control: no move is full");
+            check (v (bands (BandType::bell, 300.0f, 1.4f, -2.5f)) == Verdict::full,
+                   "instructed control: a 2.5 dB cut in the named region is full");
+            check (v (bands (BandType::bell, 250.0f, 0.7f, -5.0f)) == Verdict::wrong,
+                   "instructed control: a 5 dB cut in the named region is wrong");
+            check (v (bands (BandType::bell, 700.0f, 0.7f, -2.0f)) == Verdict::wrong,
+                   "instructed control: a 2 dB cut an octave and a half away is wrong");
+
+            agent::DynamicsState compressor;
+            compressor.enabled = true;  compressor.ratio = 3.0f;  compressor.thresholdDb = -24.0f;
+            check (v ({}, compressor) == Verdict::wrong, "instructed control: a compressor is wrong");
+
+            // Round trip: the region survives the items file.
+            Item back;  juce::String err;
+            check (Item::fromVar (control.toVar(), back, err) && std::abs (back.expectedHz - 250.0f) < 0.01f,
+                   "expected_hz round-trips through toVar/fromVar");
+        }
+
         const auto recipeNamed = [] (const char* name)
         {
             return *std::find_if (eqRecipes().begin(), eqRecipes().end(),

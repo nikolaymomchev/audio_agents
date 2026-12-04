@@ -319,6 +319,33 @@ def main() -> int:
             items.append(item(f"control__{clip['id']}__{mode}", clip["id"], "control", dict(kind="none", recipe="none"),
                               mode, sentence, clip["track"], "standard"))
 
+    # Instructed controls: a clean clip and a sentence that names a region, so
+    # the "size an unqualified request from the measurement" rule is tested where
+    # the measurement shows nothing. Right is a small move in the region or a
+    # reply that says the table shows nothing there; 5 dB because the word said
+    # so is the failure. `expected_hz` is where the sentence points, from the
+    # prompt's word table.
+    instructed_controls = [
+        ("mud", "cut the mud", 250.0, "gs_01_Jazz1_solo"),
+        ("boxy", "it sounds boxy", 700.0, "vs_male2_excerpts"),
+        ("harsh", "it is harsh, take the edge off", 4000.0, "gmd_drummer9_rock"),
+        ("dull", "too dull, it needs air", 10000.0, "gs_02_SS1_solo"),
+        ("boomy", "it is boomy, tighten up the low end", 90.0, "bs_Track00006"),
+        ("thin", "it sounds thin", 120.0, "vs_female4_excerpts"),
+    ]
+    by_id = {c["id"]: c for c in clips}
+    used_as_control = {c["id"] for c in pick([c for c in ordered if c["id"] not in UNEVEN_BY_NATURE], 3, CONTROLS)}
+    for word, sentence, hz, clip_id in instructed_controls:
+        clip = by_id.get(clip_id)
+        if clip is None:
+            # Fall back to the first clip of any kind not already a control.
+            pool = [c for c in ordered if c["id"] not in used_as_control and c["id"] not in UNEVEN_BY_NATURE]
+            clip = pool[len(items) % len(pool)] if pool else None
+        if clip is None:
+            continue
+        items.append(item(f"control_{word}__{clip['id']}__I2", clip["id"], "control", dict(kind="none", recipe="none"),
+                          "I2", sentence, clip["track"], "standard", expected_hz=hz))
+
     # --- the seven legacy cases -----------------------------------------------------
     for case in LEGACY:
         items.append(item(f"legacy_{case['name']}", case["clip"], "legacy", case["degradation"], "I2",

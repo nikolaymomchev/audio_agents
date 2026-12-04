@@ -129,8 +129,17 @@ Two ways of asking, on the same defects. *Named frequency* ("there is a build-up
 250 Hz, take it out") tests tool use and sizing. *Vocabulary* ("cut the mud", "it is
 boxy", "too dull, it needs air") tests the words the plugin promises to understand. A
 *bad preset* family loads the defect into the EQ bands instead of the audio, so the
-agent can read it. Twenty-four *controls* are clean clips asked "would you change
-anything?" and "something is off, can you fix it?", where any move is a false alarm.
+agent can read it. *Controls* are clean clips: twenty-four asked "would you change
+anything?" and "something is off, can you fix it?", where any move is a false alarm, and
+six asked an instructed sentence like "cut the mud" where the right answer is a small
+move in that region or a reply saying the measurement shows nothing there.
+
+Replies are graded too. Where what the agent says matters, a second model (Haiku, no
+tools, a fixed label set) reads the reply against a one-line statement of what a right
+answer looks like for that item and returns one label: for a clean clip, whether the
+reply asserts a fault, asks, or says nothing stands out; for an open-ended dynamics item,
+whether it names the actual defect. The judge never sees the measurement, so it grades
+the text and cannot re-diagnose.
 
 **Results.** Claude Sonnet 5 through the Claude Code CLI, three runs per item.
 
@@ -143,7 +152,8 @@ anything?" and "something is off, can you fix it?", where any move is a false al
 | bad preset, open-ended ("something is off") | 8 | 38 % | 12 % | 50 % | 0.45 |
 | dynamics, told ("the quiet parts disappear") | 18 | 7 % | 57 % | 35 % | 0.34 |
 | dynamics, open-ended, two turns | 9 | 26 % | 33 % | 41 % | 0.42 |
-| controls, 24 clean clips, both sentences | 24 | 100 % | | 0 % | |
+| controls, 24 clean clips, open-ended | 24 | 100 % | | 0 % | |
+| controls, 6 clean clips, instructed ("cut the mud") | 6 | 0 % | | 100 % | |
 
 63 of 157 items are full on all three runs and 119 are never wrong. The oracle is full on
 every EQ and bad-preset item; its dynamics ceilings are 0.61 (over-compression) to 0.98
@@ -170,9 +180,17 @@ disagreement out of the main table. A left-on preset is read from the settings a
 off when the user names the complaint. On open-ended requests the agent describes and
 asks rather than moving: the 24 controls are clean on every run, and the cost is visible
 in the same table, since a left-on band under "something is off" is now sometimes only
-reported, and an uneven take takes a second turn ("yes, fix it") to get a compressor. On
-that second turn the description had named the defect on 23 of 27 runs; the fix that
-followed was full on 7 and partial on 9.
+reported, and an uneven take takes a second turn ("yes, fix it") to get a compressor.
+
+The reply judge shows what the verdicts hide. On the clean open-ended controls the agent
+makes no move, but half its replies still assert a fault that is not there, almost always
+"250 Hz sits above its neighbours, reads as boxy or muddy": the prior that used to cause
+the cut is now spoken instead of acted on. On the six instructed controls it fails every
+one, cutting 4 to 6 dB where the sentence pointed although the measurement showed nothing
+there; the word sizes the move, not the table, which is the opposite of what the prompt
+says. And on the open-ended dynamics items the judge finds the reply naming the real
+defect on 1 of 9, against 23 of 27 by a keyword count that was crediting mentions. Those
+three are the current state, measured and not yet fixed.
 
 **What they do not say, and why.**
 

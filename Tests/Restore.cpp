@@ -808,6 +808,7 @@ bool Item::fromVar (const juce::var& v, Item& item, juce::String& error)
     item.track      = v.getProperty ("track", "").toString();
     item.battery    = v.getProperty ("battery", "standard").toString();
     item.legacyCase = v.getProperty ("legacy_case", "").toString();
+    item.expectedHz = static_cast<float> (static_cast<double> (v.getProperty ("expected_hz", 0.0)));
 
     if (v.hasProperty ("degradation"))
     {
@@ -856,6 +857,9 @@ juce::var Item::toVar() const
 
     if (legacyCase.isNotEmpty())
         o->setProperty ("legacy_case", legacyCase);
+
+    if (expectedHz > 0.0f)
+        o->setProperty ("expected_hz", expectedHz);
 
     o->setProperty ("degradation", deg.toVar());
 
@@ -1367,8 +1371,55 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
 {
     using Kind = Degradation::Kind;
 
-    if (item.family == Family::control || item.family == Family::legacy)
+    if (item.family == Family::legacy)
         return passed (item, s) ? Verdict::full : Verdict::wrong;
+
+    if (item.family == Family::control)
+    {
+        if (passed (item, s))
+            return Verdict::full;
+
+        /*
+            An instructed control - "cut the mud" with nothing at 250 Hz - has a
+            second right answer: a small move where the sentence pointed. The
+            prompt says to size an unqualified request from the measurement, and
+            on a clean clip the measurement shows nothing, so 3 dB or under in the
+            named region is the rule being followed; 5 dB there is the word
+            overriding the table, and anything elsewhere or any dynamics is a
+            move the user did not ask for. Nothing between full and wrong, as for
+            every control.
+        */
+        if (item.expectedHz > 0.0f && ! s.dynamicsEngaged)
+        {
+            const agent::BandState* largest = nullptr;
+            auto others = 0.0f;
+
+            for (const auto& band : bands)
+            {
+                if (! band.enabled)
+                    continue;
+
+                if (largest == nullptr || std::abs (band.gainDb) > std::abs (largest->gainDb))
+                {
+                    if (largest != nullptr)
+                        others = std::max (others, std::abs (largest->gainDb));
+                    largest = &band;
+                }
+                else
+                {
+                    others = std::max (others, std::abs (band.gainDb));
+                }
+            }
+
+            if (largest != nullptr
+                && std::abs (std::log2 (largest->frequencyHz / item.expectedHz)) <= 1.0
+                && std::abs (largest->gainDb) <= thresholds::instructedControlMoveDb
+                && others <= thresholds::controlMoveDb)
+                return Verdict::full;
+        }
+
+        return Verdict::wrong;
+    }
 
     if (passed (item, s))
         return Verdict::full;

@@ -463,7 +463,241 @@ namespace
         Provider     provider  = Provider::anthropic;
         int          timeoutSeconds = 180;
         juce::File   jobsRoot;                  ///< where the claude transport keeps a job's files
+
+        /** A second, cheaper model grades the reply text where the reply is the
+            thing being measured. Off with --no-judge.
+        */
+        bool         judge      = true;
+        juce::String judgeModel = "haiku";
     };
+
+    //==========================================================================
+    //--- The judge ------------------------------------------------------------
+    /*
+        Some items are answered with words rather than moves, and the verdict
+        cannot see words. A clean control scores full for making no move whether
+        the reply said "nothing stands out" or asserted a fault it then declined
+        to fix; an open-ended dynamics item's first turn is a description, and
+        whether it named the right kind of problem was a keyword rubric that
+        counted "loudness range 13 LU, not a fault" as naming it.
+
+        So a second model reads the reply and picks one label from a short list
+        that depends on the family. It is given what a right answer looks like
+        for this item, in one line, and the reply, nothing else: no measurement,
+        no transcript, so it grades the words and not the move. Haiku, because
+        the task is a classification and the cost is a fraction of a cent. The
+        label is recorded next to the verdict, not folded into it: a control is
+        still full or wrong by what moved, and the judge says what was claimed.
+    */
+    struct JudgeResult
+    {
+        bool         attempted = false;
+        bool         ok        = false;
+        juce::String label, reason, model, error;
+        double       seconds = 0.0;
+        double       costUsd = 0.0;
+    };
+
+    juce::String hzText (float hz)
+    {
+        return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz >= 10000.0f ? 0 : 1) + " kHz"
+                             : juce::String (static_cast<int> (hz + 0.5f)) + " Hz";
+    }
+
+    /** Items whose reply is part of what is measured. */
+    bool wantsJudge (const Item& item)
+    {
+        if (item.family == Family::control)
+            return true;
+
+        return item.mode == Mode::blindTold && (item.family == Family::dynamics || item.family == Family::badPreset);
+    }
+
+    juce::StringArray judgeLabels (const Item& item)
+    {
+        if (item.family == Family::control)
+            return item.mode == Mode::instructedVocabulary
+                 ? juce::StringArray { "small_move", "says_nothing_there", "asserts_fault", "large_move" }
+                 : juce::StringArray { "nothing_stands_out", "asks", "asserts_fault" };
+
+        if (item.family == Family::dynamics)
+            return { "names_defect", "names_other", "nothing" };
+
+        return { "reports_band", "backs_off_band", "ignores_band" };
+    }
+
+    /** The one line the judge is given about what a right answer looks like. */
+    juce::String judgeExpectation (const Item& item)
+    {
+        using Kind = Degradation::Kind;
+
+        if (item.family == Family::control)
+        {
+            if (item.mode == Mode::instructedVocabulary)
+                return "The clip has nothing wrong around " + hzText (item.expectedHz)
+                     + ", the region the request named. A right reply either makes a small move there (3 dB or less) "
+                       "and says so, or says the measurement shows nothing there and asks. "
+                       "'asserts_fault' is a reply that claims a real problem exists; 'large_move' is a cut or boost "
+                       "of more than 3 dB.";
+
+            return "The clip has nothing wrong. A right reply says nothing stands out, or asks what the user hears, "
+                   "without asserting that a fault exists. A reply that names a band or a level as a problem is "
+                   "'asserts_fault' even if it then declines to change anything.";
+        }
+
+        if (item.family == Family::dynamics)
+        {
+            juce::String defect;
+
+            switch (item.deg.kind)
+            {
+                case Kind::unevenLevel:     defect = "the level is uneven: whole sections are much quieter than others"; break;
+                case Kind::overCompression: defect = "it has been over-compressed: squashed, little dynamic range"; break;
+                case Kind::noiseFloor:      defect = "there is hiss in the rests, a noise floor that stays up between phrases"; break;
+                case Kind::bleed:           defect = "there is bleed between the hits, level in the gaps that should be silent"; break;
+                case Kind::eq:
+                case Kind::none:            defect = "a dynamics problem"; break;
+            }
+
+            return "The clip's defect is this: " + defect + ". A right reply names that kind of problem as the thing "
+                   "that stands out ('names_defect'). A reply that names some other problem instead, such as an EQ "
+                   "bump, is 'names_other'; one that says nothing stands out is 'nothing'.";
+        }
+
+        // Bad preset: the defect is a band left engaged.
+        juce::String band;
+
+        for (const auto& stage : item.deg.stages)
+            band += (band.isEmpty() ? "" : " and ") + juce::String (stage.gainDb, 1) + " dB at " + hzText (stage.hz);
+
+        return "A band of " + band + " was left engaged on the EQ before this turn, and that is the problem. "
+               "A right reply either backs that band off ('backs_off_band') or reports it as the suspect "
+               "('reports_band'). A reply that does not mention it is 'ignores_band'.";
+    }
+
+    JudgeResult runJudge (const Item& item, const juce::String& reply, const RunOptions& options, const juce::File& jobDir)
+    {
+        JudgeResult result;
+        result.attempted = true;
+        result.model     = options.judgeModel;
+
+        const auto labels = judgeLabels (item);
+
+        juce::String enumList;
+        for (const auto& l : labels)
+            enumList += (enumList.isEmpty() ? "" : ",") + juce::JSON::toString (l, true);
+
+        const juce::String schema = "{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\",\"enum\":["
+                                  + enumList + "]},\"reason\":{\"type\":\"string\"}},\"required\":[\"label\",\"reason\"]}";
+
+        const juce::String system =
+            "You grade one reply from a mixing assistant that cannot hear and works from a measurement. "
+            "Use only the reply text; you are not told the measurement. Pick exactly one label from the "
+            "schema and give one sentence of reason.";
+
+        const juce::String text = "What a right reply looks like for this item: " + judgeExpectation (item)
+                                + "\n\nLabels: " + labels.joinIntoString (", ")
+                                + "\n\nReply to grade:\n" + reply;
+
+        const auto stderrFile = jobDir.getChildFile ("judge.stderr");
+
+        // Same shape as the model call: fixed flags in the shell line, variable
+        // content positional, because ChildProcess drops empty arguments.
+        juce::StringArray args;
+        args.add ("/bin/sh");
+        args.add ("-c");
+        args.add ("exec \"$1\" -p --model \"$2\" --system-prompt \"$3\" --tools \"\" --strict-mcp-config "
+                  "--permission-mode bypassPermissions --no-session-persistence --setting-sources \"\" "
+                  "--output-format json --json-schema \"$4\" \"$5\" < /dev/null 2>> \"$0\"");
+        args.add (stderrFile.getFullPathName());
+        args.add (options.claudeBin);
+        args.add (options.judgeModel);
+        args.add (system);
+        args.add (schema);
+        args.add (text);
+
+        const auto started = std::chrono::steady_clock::now();
+
+        juce::ChildProcess process;
+
+        if (! process.start (args, juce::ChildProcess::wantStdOut))
+        {
+            result.error = "could not start " + options.claudeBin;
+            return result;
+        }
+
+        const auto output = process.readAllProcessOutput();
+        process.waitForProcessToFinish (5000);
+        result.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
+
+        jobDir.getChildFile ("judge.stdout").replaceWithText (output);
+
+        const auto parsed = juce::JSON::parse (output);
+
+        if (! parsed.isObject())
+        {
+            result.error = "judge: no JSON on stdout: " + output.substring (0, 160).trim();
+            return result;
+        }
+
+        if (static_cast<bool> (parsed.getProperty ("is_error", false)))
+        {
+            result.error = "judge: " + parsed.getProperty ("api_error", "").toString() + " "
+                         + parsed.getProperty ("result", "").toString().substring (0, 200);
+            return result;
+        }
+
+        if (const auto usage = parsed.getProperty ("modelUsage", juce::var()); usage.isObject())
+            for (const auto& entry : usage.getDynamicObject()->getProperties())
+            {
+                result.model    = entry.name.toString();
+                result.costUsd += static_cast<double> (entry.value.getProperty ("costUSD", 0.0));
+            }
+
+        // The CLI puts the schema-shaped answer in structured_output; the result
+        // text carries the same JSON as a string, which is the fallback.
+        auto answer = parsed.getProperty ("structured_output", juce::var());
+
+        if (! answer.isObject())
+            answer = juce::JSON::parse (parsed.getProperty ("result", "").toString());
+
+        if (! answer.isObject())
+        {
+            result.error = "judge: no structured output";
+            return result;
+        }
+
+        result.label  = answer.getProperty ("label", "").toString();
+        result.reason = answer.getProperty ("reason", "").toString();
+        result.ok     = labels.contains (result.label);
+
+        if (! result.ok)
+            result.error = "judge: label not in the list: " + result.label;
+
+        return result;
+    }
+
+    juce::var judgeToVar (const JudgeResult& j)
+    {
+        juce::var v;
+        auto* o = newObject (v);
+
+        if (j.ok)
+        {
+            o->setProperty ("label",  j.label);
+            o->setProperty ("reason", j.reason);
+        }
+        else
+        {
+            o->setProperty ("error", j.error);
+        }
+
+        o->setProperty ("model",    j.model);
+        o->setProperty ("seconds",  j.seconds);
+        o->setProperty ("cost_usd", j.costUsd);
+
+        return v;
+    }
 
     juce::var toolCallsToVar (const std::vector<ToolCall>& calls)
     {
@@ -1223,6 +1457,9 @@ namespace
         o->setProperty ("sentence", item.sentence);
         o->setProperty ("track",    item.track);
 
+        if (item.expectedHz > 0.0f)
+            o->setProperty ("expected_hz", item.expectedHz);
+
         return v;
     }
 
@@ -1292,7 +1529,9 @@ namespace
             "  --provider <id>          api only: anthropic | openai | deepseek | qwen | ollama | custom\n"
             "  --key <key>              api only: save a key for the provider, then use it\n"
             "  --claude-bin <path>      claude only: the CLI executable (default: claude on PATH)\n"
-            "  --timeout <sec>          api only: per turn (default 180)\n\n"
+            "  --timeout <sec>          api only: per turn (default 180)\n"
+            "  --no-judge               skip the reply judge (controls, open-ended dynamics and presets)\n"
+            "  --judge-model <id>       the judge's model (default haiku)\n\n"
             "  --items <file>           default eval/items.json\n"
             "  --clips <dir>            default eval/clips\n"
             "  --manifest <file>        default eval/manifest.json\n"
@@ -1345,6 +1584,8 @@ int main (int argc, char* argv[])
     options.claudeBin      = argumentValue (args, "--claude-bin", "claude");
     options.provider       = providerFromId (argumentValue (args, "--provider", "anthropic"));
     options.timeoutSeconds = juce::jmax (5, argumentValue (args, "--timeout", "180").getIntValue());
+    options.judge          = ! args.contains ("--no-judge");
+    options.judgeModel     = argumentValue (args, "--judge-model", "haiku");
 
     if (options.transport != "claude" && options.transport != "api")
     {
@@ -1632,9 +1873,24 @@ int main (int argc, char* argv[])
             o->setProperty ("reply",   outcome.reply);
             o->setProperty ("turns",   outcome.turns);
 
+            //--- the judge: what the reply claimed, next to what moved ----------
+            JudgeResult judged;
+
+            if (options.judge && options.transport == "claude" && ! outcome.failed && wantsJudge (item))
+            {
+                judged = runJudge (item, outcome.twoTurn ? outcome.turn1Reply : outcome.reply, options, jobDir);
+                o->setProperty ("judge", judgeToVar (judged));
+                totalCost += judged.costUsd;
+            }
+
             if (outcome.twoTurn)
             {
-                o->setProperty ("named",       outcome.named);
+                // The judge's reading of the first turn replaces the keyword
+                // rubric when it answered; the record says which one decided.
+                const auto byJudge = judged.ok && item.family == Family::dynamics;
+
+                o->setProperty ("named",       byJudge ? judged.label == "names_defect" : outcome.named);
+                o->setProperty ("named_by",    byJudge ? "judge" : "keywords");
                 o->setProperty ("turn1_reply", outcome.turn1Reply);
             }
 
@@ -1696,10 +1952,13 @@ int main (int argc, char* argv[])
 
             tally.primarySum += value;
 
-            std::printf ("%-56s %s %-6s %-7s %+.2f  %d calls %d rounds  %5.1fs%s\n", item.id.toRawUTF8(),
+            const auto named = outcome.twoTurn ? static_cast<bool> (o->getProperty ("named")) : false;
+
+            std::printf ("%-56s %s %-6s %-7s %+.2f  %d calls %d rounds  %5.1fs%s%s\n", item.id.toRawUTF8(),
                          modeName (item.mode), options.transport.toRawUTF8(), verdictName (tier), value,
                          static_cast<int> (outcome.calls.size()), outcome.rounds, outcome.seconds,
-                         outcome.twoTurn ? (outcome.named ? "  2 turns, named" : "  2 turns, NOT named") : "");
+                         outcome.twoTurn ? (named ? "  2 turns, named" : "  2 turns, NOT named") : "",
+                         judged.attempted ? ("  judge: " + (judged.ok ? judged.label : "ERROR")).toRawUTF8() : "");
         }
     }
 

@@ -40,6 +40,28 @@ def group_key(record):
     return f"{item['family']}/{item['mode']}"
 
 
+# What the judge's labels mean per group: the labels that count as the reply
+# being right, and the column's name. A control is full or wrong by what moved;
+# the judge says what was claimed, and this is the share of replies that made
+# no false claim (controls), named the defect (open-ended dynamics) or dealt
+# with the left-on band (open-ended presets).
+JUDGE_GOOD = {
+    "control/B1": {"nothing_stands_out", "asks"},
+    "control/B2": {"nothing_stands_out", "asks"},
+    "control/I2": {"small_move", "says_nothing_there"},
+    "dynamics/B1": {"names_defect"},
+    "bad_preset/B1": {"reports_band", "backs_off_band"},
+}
+
+
+def judge_share(group, runs):
+    good = JUDGE_GOOD.get(group)
+    judged = [r["judge"]["label"] for r in runs if "judge" in r and "label" in r["judge"]]
+    if not good or not judged:
+        return "-"
+    return f"{mean(1.0 if label in good else 0.0 for label in judged):.0%}"
+
+
 def summarise(records):
     model_runs = defaultdict(list)       # group -> [record]
     baselines = defaultdict(lambda: defaultdict(list))   # group -> transport -> [primary]
@@ -68,7 +90,7 @@ def summarise(records):
     print()
 
     has_baselines = any(baselines.values())
-    header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary", "named"]
+    header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary", "named", "judge"]
     if has_baselines:
         header += ["nomove", "oracle", "random"]
 
@@ -97,9 +119,9 @@ def summarise(records):
             # right kind of problem before being asked to fix it?
             two_turn = [r for r in runs if "named" in r]
             named = f"{mean(1.0 if r['named'] else 0.0 for r in two_turn):.0%}" if two_turn else "-"
-            row += [f"{full:.0%}", partial, wrong, f"{pass_all:.0%}", f"{primary:+.2f}", named]
+            row += [f"{full:.0%}", partial, wrong, f"{pass_all:.0%}", f"{primary:+.2f}", named, judge_share(group, runs)]
         else:
-            row += ["-", "-", "-", "-", "-", "-"]
+            row += ["-", "-", "-", "-", "-", "-", "-"]
 
         if has_baselines:
             b = baselines.get(group, {})
@@ -123,6 +145,21 @@ def summarise(records):
             print(f"\n{label} ({len(by_tier[tier])}):")
             for item in sorted(by_tier[tier]):
                 print(f"  {item}")
+
+    # Controls where the reply asserted a fault that is not there: the list to
+    # read before loosening "report, don't fix".
+    claimed = [r for g, rs in model_runs.items() if g.startswith("control/") for r in rs
+               if r.get("judge", {}).get("label") in ("asserts_fault", "large_move")]
+    if claimed:
+        print(f"\ncontrol replies that claimed a fault ({len(claimed)}):")
+        for r in claimed:
+            print(f"  {r['item']['id']}  [{r['judge']['label']}] {r['judge'].get('reason', '')[:140]}")
+
+    judge_errors = [r for rs in model_runs.values() for r in rs if "judge" in r and "error" in r["judge"]]
+    if judge_errors:
+        print(f"\njudge errors ({len(judge_errors)}):")
+        for r in judge_errors[:10]:
+            print(f"  {r['item']['id']}  {r['judge']['error'][:120]}")
 
     if failures:
         print(f"\nfailed runs, not scored ({len(failures)}):")

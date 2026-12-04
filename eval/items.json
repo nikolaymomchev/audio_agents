@@ -7,6 +7,7 @@
   "bad_preset/I2": 8,
   "control/B1": 12,
   "control/B2": 12,
+  "control/I2": 6,
   "dynamics/B1": 9,
   "dynamics/I2": 18,
   "eq/I1": 45,
@@ -3456,6 +3457,90 @@
     "kind": "none",
     "recipe": "none"
    }
+  },
+  {
+   "id": "control_mud__gs_01_Jazz1_solo__I2",
+   "clip": "gs_01_Jazz1_solo",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "expected_hz": 250.0
+  },
+  {
+   "id": "control_boxy__vs_male2_excerpts__I2",
+   "clip": "vs_male2_excerpts",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "it sounds boxy",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "expected_hz": 700.0
+  },
+  {
+   "id": "control_harsh__gmd_drummer9_rock__I2",
+   "clip": "gmd_drummer9_rock",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "it is harsh, take the edge off",
+   "track": "drum kit",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "expected_hz": 4000.0
+  },
+  {
+   "id": "control_dull__gs_02_SS1_solo__I2",
+   "clip": "gs_02_SS1_solo",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "too dull, it needs air",
+   "track": "acoustic guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "expected_hz": 10000.0
+  },
+  {
+   "id": "control_boomy__bs_Track00006__I2",
+   "clip": "bs_Track00006",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "it is boomy, tighten up the low end",
+   "track": "bass guitar",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "expected_hz": 90.0
+  },
+  {
+   "id": "control_thin__vs_female4_excerpts__I2",
+   "clip": "vs_female4_excerpts",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "it sounds thin",
+   "track": "solo vocal",
+   "battery": "standard",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "expected_hz": 120.0
   },
   {
    "id": "legacy_mud",

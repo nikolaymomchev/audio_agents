@@ -238,6 +238,32 @@ Blind:
 Blind mode only gets degradations that are visible in the table (section 4.3). An invisible
 degradation in blind mode measures nothing but luck.
 
+**Instructed controls (added after the review).** Six clean clips get an instructed
+sentence that names a region - "cut the mud", "it sounds boxy", "it is harsh", "too dull",
+"it is boomy", "it sounds thin" - with `expected_hz` recording where the word points
+(250, 700, 4000, 10000, 90, 120 Hz, from the prompt's word table). This is where the
+"size an unqualified request from the measurement" rule is tested on a measurement that
+shows nothing. Full is either no move, or a largest move within an octave of
+`expected_hz` of 3 dB or less with nothing else over 1 dB and no dynamics; anything else
+is wrong, with no partial, as for every control. A 5 dB cut because the word said so is
+the failure this family exists to catch.
+
+**A judge for replies.** Where the reply is part of what is measured - every control,
+the first turn of an open-ended dynamics item, an open-ended bad preset - a second model
+(Haiku, `--judge-model`) reads the reply and picks one label from a per-family list,
+given one line on what a right answer looks like and nothing else: no measurement, no
+transcript. Labels: open-ended controls `nothing_stands_out | asks | asserts_fault`;
+instructed controls `small_move | says_nothing_there | asserts_fault | large_move`;
+dynamics `names_defect | names_other | nothing`; presets `reports_band | backs_off_band |
+ignores_band`. The label is recorded next to the verdict, not folded into it: a control
+is still full or wrong by what moved, and the judge says what was claimed, which is the
+number to read before loosening "report, don't fix". For the two-turn dynamics items the
+judge's `names_defect` replaces the keyword rubric as `named` when it answered
+(`named_by: judge`), with the keywords as the fallback. `--no-judge` skips it; a failed
+judge call is recorded as an error and the run is still scored. The summariser's `judge`
+column is the share of replies with a right label per group, and it lists every control
+reply that asserted a fault, with the judge's reason.
+
 **Removed for EQ after the second battery (2026-12-04).** B1 and B2 on the visible EQ
 recipes scored 0 % and then 11 % full across two runs, and the move was the same whatever
 the defect: a cut near 250 Hz, which is also what nine of twelve clean controls got in the

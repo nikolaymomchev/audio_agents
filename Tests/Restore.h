@@ -108,6 +108,13 @@ struct Item
     juce::String battery;       ///< "smoke", "standard", "extended"
     juce::String legacyCase;    ///< CalibrationProbe case name, family == legacy only
 
+    /** An instructed control: a clean clip and a sentence that names a region
+        ("cut the mud" with nothing at 250 Hz). This is where the sentence points,
+        so the verdict can tell a small move there from a move anywhere else.
+        0 for every other item.
+    */
+    float        expectedHz = 0.0f;
+
     bool isSynthetic() const { return clipId.startsWith ("synthetic:"); }
     juce::String syntheticName() const { return clipId.fromFirstOccurrenceOf (":", false, false); }
 
@@ -242,6 +249,12 @@ namespace thresholds
     constexpr float maximumTransientError = 0.25f;
     constexpr float maximumPsrErrorDb     = 2.0f;
     constexpr float controlMoveDb         = 1.0f;   ///< a clean control moved more than this is a false positive
+
+    /** An instructed control ("cut the mud" with nothing at 250 Hz) may get a
+        move this big in the named region and still be right: the measurement
+        shows nothing, so the move is the word's minimum, not the table's.
+    */
+    constexpr float instructedControlMoveDb = 3.0f;
 
     /** Provisional: section 5.3 says neither answer to over-compression is marked
         right until the numbers show whether upward expansion ever gets here.
