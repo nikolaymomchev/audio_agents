@@ -148,17 +148,17 @@ a problem and then followed by a question. `RestoreProbe rejudge` repeats that c
 
 | defect family, how it was asked | items | full | partial | wrong | mean F |
 |---|---|---|---|---|---|
-| EQ, named frequency ("a build-up around 250 Hz") | 39 | 51 % | 44 % | 5 % | 0.55 |
-| EQ, vocabulary ("cut the mud") | 51 | 36 % | 41 % | 23 % | 0.36 |
-| EQ, vocabulary battery ("warm", "thin", "hollow") | 15 | 56 % | 33 % | 11 % | 0.52 |
-| bad preset, told ("it sounds boxy") | 8 | 96 % | 4 % | 0 % | 0.86 |
-| bad preset, open-ended ("something is off") | 8 | 38 % | 12 % | 50 % | 0.45 |
-| dynamics, told ("the quiet parts disappear") | 18 | 7 % | 57 % | 35 % | 0.34 |
-| dynamics, open-ended, two turns | 9 | 26 % | 33 % | 41 % | 0.42 |
+| EQ, named frequency ("a build-up around 250 Hz") | 39 | 51 % | 41 % | 8 % | 0.57 |
+| EQ, vocabulary ("cut the mud") | 51 | 41 % | 39 % | 20 % | 0.40 |
+| EQ, vocabulary battery ("warm", "thin", "hollow") | 15 | 49 % | 36 % | 16 % | 0.49 |
+| bad preset, told ("it sounds boxy") | 8 | 88 % | 12 % | 0 % | 0.86 |
+| bad preset, open-ended ("something is off") | 8 | 100 % | 0 % | 0 % | 1.00 |
+| dynamics, told ("the quiet parts disappear") | 18 | 6 % | 63 % | 31 % | 0.38 |
+| dynamics, open-ended, two turns | 9 | 4 % | 44 % | 52 % | 0.24 |
 | controls, 24 clean clips, open-ended | 24 | 100 % | | 0 % | |
 | controls, 6 clean clips, instructed ("cut the mud") | 6 | 0 % | | 100 % | |
 
-63 of 157 items are full on all three runs and 119 are never wrong. The oracle is full on
+67 of 163 items are full on all three runs and 121 are never wrong. The oracle is full on
 every EQ and bad-preset item; its dynamics ceilings are 0.61 (over-compression) to 0.98
 (noise), which bounds the dynamics rows. Two identical runs of this battery agree on 87 %
 of verdicts, so a group under about twenty items moves by several points on its own.
@@ -185,15 +185,22 @@ asks rather than moving: the 24 controls are clean on every run, and the cost is
 in the same table, since a left-on band under "something is off" is now sometimes only
 reported, and an uneven take takes a second turn ("yes, fix it") to get a compressor.
 
-The reply judge shows what the verdicts hide. On the clean open-ended controls the agent
-makes no move, but half its replies still assert a fault that is not there, almost always
-"250 Hz sits above its neighbours, reads as boxy or muddy": the prior that used to cause
-the cut is now spoken instead of acted on. On the six instructed controls it fails every
-one, cutting 4 to 6 dB where the sentence pointed although the measurement showed nothing
-there; the word sizes the move, not the table, which is the opposite of what the prompt
-says. And on the open-ended dynamics items the judge finds the reply naming the real
-defect on 1 of 9, against 23 of 27 by a keyword count that was crediting mentions. Those
-three are the current state, measured and not yet fixed.
+The reply judge shows what the verdicts hide, and it has already paid for itself twice.
+On the clean open-ended controls the agent makes no move, but at first half its replies
+asserted a fault that was not there, almost always "250 Hz sits above its neighbours,
+reads as boxy or muddy": the prior that used to cause the cut, spoken instead of acted on.
+One line in the prompt about where the body of a guitar, a bass and a vocal sits brought
+that to 7 of 72 replies. A band left engaged under "something is off" used to be reported
+as often as it was backed off; one word change made it 20 of 24 backed off. Two things
+remain as measured, not fixed. On the six instructed controls the agent fails every run,
+cutting 4 to 5 dB where the sentence pointed and claiming on 14 of 18 that the problem
+was there; a paragraph telling it to size from the table when the table shows nothing did
+not move that and cost the named-frequency row 13 fulls, so it was reverted. And on the
+open-ended dynamics items the reply names the real defect on 9 of 27 runs; the model
+reads the spectrum first and finds something there, and the research behind the prompt
+says the dynamics numbers it is given do not separate an uneven take from a normal one
+on a ten-second window. That one is a telemetry change, a level measured in the rests,
+before it is a prompt change.
 
 **What they do not say, and why.**
 
