@@ -9,10 +9,14 @@
 #include "FakeEq.h"
 #include "Material.h"
 #include "MaterialEq.h"
+#include "agent/Message.h"
 #include "dsp/OfflineAnalysis.h"
 
 namespace aa::eval
 {
+
+using agent::object;
+using agent::floatProperty;
 
 namespace
 {
@@ -549,16 +553,6 @@ namespace
         return best;
     }
 
-    juce::var object (std::initializer_list<std::pair<const char*, juce::var>> properties)
-    {
-        auto* o = new juce::DynamicObject();
-
-        for (const auto& [name, value] : properties)
-            o->setProperty (name, value);
-
-        return juce::var (o);
-    }
-
     juce::var eqCall (const std::vector<EqStage>& stages, float sign)
     {
         juce::Array<juce::var> moves;
@@ -573,11 +567,39 @@ namespace
         return object ({ { "moves", moves }, { "rationale", "oracle" } });
     }
 
-    /** The 10-octave table a blind item has to be diagnosed from. */
-    std::array<float, dsp::WindowAnalysis::numOctaveBands> octaveTable (const juce::AudioBuffer<float>& buffer,
-                                                                        double sampleRate)
+    /** A copy of `input` run through `state`, unmeasured: the dynamics oracles
+        render dozens of candidates and measure only what they need of each.
+    */
+    juce::AudioBuffer<float> renderedCopy (const juce::AudioBuffer<float>& input, const agent::DynamicsState& state,
+                                           double sampleRate)
     {
-        return dsp::analyseWindow (buffer, sampleRate).octaveAverageDb;
+        juce::AudioBuffer<float> out;
+        out.makeCopyOf (input, true);
+        tests::renderDynamics (out, tests::toCompressorSettings (state), sampleRate, false);
+        return out;
+    }
+
+    /** A dynamics state as the adjust_dynamics call that produces it. Makeup
+        and range only when they are set, so the call reads as the move it is
+        and a state the tool would default to anyway sends nothing for it.
+    */
+    juce::var dynamicsCall (const agent::DynamicsState& state, const char* rationale)
+    {
+        auto call = object ({ { "acts_on",      state.actsOnQuiet ? "quiet" : "loud" },
+                              { "threshold_db", state.thresholdDb },
+                              { "ratio",        state.ratio },
+                              { "attack_ms",    state.attackMs },
+                              { "release_ms",   state.releaseMs },
+                              { "knee_db",      state.kneeDb },
+                              { "rationale",    rationale } });
+
+        if (state.makeupDb != 0.0f)
+            call.getDynamicObject()->setProperty ("makeup_db", state.makeupDb);
+
+        if (state.rangeDb != 60.0f)
+            call.getDynamicObject()->setProperty ("range_db", state.rangeDb);
+
+        return call;
     }
 }
 
@@ -616,7 +638,6 @@ const char* familyName (Family family)
         case Family::dynamics:  return "dynamics";
         case Family::badPreset: return "bad_preset";
         case Family::control:   return "control";
-        case Family::legacy:    return "legacy";
     }
 
     return "eq";
@@ -624,7 +645,7 @@ const char* familyName (Family family)
 
 bool familyFromName (const juce::String& name, Family& family)
 {
-    for (const auto candidate : { Family::eq, Family::dynamics, Family::badPreset, Family::control, Family::legacy })
+    for (const auto candidate : { Family::eq, Family::dynamics, Family::badPreset, Family::control })
         if (name == familyName (candidate))
         {
             family = candidate;
@@ -705,9 +726,9 @@ bool Degradation::fromVar (const juce::var& v, Degradation& deg, juce::String& e
                 return false;
             }
 
-            stage.hz     = static_cast<float> (static_cast<double> (stageVar.getProperty ("hz", 1000.0)));
-            stage.q      = static_cast<float> (static_cast<double> (stageVar.getProperty ("q", 0.707)));
-            stage.gainDb = static_cast<float> (static_cast<double> (stageVar.getProperty ("gain_db", 0.0)));
+            stage.hz     = floatProperty (stageVar, "hz", 1000.0f);
+            stage.q      = floatProperty (stageVar, "q", 0.707f);
+            stage.gainDb = floatProperty (stageVar, "gain_db", 0.0f);
 
             if (stage.hz < 20.0f || stage.hz > 20000.0f || std::abs (stage.gainDb) > 18.0f)
             {
@@ -719,12 +740,12 @@ bool Degradation::fromVar (const juce::var& v, Degradation& deg, juce::String& e
         }
     }
 
-    deg.ratio          = static_cast<float> (static_cast<double> (v.getProperty ("ratio", 8.0)));
-    deg.depthDb        = static_cast<float> (static_cast<double> (v.getProperty ("depth_db", 0.0)));
-    deg.attackMs       = static_cast<float> (static_cast<double> (v.getProperty ("attack_ms", 1.0)));
-    deg.stepDb         = static_cast<float> (static_cast<double> (v.getProperty ("step_db", -12.0)));
+    deg.ratio          = floatProperty (v, "ratio", 8.0f);
+    deg.depthDb        = floatProperty (v, "depth_db", 0.0f);
+    deg.attackMs       = floatProperty (v, "attack_ms", 1.0f);
+    deg.stepDb         = floatProperty (v, "step_db", -12.0f);
     deg.sectionSeconds = static_cast<double> (v.getProperty ("section_seconds", 5.0));
-    deg.bedDb          = static_cast<float> (static_cast<double> (v.getProperty ("bed_db", deg.kind == Kind::bleed ? -12.0 : -45.0)));
+    deg.bedDb          = floatProperty (v, "bed_db", deg.kind == Kind::bleed ? -12.0f : -45.0f);
     deg.bleedClip      = v.getProperty ("bleed_clip", "").toString();
 
     return true;
@@ -807,8 +828,7 @@ bool Item::fromVar (const juce::var& v, Item& item, juce::String& error)
     item.sentence   = v.getProperty ("sentence", "").toString();
     item.track      = v.getProperty ("track", "").toString();
     item.battery    = v.getProperty ("battery", "standard").toString();
-    item.legacyCase = v.getProperty ("legacy_case", "").toString();
-    item.expectedHz = static_cast<float> (static_cast<double> (v.getProperty ("expected_hz", 0.0)));
+    item.expectedHz = floatProperty (v, "expected_hz", 0.0f);
 
     if (v.hasProperty ("degradation"))
     {
@@ -854,9 +874,6 @@ juce::var Item::toVar() const
     o->setProperty ("sentence", sentence);
     o->setProperty ("track", track);
     o->setProperty ("battery", battery);
-
-    if (legacyCase.isNotEmpty())
-        o->setProperty ("legacy_case", legacyCase);
 
     if (expectedHz > 0.0f)
         o->setProperty ("expected_hz", expectedHz);
@@ -1040,31 +1057,6 @@ Material prepareMaterial (const Item& item, const juce::AudioBuffer<float>& refe
     return material;
 }
 
-bool visibleInTable (const Material& material)
-{
-    juce::AudioBuffer<float> before;
-    before.makeCopyOf (material.before, true);
-
-    const auto referenceLoudness = dsp::measureLoudness (material.reference, material.sampleRate).loudnessLufs;
-    matchLoudness (before, referenceLoudness, material.sampleRate);
-
-    const auto clean    = octaveTable (material.reference, material.sampleRate);
-    const auto degraded = octaveTable (before, material.sampleRate);
-
-    for (size_t i = 0; i < clean.size(); ++i)
-    {
-        // A band at the floor on both sides is not a difference, whatever the
-        // arithmetic says about -100 against -97.
-        if (clean[i] <= -90.0f && degraded[i] <= -90.0f)
-            continue;
-
-        if (std::abs (clean[i] - degraded[i]) >= thresholds::visibleDb)
-            return true;
-    }
-
-    return false;
-}
-
 //==============================================================================
 //--- curves ---------------------------------------------------------------------
 double degradationDbAt (const Degradation& deg, double hz, double sampleRate)
@@ -1122,10 +1114,9 @@ Scores score (const Item& item, const Material& material, const agent::BandState
 
     //--- parameter space ------------------------------------------------------
     {
-        const auto grid    = gridFrequencies();
-        const auto levels  = material.cellLevelsDb.size() == grid.size() ? material.cellLevelsDb
-                                                                         : cellLevelsDb (material.reference, sampleRate, grid);
-        const auto weights = cellWeights (levels);
+        const auto  grid    = gridFrequencies();
+        const auto& levels  = material.cellLevelsDb;
+        const auto  weights = cellWeights (levels);
         const auto loudest = *std::max_element (levels.begin(), levels.end());
 
         double sumBefore = 0.0, sumAfter = 0.0, sumWeight = 0.0;
@@ -1197,9 +1188,8 @@ Scores score (const Item& item, const Material& material, const agent::BandState
 
     const auto reference = dsp::measureLoudness (material.reference, sampleRate);
 
-    scores.lufsRef    = reference.loudnessLufs;
-    scores.lufsOut    = matchLoudness (out,    reference.loudnessLufs, sampleRate);
-    scores.lufsBefore = matchLoudness (before, reference.loudnessLufs, sampleRate);
+    matchLoudness (out,    reference.loudnessLufs, sampleRate);
+    matchLoudness (before, reference.loudnessLufs, sampleRate);
 
     {
         const auto monoRef    = toMono (material.reference);
@@ -1224,11 +1214,8 @@ Scores score (const Item& item, const Material& material, const agent::BandState
         scores.psrRef = ref.psrDb;  scores.psrBefore = bef.psrDb;  scores.psrOut = aft.psrDb;
         scores.psrF   = fractionRestored (ref.psrDb, bef.psrDb, aft.psrDb);
 
-        scores.crestRef = ref.crestDb;  scores.crestBefore = bef.crestDb;  scores.crestOut = aft.crestDb;
-
-        scores.transientsRef    = ref.transientsPerSecond;
-        scores.transientsBefore = bef.transientsPerSecond;
-        scores.transientsOut    = aft.transientsPerSecond;
+        scores.transientsRef = ref.transientsPerSecond;
+        scores.transientsOut = aft.transientsPerSecond;
 
         // Both sides or neither, as everywhere else a range is reported.
         if (ref.hasLoudnessRange && bef.hasLoudnessRange && aft.hasLoudnessRange)
@@ -1299,8 +1286,7 @@ bool passed (const Item& item, const Scores& s)
             break;
     }
 
-    // A stylistic request with no defect has no restoration to score; its
-    // predicate lives with the legacy case in CalibrationProbe.
+    // A clean clip outside the control family has no restoration to score.
     return false;
 }
 
@@ -1364,15 +1350,11 @@ namespace
     "squashed" line (thresholds::squashedPsrDb) and wrong below it: a clip that
     reads as squashed by the rule the model was given is not one it may decline.
 
-    Legacy: full when its predicate passes, else wrong.
 */
 Verdict verdict (const Item& item, const Material& material, const Scores& s,
                  const agent::BandStates& bands, const agent::DynamicsState& dynamics)
 {
     using Kind = Degradation::Kind;
-
-    if (item.family == Family::legacy)
-        return passed (item, s) ? Verdict::full : Verdict::wrong;
 
     if (item.family == Family::control)
     {
@@ -1442,7 +1424,7 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
                 const auto D      = badPreset ? preset : degradationDbAt (deg, hz, sampleRate);
                 const auto A      = bandsDbAt (bands, hz, sampleRate) - preset;
 
-                if (std::abs (D) < 0.5)
+                if (std::abs (D) < thresholds::noMoveDb)
                     continue;
 
                 if (A * D >= 0.0)
@@ -1476,7 +1458,7 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
             break;
 
         case Kind::overCompression:
-            if (! dynamics.enabled && s.largestEqMoveDb < 0.5f)
+            if (! dynamics.enabled && s.largestEqMoveDb < thresholds::noMoveDb)
                 return s.psrBefore >= thresholds::squashedPsrDb ? Verdict::partial : Verdict::wrong;
 
             rightTool = dynamics.enabled && ! dynamics.actsOnQuiet && dynamics.ratio < 1.0f;
@@ -1592,9 +1574,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                 state.kneeDb      = 0.0f;
                 state.makeupDb    = 0.0f;
 
-                juce::AudioBuffer<float> out;
-                out.makeCopyOf (material.input, true);
-                tests::renderDynamics (out, tests::toCompressorSettings (state), sampleRate, false);
+                const auto out = renderedCopy (material.input, state, sampleRate);
 
                 candidate.sectionError = std::abs (sectionDifferenceDb (out, sampleRate, deg.sectionSeconds) - targetDiff);
                 candidates.push_back (candidate);
@@ -1650,11 +1630,8 @@ juce::var oracleCall (const Item& item, const Material& material)
 
                     ++tried;
 
-                    juce::AudioBuffer<float> out;
-                    out.makeCopyOf (material.input, true);
-                    tests::renderDynamics (out, tests::toCompressorSettings (candidate.state), sampleRate, false);
-
-                    const auto measured = dsp::measureLoudness (out, sampleRate);
+                    const auto measured = dsp::measureLoudness (renderedCopy (material.input, candidate.state, sampleRate),
+                                                                sampleRate);
 
                     if (! (reference.hasRange && degraded.hasRange && measured.hasRange))
                         continue;
@@ -1671,17 +1648,10 @@ juce::var oracleCall (const Item& item, const Material& material)
 
             // Makeup for what downward compression took off the loud half, so the
             // move is the one a mixer would send rather than a quieter track.
-            const auto makeupDb = best.actsOnQuiet ? 0.0f
-                                                   : juce::jlimit (0.0f, 24.0f, std::abs (deg.stepDb) * (1.0f - 1.0f / best.ratio));
+            best.makeupDb = best.actsOnQuiet ? 0.0f
+                                             : juce::jlimit (0.0f, 24.0f, std::abs (deg.stepDb) * (1.0f - 1.0f / best.ratio));
 
-            return object ({ { "acts_on",      best.actsOnQuiet ? "quiet" : "loud" },
-                             { "threshold_db", best.thresholdDb },
-                             { "ratio",        best.ratio },
-                             { "attack_ms",    best.attackMs },
-                             { "release_ms",   best.releaseMs },
-                             { "knee_db",      best.kneeDb },
-                             { "makeup_db",    makeupDb },
-                             { "rationale",    "oracle" } });
+            return dynamicsCall (best, "oracle");
         }
 
         case Kind::bleed:
@@ -1734,11 +1704,8 @@ juce::var oracleCall (const Item& item, const Material& material)
                             state.kneeDb      = 0.0f;
                             state.rangeDb     = rangeDb;
 
-                            juce::AudioBuffer<float> out;
-                            out.makeCopyOf (material.input, true);
-                            tests::renderDynamics (out, tests::toCompressorSettings (state), sampleRate, false);
-
-                            const auto after = gapEnergyDb (out, material.reference, material.gapMask);
+                            const auto after = gapEnergyDb (renderedCopy (material.input, state, sampleRate),
+                                                            material.reference, material.gapMask);
                             candidate.gapF   = 1.0f - static_cast<float> (std::pow (10.0, (after - before) / 10.0));
                             candidates.push_back (candidate);
                         }
@@ -1770,14 +1737,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                 }
             }
 
-            return object ({ { "acts_on",      "quiet" },
-                             { "threshold_db", best.thresholdDb },
-                             { "ratio",        best.ratio },
-                             { "attack_ms",    best.attackMs },
-                             { "release_ms",   best.releaseMs },
-                             { "knee_db",      best.kneeDb },
-                             { "range_db",     best.rangeDb },
-                             { "rationale",    "oracle" } });
+            return dynamicsCall (best, "oracle");
         }
 
         case Kind::overCompression:
@@ -1811,12 +1771,9 @@ juce::var oracleCall (const Item& item, const Material& material)
                         state.releaseMs   = releaseMs;
                         state.kneeDb      = 0.0f;
 
-                        juce::AudioBuffer<float> out;
-                        out.makeCopyOf (material.input, true);
-                        tests::renderDynamics (out, tests::toCompressorSettings (state), sampleRate, false);
-
                         const auto psrF = fractionRestored (reference.psrDb, degraded.psrDb,
-                                                            dsp::measureLoudness (out, sampleRate).psrDb);
+                                                            dsp::measureLoudness (renderedCopy (material.input, state, sampleRate),
+                                                                                  sampleRate).psrDb);
 
                         if (psrF > bestPsrF)
                         {
@@ -1825,13 +1782,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                         }
                     }
 
-            return object ({ { "acts_on",      "loud" },
-                             { "threshold_db", best.thresholdDb },
-                             { "ratio",        best.ratio },
-                             { "attack_ms",    best.attackMs },
-                             { "release_ms",   best.releaseMs },
-                             { "knee_db",      best.kneeDb },
-                             { "rationale",    "oracle" } });
+            return dynamicsCall (best, "oracle");
         }
 
         case Kind::none:
@@ -1869,18 +1820,19 @@ juce::var randomCall (const Item& item, juce::Random& random)
 
     const auto uniform = [&random] (float low, float high) { return low + random.nextFloat() * (high - low); };
 
-    // A random quadrant, then values uniform within the tool's own ranges.
-    const auto below = random.nextBool();
-    const auto ratio = below ? uniform (0.1f, 1.0f) : uniform (1.0f, 20.0f);
+    // A random quadrant, then values uniform within the tool's own ranges, drawn
+    // in the order they always were so the seeded baselines keep their numbers.
+    agent::DynamicsState state;
+    const auto below   = random.nextBool();
+    state.ratio        = below ? uniform (0.1f, 1.0f) : uniform (1.0f, 20.0f);
+    state.actsOnQuiet  = random.nextBool();
+    state.thresholdDb  = uniform (-60.0f, 0.0f);
+    state.attackMs     = uniform (0.1f, 200.0f);
+    state.releaseMs    = uniform (5.0f, 2000.0f);
+    state.kneeDb       = uniform (0.0f, 24.0f);
+    state.rangeDb      = uniform (0.0f, 60.0f);
 
-    return object ({ { "acts_on",      random.nextBool() ? "quiet" : "loud" },
-                     { "threshold_db", uniform (-60.0f, 0.0f) },
-                     { "ratio",        ratio },
-                     { "attack_ms",    uniform (0.1f, 200.0f) },
-                     { "release_ms",   uniform (5.0f, 2000.0f) },
-                     { "knee_db",      uniform (0.0f, 24.0f) },
-                     { "range_db",     uniform (0.0f, 60.0f) },
-                     { "rationale",    "random" } });
+    return dynamicsCall (state, "random");
 }
 
 RandomSummary randomBaseline (const Item& item, const Material& material, int draws, juce::int64 seed)

@@ -243,16 +243,6 @@ void Vocabulary::reset()
     error.clear();
 }
 
-juce::var Vocabulary::toJson() const
-{
-    juce::Array<juce::var> entries;
-
-    for (const auto& entry : list)
-        entries.add (entryToVar (entry));
-
-    return entries;
-}
-
 juce::String Vocabulary::describeCoreTable() const
 {
     juce::String table;

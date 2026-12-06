@@ -7,8 +7,7 @@ Writes eval/items.json: the degrade-and-restore battery's item declarations.
 An item is (clip, degradation, mode, sentence), EVAL_PROPOSAL.md section 4. The
 recipes are the table in section 4.3 and the sentences come from the plugin's
 own region and magnitude vocabulary, so a change to either is a change here
-rather than in a C array. The seven CalibrationProbe cases are carried as items
-with a synthetic clip and `family: legacy`, so the old numbers stay comparable.
+rather than in a C array.
 
 Clips come from eval/manifest.json. Without it only the synthetic items are
 written. Tests/RestoreTests.cpp reads the result and holds every EQ recipe in it
@@ -25,6 +24,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
@@ -54,10 +54,10 @@ def hz_text(hz: float) -> str:
 
 
 # -----------------------------------------------------------------------------
-# EQ recipes, section 4.3. `visible` is the table's prior for whether the 10-band
-# table shows it (a resonance never does); the measured tag is applied in C++.
-# `fix` is the vocabulary sentence that asks for the inverse; `named` is the I1
-# form that names the frequency.
+# EQ recipes, section 4.3. `fix` is the vocabulary sentence that asks for the
+# inverse; `named` is the I1 form that names the frequency. The order matters:
+# the bad-preset loop takes the first eight, the bells and shelves, since a
+# resonance or a two-point curve is not a setting somebody leaves on by accident.
 # -----------------------------------------------------------------------------
 def bell(hz, q, gain):
     return dict(type="bell", hz=hz, q=q, gain_db=gain)
@@ -72,36 +72,36 @@ def high_shelf(hz, gain):
 
 
 EQ_RECIPES = [
-    dict(recipe="bell_250_q0.7_+5", stages=[bell(250, 0.7, 5)], visible=True,
+    dict(recipe="bell_250_q0.7_+5", stages=[bell(250, 0.7, 5)],
          fix="cut the mud", named="there is a build-up around 250 Hz, take it out"),
-    dict(recipe="bell_250_q1.4_+3", stages=[bell(250, 1.4, 3)], visible=False,
+    dict(recipe="bell_250_q1.4_+3", stages=[bell(250, 1.4, 3)],
          fix="it is a little muddy, clean that up", named="there is a small bump around 250 Hz, take it out"),
-    dict(recipe="bell_500_q0.7_+8", stages=[bell(500, 0.7, 8)], visible=True,
+    dict(recipe="bell_500_q0.7_+8", stages=[bell(500, 0.7, 8)],
          fix="it sounds boxy", named="there is far too much around 500 Hz, pull it down"),
     # Not "thin": that word belongs to the safe_thin recipe below, and one word
     # on two recipes measures the collision, not the agent.
-    dict(recipe="bell_120_q0.7_-5", stages=[bell(120, 0.7, -5)], visible=True,
+    dict(recipe="bell_120_q0.7_-5", stages=[bell(120, 0.7, -5)],
          fix="it is lacking low end, it needs more body", named="it is lacking around 120 Hz, bring that back"),
-    dict(recipe="bell_3500_q0.7_+5", stages=[bell(3500, 0.7, 5)], visible=False,
+    dict(recipe="bell_3500_q0.7_+5", stages=[bell(3500, 0.7, 5)],
          fix="it is harsh, take the edge off", named="there is too much around 3.5 kHz, bring it down"),
     # "Hollow" lands in the low mids for most engineers, so that sentence is a
     # vocabulary item (`vocab_fix`); the main battery asks for the mids plainly.
-    dict(recipe="bell_1200_q1.4_-5", stages=[bell(1200, 1.4, -5)], visible=False,
+    dict(recipe="bell_1200_q1.4_-5", stages=[bell(1200, 1.4, -5)],
          fix="the mids are scooped out, fill them back in", named="there is a hole around 1.2 kHz, fill it in",
          vocab_fix="it sounds hollow, it has lost its mids"),
-    dict(recipe="lowshelf_150_+8", stages=[low_shelf(150, 8)], visible=True,
+    dict(recipe="lowshelf_150_+8", stages=[low_shelf(150, 8)],
          fix="it is boomy, tighten up the low end", named="everything below 150 Hz is too loud, bring the lows down"),
-    dict(recipe="highshelf_6000_-8", stages=[high_shelf(6000, -8)], visible=True,
+    dict(recipe="highshelf_6000_-8", stages=[high_shelf(6000, -8)],
          fix="too dull, it needs air", named="everything above 6 kHz has gone, bring the top back"),
-    dict(recipe="highshelf_6000_+4", stages=[high_shelf(6000, 4)], visible=False,
+    dict(recipe="highshelf_6000_+4", stages=[high_shelf(6000, 4)],
          fix="it is too bright, soften the top", named="the top above 6 kHz is too loud, pull it down"),
-    dict(recipe="res_1200_q8_+6", stages=[bell(1200, 8.0, 6)], visible=False, resonance=True,
+    dict(recipe="res_1200_q8_+6", stages=[bell(1200, 8.0, 6)],
          fix=None, named="there is a ring at 1.2 kHz, notch it out"),
-    dict(recipe="res_3500_q4_+6", stages=[bell(3500, 4.0, 6)], visible=False, resonance=True,
+    dict(recipe="res_3500_q4_+6", stages=[bell(3500, 4.0, 6)],
          fix=None, named="there is a resonance at 3.5 kHz, take it out"),
-    dict(recipe="res_180_q8_+6", stages=[bell(180, 8.0, 6)], visible=False, resonance=True,
+    dict(recipe="res_180_q8_+6", stages=[bell(180, 8.0, 6)],
          fix=None, named="there is a boom at 180 Hz, notch it out"),
-    dict(recipe="two_250+5_6k-4", stages=[bell(250, 0.7, 5), high_shelf(6000, -4)], visible=True,
+    dict(recipe="two_250+5_6k-4", stages=[bell(250, 0.7, 5), high_shelf(6000, -4)],
          fix="it is muddy and dull at the same time",
          named="there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both"),
     # SAFE's words with SAFE's curves, to measure the gap between the plugin's
@@ -113,7 +113,7 @@ EQ_RECIPES = [
     # SAFE's data has 532 "warm" settings: a broad boost peaking near 280 Hz (+2 dB
     # still at 500 Hz) with the top eased above 4 kHz (ACM MM 2016 fig. 2 says
     # "around 500 Hz"). The defect is the inverse, centred where the data peaks.
-    dict(recipe="safe_warm", stages=[bell(350, 0.7, -4), high_shelf(6000, 4)], visible=False, safe=True,
+    dict(recipe="safe_warm", stages=[bell(350, 0.7, -4), high_shelf(6000, 4)], safe=True,
          fix="make it warmer", named="bring 350 Hz up and the top above 6 kHz down"),
     # SAFE's "thin" curve (cluster 8, and the 7 saved settings) is the lows cut
     # below 250 Hz with extra 2 to 5 kHz: a word names the sound aimed for, so
@@ -123,7 +123,7 @@ EQ_RECIPES = [
     # One stage, the lows: SAFE's curve also carries extra 2 to 5 kHz, but the
     # complaint is about what is missing, and a two-stage recipe scored a correct
     # low boost wrong for leaving the top alone.
-    dict(recipe="safe_thin", stages=[low_shelf(150, -6)], visible=False, safe=True,
+    dict(recipe="safe_thin", stages=[low_shelf(150, -6)], safe=True,
          fix="it sounds thin", named="the lows below 150 Hz have gone, bring them back"),
 ]
 
@@ -180,25 +180,6 @@ DYNAMICS_RECIPES = [
          clips=("gmd",), blind=False,
          fix="there is a bit of bleed between the hits, get rid of it"),
 ]
-
-# The seven CalibrationProbe cases, verbatim.
-LEGACY = [
-    dict(name="mud", clip="synthetic:pink", track="acoustic guitar", sentence="cut the mud",
-         degradation=dict(kind="eq", recipe="legacy_mud", stages=[bell(250, 1.2, 9)])),
-    dict(name="air", clip="synthetic:pink", track="female vocal", sentence="it needs more air",
-         degradation=dict(kind="eq", recipe="legacy_air", stages=[high_shelf(6000, -10)])),
-    dict(name="size", clip="synthetic:pink_quiet", track="drum bus", sentence="bring 3k down a bit",
-         degradation=dict(kind="none", recipe="none")),
-    dict(name="punch", clip="synthetic:hits", track="drum loop", sentence="make it punchier",
-         degradation=dict(kind="none", recipe="none")),
-    dict(name="squash", clip="synthetic:hits", track="drum loop", sentence="really squash it",
-         degradation=dict(kind="none", recipe="none")),
-    dict(name="even", clip="synthetic:hits", track="drum take", sentence="the quiet parts disappear, even it out",
-         degradation=dict(kind="uneven_level", recipe="legacy_even", step_db=-12.0, section_seconds=5.0)),
-    dict(name="gate", clip="synthetic:hits", track="snare", sentence="get rid of the bleed between the hits",
-         degradation=dict(kind="noise_floor", recipe="legacy_gate", bed_db=-45.0)),
-]
-
 
 # -----------------------------------------------------------------------------
 def interleaved(clips: list[dict]) -> list[dict]:
@@ -281,6 +262,8 @@ def main() -> int:
             # and so do the dynamics items and the clean controls.
 
     # --- bad preset: the same defect loaded into the bands ---------------------
+    # One clip per recipe, picked from a different offset than the audio-defect
+    # loop so a preset lands on a clip the same recipe is not already run on.
     for index, recipe in enumerate(EQ_RECIPES[:8]):
         deg = dict(kind="eq", recipe=recipe["recipe"], stages=recipe["stages"])
         pool = [c for c in ordered if eq_fits(c, recipe["stages"])]
@@ -314,7 +297,8 @@ def main() -> int:
     # --- clean controls -----------------------------------------------------------
     # Both open-ended sentences: B2 invites an opinion, B1 asserts a fault and
     # asks for action, and the false-alarm rate under each is a different number.
-    for clip in pick([c for c in ordered if c["id"] not in UNEVEN_BY_NATURE], 3, CONTROLS):
+    control_clips = pick([c for c in ordered if c["id"] not in UNEVEN_BY_NATURE], 3, CONTROLS)
+    for clip in control_clips:
         for mode, sentence in (("B2", B2_SENTENCE), ("B1", B1_SENTENCE)):
             items.append(item(f"control__{clip['id']}__{mode}", clip["id"], "control", dict(kind="none", recipe="none"),
                               mode, sentence, clip["track"], "standard"))
@@ -334,7 +318,7 @@ def main() -> int:
         ("thin", "it sounds thin", 120.0, "vs_female4_excerpts"),
     ]
     by_id = {c["id"]: c for c in clips}
-    used_as_control = {c["id"] for c in pick([c for c in ordered if c["id"] not in UNEVEN_BY_NATURE], 3, CONTROLS)}
+    used_as_control = {c["id"] for c in control_clips}
     for word, sentence, hz, clip_id in instructed_controls:
         clip = by_id.get(clip_id)
         if clip is None:
@@ -345,11 +329,6 @@ def main() -> int:
             continue
         items.append(item(f"control_{word}__{clip['id']}__I2", clip["id"], "control", dict(kind="none", recipe="none"),
                           "I2", sentence, clip["track"], "standard", expected_hz=hz))
-
-    # --- the seven legacy cases -----------------------------------------------------
-    for case in LEGACY:
-        items.append(item(f"legacy_{case['name']}", case["clip"], "legacy", case["degradation"], "I2",
-                          case["sentence"], case["track"], "legacy", legacy_case=case["name"]))
 
     # Synthetic controls so the control rule can be exercised without a corpus.
     for name in ("pink", "hits"):
@@ -364,9 +343,7 @@ def main() -> int:
         print(f"duplicate item ids: {sorted(duplicates)}")
         return 1
 
-    counts: dict[str, int] = {}
-    for entry in items:
-        counts[f"{entry['family']}/{entry['mode']}"] = counts.get(f"{entry['family']}/{entry['mode']}", 0) + 1
+    counts = Counter(f"{entry['family']}/{entry['mode']}" for entry in items)
 
     OUTPUT.write_text(json.dumps(dict(
         version=1,

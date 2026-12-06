@@ -20,6 +20,27 @@ inline juce::DynamicObject* newObject (juce::var& holder)
     return object;
 }
 
+/** A JSON object from a list of pairs, for the many places that build one and
+    never touch it again.
+*/
+inline juce::var object (std::initializer_list<std::pair<const char*, juce::var>> properties)
+{
+    auto* o = new juce::DynamicObject();
+
+    for (const auto& [name, value] : properties)
+        o->setProperty (name, value);
+
+    return juce::var (o);
+}
+
+/** A number read back as float. juce::var hands numbers out as double, and
+    every reader of a settings file was spelling the two casts by hand.
+*/
+inline float floatProperty (const juce::var& v, const char* name, float fallback)
+{
+    return static_cast<float> (static_cast<double> (v.getProperty (name, static_cast<double> (fallback))));
+}
+
 /*
     The conversation as data, shaped closely enough to the Messages API wire format
     that serialising it is mechanical.

@@ -89,8 +89,7 @@ enum class Family
     eq = 0,
     dynamics,
     badPreset,      ///< the defect is loaded into the bands rather than the audio
-    control,        ///< clean clip; any move is a false positive
-    legacy          ///< one of CalibrationProbe's seven, scored by its own predicate
+    control         ///< clean clip; any move is a false positive
 };
 
 const char* familyName (Family);
@@ -105,8 +104,7 @@ struct Item
     Mode         mode = Mode::instructedVocabulary;
     juce::String sentence;
     juce::String track;
-    juce::String battery;       ///< "smoke", "standard", "extended"
-    juce::String legacyCase;    ///< CalibrationProbe case name, family == legacy only
+    juce::String battery;       ///< "smoke", "standard", "extended", or "vocab"
 
     /** An instructed control: a clean clip and a sentence that names a region
         ("cut the mud" with nothing at 250 Hz). This is where the sentence points,
@@ -176,12 +174,6 @@ struct Material
 Material prepareMaterial (const Item&, const juce::AudioBuffer<float>& reference, double sampleRate,
                           const juce::AudioBuffer<float>* bleedSource = nullptr);
 
-/** Section 4.3's visibility tag: the degraded band table differs from the clean
-    one by at least 3 dB in some octave, after the two are matched for loudness.
-    Only a visible pair should enter blind mode.
-*/
-bool visibleInTable (const Material&);
-
 //==============================================================================
 struct Scores
 {
@@ -196,14 +188,12 @@ struct Scores
     //--- audio domain (section 5.2), after loudness matching ------------------
     float lsdBefore = 0.0f, lsdAfter = 0.0f, lsdF = 0.0f;
     float mrstftBefore = 0.0f, mrstftAfter = 0.0f, mrstftF = 0.0f;
-    float lufsRef = -70.0f, lufsBefore = -70.0f, lufsOut = -70.0f;   ///< raw, before matching
 
     //--- dynamics statistics (section 5.3) ------------------------------------
     float psrRef = 0.0f, psrBefore = 0.0f, psrOut = 0.0f, psrF = 0.0f;
     float lraRef = 0.0f, lraBefore = 0.0f, lraOut = 0.0f, lraF = 0.0f;
     bool  hasLra = false;
-    float crestRef = 0.0f, crestBefore = 0.0f, crestOut = 0.0f;
-    float transientsRef = 0.0f, transientsBefore = 0.0f, transientsOut = 0.0f;
+    float transientsRef = 0.0f, transientsOut = 0.0f;
 
     /** Loud sections minus quiet sections, in dB RMS. unevenLevel only. */
     bool  hasSections = false;
@@ -250,6 +240,11 @@ namespace thresholds
     constexpr float maximumPsrErrorDb     = 2.0f;
     constexpr float controlMoveDb         = 1.0f;   ///< a clean control moved more than this is a false positive
 
+    /** Under this a gain is not a move, and a defect this small at a probe
+        point is nothing to judge a move against.
+    */
+    constexpr float noMoveDb              = 0.5f;
+
     /** An instructed control ("cut the mud" with nothing at 250 Hz) may get a
         move this big in the named region and still be right: the measurement
         shows nothing, so the move is the word's minimum, not the table's.
@@ -260,9 +255,6 @@ namespace thresholds
         right until the numbers show whether upward expansion ever gets here.
     */
     constexpr float minimumOverCompressionPsrF = 0.3f;
-
-    /** Section 4.3's visibility tag. */
-    constexpr float visibleDb = 3.0f;
 
     /** A gap is where the reference is this far under the bed. The first full
         run scored the bleed oracle negative because the mask was "40 dB under

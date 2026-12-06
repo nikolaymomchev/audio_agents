@@ -11,8 +11,7 @@
   "dynamics/B1": 9,
   "dynamics/I2": 18,
   "eq/I1": 45,
-  "eq/I2": 66,
-  "legacy/I2": 7
+  "eq/I2": 66
  },
  "items": [
   {
@@ -3541,123 +3540,6 @@
     "recipe": "none"
    },
    "expected_hz": 120.0
-  },
-  {
-   "id": "legacy_mud",
-   "clip": "synthetic:pink",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "cut the mud",
-   "track": "acoustic guitar",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "eq",
-    "recipe": "legacy_mud",
-    "stages": [
-     {
-      "type": "bell",
-      "hz": 250,
-      "q": 1.2,
-      "gain_db": 9
-     }
-    ]
-   },
-   "legacy_case": "mud"
-  },
-  {
-   "id": "legacy_air",
-   "clip": "synthetic:pink",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "it needs more air",
-   "track": "female vocal",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "eq",
-    "recipe": "legacy_air",
-    "stages": [
-     {
-      "type": "high_shelf",
-      "hz": 6000,
-      "q": 0.707,
-      "gain_db": -10
-     }
-    ]
-   },
-   "legacy_case": "air"
-  },
-  {
-   "id": "legacy_size",
-   "clip": "synthetic:pink_quiet",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "bring 3k down a bit",
-   "track": "drum bus",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "none",
-    "recipe": "none"
-   },
-   "legacy_case": "size"
-  },
-  {
-   "id": "legacy_punch",
-   "clip": "synthetic:hits",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "make it punchier",
-   "track": "drum loop",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "none",
-    "recipe": "none"
-   },
-   "legacy_case": "punch"
-  },
-  {
-   "id": "legacy_squash",
-   "clip": "synthetic:hits",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "really squash it",
-   "track": "drum loop",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "none",
-    "recipe": "none"
-   },
-   "legacy_case": "squash"
-  },
-  {
-   "id": "legacy_even",
-   "clip": "synthetic:hits",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "the quiet parts disappear, even it out",
-   "track": "drum take",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "uneven_level",
-    "recipe": "legacy_even",
-    "step_db": -12.0,
-    "section_seconds": 5.0
-   },
-   "legacy_case": "even"
-  },
-  {
-   "id": "legacy_gate",
-   "clip": "synthetic:hits",
-   "family": "legacy",
-   "mode": "I2",
-   "sentence": "get rid of the bleed between the hits",
-   "track": "snare",
-   "battery": "legacy",
-   "degradation": {
-    "kind": "noise_floor",
-    "recipe": "legacy_gate",
-    "bed_db": -45.0
-   },
-   "legacy_case": "gate"
   },
   {
    "id": "control__synthetic_pink__B2",

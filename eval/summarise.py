@@ -9,10 +9,9 @@ pass^k (the fraction of items whose every run was full, k being the number of
 runs the item had), the mean primary score, `named` for the two-turn open-ended
 dynamics items (did the description name the right kind of problem before the
 scripted "fix it"), and the no-move / oracle / random means when the run
-carried --baselines. Records written before the verdict
-existed show "n/a" in the tier columns and still count in pass@1. Failed
-runs - a transport error, not a model miss - are listed separately and left out
-of the pass rates, so a flaky network does not read as a worse prompt.
+carried --baselines. Failed runs - a transport error, not a model miss - are
+listed separately and left out of the pass rates, so a flaky network does not
+read as a worse prompt.
 
 Several files are read as one run: shards of the same battery, or the same
 battery run twice for the noise floor. Pure stdlib; nothing to install.
@@ -99,21 +98,16 @@ def summarise(records):
 
     for group in sorted(set(model_runs) | set(baselines)):
         runs = model_runs.get(group, [])
-        by_item = defaultdict(list)
-        for r in runs:
-            by_item[r["item"]["id"]].append(r)
+        by_item = _by_item(runs)
 
         row = [group, str(len(by_item)), str(len(runs))]
 
         if runs:
-            full = mean(1.0 if r.get("passed") else 0.0 for r in runs)
-            tiers = [r.get("verdict") for r in runs]
-            if all(t is None for t in tiers):
-                partial, wrong = "n/a", "n/a"
-            else:
-                partial = f"{mean(1.0 if t == 'partial' else 0.0 for t in tiers):.0%}"
-                wrong = f"{mean(1.0 if t == 'wrong' or t is None else 0.0 for t in tiers):.0%}"
-            pass_all = mean(1.0 if all(x.get("passed") for x in rs) else 0.0 for rs in by_item.values())
+            tiers = [r["verdict"] for r in runs]
+            full = mean(1.0 if t == "full" else 0.0 for t in tiers)
+            partial = f"{mean(1.0 if t == 'partial' else 0.0 for t in tiers):.0%}"
+            wrong = f"{mean(1.0 if t == 'wrong' else 0.0 for t in tiers):.0%}"
+            pass_all = mean(1.0 if all(x["verdict"] == "full" for x in rs) else 0.0 for rs in by_item.values())
             primary = mean(r.get("primary", 0.0) for r in runs)
             # Two-turn items (open-ended dynamics): did the first reply name the
             # right kind of problem before being asked to fix it?
@@ -132,7 +126,7 @@ def summarise(records):
     # Items that were wrong on every run: the list a prompt change is aimed at.
     # Partial misses are a sizing problem and are listed apart.
     def worst(rs):
-        tiers = [r.get("verdict") or ("full" if r.get("passed") else "wrong") for r in rs]
+        tiers = [r["verdict"] for r in rs]
         return "full" if "full" in tiers else "partial" if "partial" in tiers else "wrong"
 
     by_tier = defaultdict(list)

@@ -20,7 +20,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -48,48 +47,61 @@ namespace
     constexpr double dynamicsClipSeconds = 20.0;
 
     //--- the EQ recipes, section 4.3 -------------------------------------------
-    /** The same table eval/make_items.py writes into items.json. Kept here as
-        well so the suite runs without the generated file, and the items test
-        below checks the file against it.
+    /** The distinct EQ recipes of eval/items.json, in file order. The suite used
+        to carry its own copy of the table "so it could run without the generated
+        file", and the copy drifted: two recipes changed in make_items.py and
+        the C++ kept the old ones. The file is committed, so it is the table.
     */
     struct Recipe
     {
-        const char*          name;
+        std::string          name;
         std::vector<EqStage> stages;
     };
 
+    const std::vector<Item>& itemsFile()
+    {
+        static const std::vector<Item> items = []
+        {
+            std::vector<Item> loaded;
+            juce::String      error;
+
+            check (loadItems (juce::File { AA_EVAL_ITEMS }, loaded, error), "items file loads: " + error.toStdString());
+            return loaded;
+        }();
+
+        return items;
+    }
+
     const std::vector<Recipe>& eqRecipes()
     {
-        using dsp::BandType;
-
-        static const std::vector<Recipe> recipes =
+        static const std::vector<Recipe> recipes = []
         {
-            { "bell_250_q0.7_+5",   { { BandType::bell,      250.0f,  0.7f,  5.0f } } },
-            { "bell_250_q1.4_+3",   { { BandType::bell,      250.0f,  1.4f,  3.0f } } },
-            { "bell_500_q0.7_+8",   { { BandType::bell,      500.0f,  0.7f,  8.0f } } },
-            { "bell_120_q0.7_-5",   { { BandType::bell,      120.0f,  0.7f, -5.0f } } },
-            { "bell_3500_q0.7_+5",  { { BandType::bell,     3500.0f,  0.7f,  5.0f } } },
-            { "bell_1200_q1.4_-5",  { { BandType::bell,     1200.0f,  1.4f, -5.0f } } },
-            { "lowshelf_150_+8",    { { BandType::lowShelf,  150.0f,  0.707f, 8.0f } } },
-            { "highshelf_6000_-8",  { { BandType::highShelf, 6000.0f, 0.707f, -8.0f } } },
-            { "highshelf_6000_+4",  { { BandType::highShelf, 6000.0f, 0.707f,  4.0f } } },
-            { "res_1200_q8_+6",     { { BandType::bell,     1200.0f,  8.0f,  6.0f } } },
-            { "res_3500_q4_+6",     { { BandType::bell,     3500.0f,  4.0f,  6.0f } } },
-            { "res_180_q8_+6",      { { BandType::bell,      180.0f,  8.0f,  6.0f } } },
-            { "two_250+5_6k-4",     { { BandType::bell,      250.0f,  0.7f,  5.0f },
-                                      { BandType::highShelf, 6000.0f, 0.707f, -4.0f } } },
-            { "safe_warm",          { { BandType::bell,      500.0f,  0.7f, -4.0f },
-                                      { BandType::highShelf, 6000.0f, 0.707f,  4.0f } } },
-            { "safe_thin",          { { BandType::bell,     5000.0f,  0.7f, -4.0f } } },
-        };
+            std::vector<Recipe> out;
+
+            for (const auto& item : itemsFile())
+                if (item.deg.isEq() && std::none_of (out.begin(), out.end(),
+                                                     [&] (const Recipe& r) { return r.name == item.deg.recipe.toStdString(); }))
+                    out.push_back ({ item.deg.recipe.toStdString(), item.deg.stages });
+
+            return out;
+        }();
 
         return recipes;
+    }
+
+    const Recipe& recipeNamed (const char* name)
+    {
+        const auto found = std::find_if (eqRecipes().begin(), eqRecipes().end(),
+                                         [name] (const Recipe& r) { return r.name == name; });
+
+        check (found != eqRecipes().end(), std::string ("items.json has the recipe ") + name);
+        return found != eqRecipes().end() ? *found : eqRecipes().front();
     }
 
     Item eqItem (const Recipe& recipe, Family family = Family::eq)
     {
         Item item;
-        item.id       = juce::String ("test_") + recipe.name;
+        item.id       = "test_" + recipe.name;
         item.clipId   = "synthetic:pink";
         item.family   = family;
         item.mode     = Mode::instructedVocabulary;
@@ -151,14 +163,14 @@ namespace
             //--- no move: F is 0 by construction -----------------------------
             const auto none = score (item, material, {}, {});
 
-            check (none.hasCurve, std::string (recipe.name) + ": no-move has a curve");
-            checkClose (none.F, 0.0, 1.0e-4, std::string (recipe.name) + ": no-move F");
-            checkClose (none.rmsAfter, none.rmsBefore, 1.0e-4, std::string (recipe.name) + ": no-move rms");
-            check (! passed (item, none), std::string (recipe.name) + ": no-move does not pass");
+            check (none.hasCurve, recipe.name + ": no-move has a curve");
+            checkClose (none.F, 0.0, 1.0e-4, recipe.name + ": no-move F");
+            checkClose (none.rmsAfter, none.rmsBefore, 1.0e-4, recipe.name + ": no-move rms");
+            check (! passed (item, none), recipe.name + ": no-move does not pass");
 
             // Before anything is done the audio distances are the defect's size.
-            check (none.lsdBefore > 0.1f, std::string (recipe.name) + ": LSD sees the defect");
-            checkClose (none.lsdAfter, none.lsdBefore, 1.0e-3, std::string (recipe.name) + ": no-move LSD unchanged");
+            check (none.lsdBefore > 0.1f, recipe.name + ": LSD sees the defect");
+            checkClose (none.lsdAfter, none.lsdBefore, 1.0e-3, recipe.name + ": no-move LSD unchanged");
 
             //--- oracle ----------------------------------------------------------
             MaterialEq eq;
@@ -167,20 +179,20 @@ namespace
             const auto oracle = runOracle (item, material, eq, &applied);
 
             std::printf ("  %-20s F %.4f  centre %.3f dB  collateral %.3f dB  lsdF %.3f  mrstftF %.3f%s\n",
-                         recipe.name, oracle.F, oracle.centreResidualDb, oracle.collateralDb,
+                         recipe.name.c_str(), oracle.F, oracle.centreResidualDb, oracle.collateralDb,
                          oracle.lsdF, oracle.mrstftF, applied ? "" : "  (tool refused)");
 
-            check (applied, std::string (recipe.name) + ": the oracle call was accepted by adjust_eq");
-            check (oracle.F > 0.95f, std::string (recipe.name) + ": oracle F > 0.95, got " + std::to_string (oracle.F));
-            check (oracle.centreResidualDb < 0.5f, std::string (recipe.name) + ": oracle centre residual < 0.5 dB");
-            check (oracle.collateralDb < 0.5f, std::string (recipe.name) + ": oracle collateral < 0.5 dB");
-            check (passed (item, oracle), std::string (recipe.name) + ": oracle passes");
+            check (applied, recipe.name + ": the oracle call was accepted by adjust_eq");
+            check (oracle.F > 0.95f, recipe.name + ": oracle F > 0.95, got " + std::to_string (oracle.F));
+            check (oracle.centreResidualDb < 0.5f, recipe.name + ": oracle centre residual < 0.5 dB");
+            check (oracle.collateralDb < 0.5f, recipe.name + ": oracle collateral < 0.5 dB");
+            check (passed (item, oracle), recipe.name + ": oracle passes");
 
             // The audio-domain distances have to agree that the defect is gone -
             // an exact inverse through the real filters leaves the waveform
             // within rounding of the reference.
-            check (oracle.lsdF > 0.9f, std::string (recipe.name) + ": oracle LSD F > 0.9, got " + std::to_string (oracle.lsdF));
-            check (oracle.mrstftF > 0.9f, std::string (recipe.name) + ": oracle MR-STFT F > 0.9, got " + std::to_string (oracle.mrstftF));
+            check (oracle.lsdF > 0.9f, recipe.name + ": oracle LSD F > 0.9, got " + std::to_string (oracle.lsdF));
+            check (oracle.mrstftF > 0.9f, recipe.name + ": oracle MR-STFT F > 0.9, got " + std::to_string (oracle.mrstftF));
         }
     }
 
@@ -193,10 +205,7 @@ namespace
 
         for (const auto* name : { "bell_250_q0.7_+5", "highshelf_6000_-8", "two_250+5_6k-4" })
         {
-            const auto recipe = std::find_if (eqRecipes().begin(), eqRecipes().end(),
-                                              [name] (const Recipe& r) { return std::strcmp (r.name, name) == 0; });
-
-            const auto item     = eqItem (*recipe);
+            const auto item     = eqItem (recipeNamed (name));
             const auto material = prepareMaterial (item, pink, sampleRate);
 
             const auto random = randomBaseline (item, material, 20, 20250903);
@@ -232,10 +241,7 @@ namespace
 
             for (const auto* name : { "bell_250_q1.4_+3", "bell_250_q0.7_+5", "bell_500_q0.7_+8", "highshelf_6000_-8" })
             {
-                const auto recipe = std::find_if (eqRecipes().begin(), eqRecipes().end(),
-                                                  [name] (const Recipe& r) { return std::strcmp (r.name, name) == 0; });
-
-                const auto item     = eqItem (*recipe);
+                const auto item     = eqItem (recipeNamed (name));
                 const auto material = prepareMaterial (item, pink, sampleRate);
                 const auto none     = score (item, material, {}, {});
 
@@ -261,10 +267,7 @@ namespace
 
         //--- across move sizes on one defect: more of the inverse, higher F ----
         {
-            const auto recipe = std::find_if (eqRecipes().begin(), eqRecipes().end(),
-                                              [] (const Recipe& r) { return std::strcmp (r.name, "bell_500_q0.7_+8") == 0; });
-
-            const auto item     = eqItem (*recipe);
+            const auto item     = eqItem (recipeNamed ("bell_500_q0.7_+8"));
             const auto material = prepareMaterial (item, pink, sampleRate);
 
             std::vector<float> F, lsdF, mrstftF;
@@ -302,8 +305,7 @@ namespace
 
         //--- a correct move plus a gratuitous one is caught as collateral ------
         {
-            const auto recipe = eqRecipes().front();   // bell 250 +5
-            const auto item     = eqItem (recipe);
+                const auto item     = eqItem (recipeNamed ("bell_250_q0.7_+5"));
             const auto material = prepareMaterial (item, pink, sampleRate);
 
             agent::BandStates bands {};
@@ -330,7 +332,7 @@ namespace
 
         //--- bad preset: the defect in the bands, the oracle folds it flat -----
         {
-            const auto item     = eqItem (eqRecipes().front(), Family::badPreset);
+            const auto item     = eqItem (recipeNamed ("bell_250_q0.7_+5"), Family::badPreset);
             const auto material = prepareMaterial (item, pink, sampleRate);
 
             check (material.presetBands[0].enabled, "bad preset: the first band carries the defect");
@@ -372,35 +374,6 @@ namespace
             agent::DynamicsState dyn;
             dyn.enabled = true;
             check (! passed (item, score (item, material, {}, dyn)), "control: engaging dynamics is a false positive");
-        }
-    }
-
-    //==========================================================================
-    void testVisibilityTag()
-    {
-        std::printf ("visibility tag\n");
-
-        const auto pink = synthetic ("pink");
-
-        const std::map<std::string, bool> expected =
-        {
-            { "bell_250_q0.7_+5",  true  },
-            { "lowshelf_150_+8",   true  },
-            { "highshelf_6000_-8", true  },
-            { "res_1200_q8_+6",    false },
-            { "res_3500_q4_+6",    false },
-        };
-
-        for (const auto& recipe : eqRecipes())
-        {
-            const auto item     = eqItem (recipe);
-            const auto material = prepareMaterial (item, pink, sampleRate);
-            const auto visible  = visibleInTable (material);
-
-            std::printf ("  %-20s %s\n", recipe.name, visible ? "visible" : "invisible");
-
-            if (const auto it = expected.find (recipe.name); it != expected.end())
-                check (visible == it->second, std::string (recipe.name) + ": visibility as section 4.3 says");
         }
     }
 
@@ -549,9 +522,9 @@ namespace
             MaterialEq eq;
             const auto oracle = runOracle (item, material, eq);
 
-            std::printf ("  over-compression 8:1 at %.1f dB:  PSR ref %.1f  deg %.1f  out %.1f (F %.2f)  crest ref %.1f deg %.1f out %.1f  LSD before %.2f after %.2f\n",
+            std::printf ("  over-compression 8:1 at %.1f dB:  PSR ref %.1f  deg %.1f  out %.1f (F %.2f)  LSD before %.2f after %.2f\n",
                          material.compressionThresholdDb, oracle.psrRef, oracle.psrBefore, oracle.psrOut, oracle.psrF,
-                         oracle.crestRef, oracle.crestBefore, oracle.crestOut, oracle.lsdBefore, oracle.lsdAfter);
+                         oracle.lsdBefore, oracle.lsdAfter);
 
             // Direction-free, as section 5.3 says: PSR *rises* under a fast
             // squash of transient material (the first millisecond gets through),
@@ -570,8 +543,7 @@ namespace
         std::printf ("verdict tiers on bell_250_q0.7_+5\n");
 
         const auto pink   = synthetic ("pink");
-        const auto recipe = eqRecipes().front();
-        const auto item   = eqItem (recipe);
+        const auto item   = eqItem (recipeNamed ("bell_250_q0.7_+5"));
         const auto material = prepareMaterial (item, pink, sampleRate);
 
         const auto bands = [] (dsp::BandType type, float hz, float q, float gainDb)
@@ -601,9 +573,7 @@ namespace
 
         // A gainless notch on a +6 dB resonance: direction right, size absurd.
         {
-            const auto res = std::find_if (eqRecipes().begin(), eqRecipes().end(),
-                                           [] (const Recipe& r) { return std::strcmp (r.name, "res_1200_q8_+6") == 0; });
-            const auto resItem     = eqItem (*res);
+            const auto resItem     = eqItem (recipeNamed ("res_1200_q8_+6"));
             const auto resMaterial = prepareMaterial (resItem, pink, sampleRate);
             const auto notch       = bands (BandType::notch, 1200.0f, 4.0f, 0.0f);
             const auto s = score (resItem, resMaterial, notch, {});
@@ -663,12 +633,6 @@ namespace
                    "expected_hz round-trips through toVar/fromVar");
         }
 
-        const auto recipeNamed = [] (const char* name)
-        {
-            return *std::find_if (eqRecipes().begin(), eqRecipes().end(),
-                                  [name] (const Recipe& r) { return std::strcmp (r.name, name) == 0; });
-        };
-
         // Collateral is what the move added, not the defect it left. A +8 dB low
         // shelf at 150 Hz is still +8 at 70 Hz; a half-sized correct shelf leaves
         // 4 dB of defect there, which used to read as 4 dB of damage and make the
@@ -726,34 +690,15 @@ namespace
 
     //==========================================================================
     /** eval/items.json is data the battery runs on; a malformed entry should
-        fail here rather than after the inference has been paid for.
+        fail here rather than after the inference has been paid for. The file
+        itself is loaded by itemsFile(), which the recipe sections also read.
     */
     void testItemsFile()
     {
-       #if defined (AA_EVAL_ITEMS)
-        const juce::File file { AA_EVAL_ITEMS };
-       #else
-        const juce::File file;
-       #endif
-
-        if (! file.existsAsFile())
-        {
-            std::printf ("items file: %s not present, skipped\n", file.getFullPathName().toRawUTF8());
-            return;
-        }
-
-        std::vector<Item> items;
-        juce::String      error;
-
-        const auto loaded = loadItems (file, items, error);
-        check (loaded, "items file loads: " + error.toStdString());
-
-        if (! loaded)
-            return;
+        const auto& items = itemsFile();
 
         std::map<std::string, int> perFamily, perMode;
-        std::map<std::string, std::vector<EqStage>> recipesSeen;
-        int synthetic = 0, legacy = 0;
+        int synthetic = 0;
 
         for (const auto& item : items)
         {
@@ -769,12 +714,6 @@ namespace
                        item.id.toStdString() + ": synthetic source " + item.syntheticName().toStdString() + " exists");
             }
 
-            if (item.family == Family::legacy)
-                ++legacy;
-
-            if (item.deg.isEq())
-                recipesSeen.emplace (item.deg.recipe.toStdString(), item.deg.stages);
-
             // A sentence is what gets sent; blind modes carry a generic one and
             // instructed modes a specific one, but none may be empty.
             check (item.sentence.isNotEmpty(), item.id.toStdString() + ": has a sentence");
@@ -789,8 +728,8 @@ namespace
                        item.id.toStdString() + ": an EQ item is instructed only");
         }
 
-        std::printf ("items file: %d items, %d synthetic, %d legacy, %d distinct EQ recipes\n",
-                     static_cast<int> (items.size()), synthetic, legacy, static_cast<int> (recipesSeen.size()));
+        std::printf ("items file: %d items, %d synthetic, %d distinct EQ recipes\n",
+                     static_cast<int> (items.size()), synthetic, static_cast<int> (eqRecipes().size()));
 
         for (const auto& [name, count] : perFamily)
             std::printf ("  family %-11s %d\n", name.c_str(), count);
@@ -798,25 +737,10 @@ namespace
         for (const auto& [name, count] : perMode)
             std::printf ("  mode   %-11s %d\n", name.c_str(), count);
 
-        checkEqual (legacy, 7, "items file carries the seven CalibrationProbe cases");
         check (perFamily["control"] >= 10, "items file has at least ten clean controls");
 
-        // Every recipe the file declares has to be one the oracle can undo: run
-        // each distinct one once, on pink, and hold it to the same F > 0.95.
-        const auto pink = aa::tests::material::makeSteadyNoise (sampleRate, eqClipSeconds, -6.0f);
-
-        for (const auto& [name, stages] : recipesSeen)
-        {
-            Recipe recipe { name.c_str(), stages };
-            const auto item     = eqItem (recipe);
-            const auto material = prepareMaterial (item, pink, sampleRate);
-
-            MaterialEq eq;
-            bool applied = false;
-            const auto oracle = runOracle (item, material, eq, &applied);
-
-            check (applied && oracle.F > 0.95f, name + " (from items.json): oracle F > 0.95, got " + std::to_string (oracle.F));
-        }
+        // Every recipe the file declares is one the oracle can undo: the oracle
+        // section above runs each distinct one, since it reads the same file.
     }
 }
 
@@ -834,7 +758,6 @@ int main (int argc, char* argv[])
         { "random",     testRandomBelowOracle },
         { "rank",       testCurveAndAudioAgree },
         { "preset",     testBadPresetAndControl },
-        { "visibility", testVisibilityTag },
         { "dynamics",   testDynamics },
         { "verdict",    testVerdict },
         { "items",      testItemsFile },

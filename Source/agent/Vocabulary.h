@@ -74,9 +74,6 @@ public:
 
     juce::String lastError() const { return error; }
 
-    /** The current entries as a JSON array. */
-    juce::var toJson() const;
-
     /** The system prompt's table, generated from the core entries so the prompt
         and the file cannot drift: two-space indent, the word padded, the meaning.
     */

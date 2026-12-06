@@ -18,12 +18,12 @@
     posted, which is also the fastest way to see how a provider's request differs.
 */
 
-#include <chrono>
 #include <cstdio>
 
 #include <juce_events/juce_events.h>
 
 #include "FakeEq.h"
+#include "ProbeSupport.h"
 #include "agent/ChatAgent.h"
 #include "agent/LlmClient.h"
 #include "agent/Provider.h"
@@ -31,6 +31,7 @@
 using namespace aa;
 using namespace aa::agent;
 using aa::tests::FakeEq;
+using aa::tests::argumentValue;
 
 namespace
 {
@@ -87,17 +88,6 @@ namespace
     }
 
     //==========================================================================
-    juce::String argumentValue (const juce::StringArray& args, const juce::String& name,
-                                const juce::String& fallback = {})
-    {
-        const auto index = args.indexOf (name);
-
-        if (index >= 0 && index + 1 < args.size())
-            return args[index + 1];
-
-        return fallback;
-    }
-
     void printUsage()
     {
         std::printf (
@@ -119,11 +109,7 @@ namespace
 //==============================================================================
 int main (int argc, char* argv[])
 {
-    // Unbuffered for the same reason CalibrationProbe is: a redirected run
-    // otherwise shows nothing until the program exits, and a turn that is waiting
-    // on a provider looks identical to one that has hung. _IONBF is the mode that
-    // is valid with a null buffer and a zero size on MSVC - see the note there.
-    setvbuf (stdout, nullptr, _IONBF, 0);
+    aa::tests::unbufferStdout();
 
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
@@ -232,24 +218,10 @@ int main (int argc, char* argv[])
 
     agent.send (prompt);
 
-    /*
-        The client answers on the message thread, so the loop has to be pumped by
-        hand here — in the plugin the host does this for us.
-    */
-    const auto timeoutSeconds = argumentValue (args, "--timeout", "120").getIntValue();
-    const auto deadline       = std::chrono::steady_clock::now()
-                              + std::chrono::seconds (juce::jmax (5, timeoutSeconds));
-
-    while (agent.getStatus() == ChatAgent::Status::waiting)
+    if (! aa::tests::pumpUntilDone (agent, argumentValue (args, "--timeout", "120").getIntValue()))
     {
-        if (std::chrono::steady_clock::now() > deadline)
-        {
-            std::printf ("Timed out waiting for a reply.\n");
-            agent.cancel();
-            return 1;
-        }
-
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        std::printf ("Timed out waiting for a reply.\n");
+        return 1;
     }
 
     std::printf ("transcript\n");

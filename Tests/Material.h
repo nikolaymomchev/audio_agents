@@ -155,10 +155,8 @@ inline void stepSections (juce::AudioBuffer<float>& buffer, double sampleRate,
 inline bool makeSynthetic (const juce::String& name, double sampleRate, double seconds,
                            juce::AudioBuffer<float>& out)
 {
-    if (name == "pink")        { out = makeSteadyNoise (sampleRate, seconds, -6.0f);  return true; }
-    if (name == "pink_quiet")  { out = makeSteadyNoise (sampleRate, seconds, -12.0f); return true; }
-    if (name == "hits")        { out = makeHits (sampleRate, seconds, -6.0f, -60.0f, 2.0, 0.12f); return true; }
-    if (name == "hits_bled")   { out = makeHits (sampleRate, seconds, -6.0f, -26.0f, 2.0, 0.10f); return true; }
+    if (name == "pink")  { out = makeSteadyNoise (sampleRate, seconds, -6.0f);                  return true; }
+    if (name == "hits")  { out = makeHits (sampleRate, seconds, -6.0f, -60.0f, 2.0, 0.12f);      return true; }
 
     return false;
 }

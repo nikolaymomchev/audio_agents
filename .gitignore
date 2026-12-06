@@ -32,10 +32,8 @@ secrets.json
 # the clips themselves are not.
 eval/clips/
 eval/.venv/
-# Run output and the per-run job directories the claude transport leaves
-# behind; the committed baseline is the exception.
+# Run output and the per-run job directories the claude transport leaves behind.
 eval/runs/*
-!eval/runs/baseline.json
 *.wav
 *.aif
 *.aiff

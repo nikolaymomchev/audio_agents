@@ -11,9 +11,8 @@
     Two transports, one scorer:
 
       --transport api      ChatAgent over MaterialEq, exactly the plugin's loop,
-                           with the key from the plugin's own store. This is the
-                           only transport that exercises the round cap, the
-                           wrap-up and the context injection.
+                           with the key from the plugin's own store. The only
+                           transport that runs ChatAgent end to end over real HTTP.
 
       --transport claude   The Claude Code CLI in headless mode. It runs on the
                            user's subscription with native tool calling, so it
@@ -28,6 +27,7 @@
         RestoreProbe --transport api --provider anthropic --battery smoke
         RestoreProbe --list --battery standard
         RestoreProbe --dry-run --item <id>
+        RestoreProbe rejudge <run.jsonl> --judge-model <m>
         RestoreProbe serve <jobdir>              (what the CLI spawns; not for hands)
 
     Costs inference on both transports, so it is not registered with ctest.
@@ -48,6 +48,7 @@
 
 #include "Material.h"
 #include "MaterialEq.h"
+#include "ProbeSupport.h"
 #include "Restore.h"
 #include "agent/ChatAgent.h"
 #include "agent/LlmClient.h"
@@ -59,11 +60,13 @@ using namespace aa;
 using namespace aa::agent;
 using namespace aa::eval;
 using aa::tests::MaterialEq;
+using aa::tests::argumentValue;
+using aa::tests::argumentValues;
 
 namespace
 {
-    // Synthetic clips are cut the way CalibrationProbe cuts them, so the legacy
-    // items hear the same material they always did.
+    // Synthetic clips are cut the way CalibrationProbe cuts them, so the two
+    // synthetic controls hear the same material the probe always did.
     constexpr double syntheticSampleRate = 48000.0;
     constexpr double syntheticSeconds    = 20.0;
 
@@ -71,38 +74,20 @@ namespace
     // A turn here costs a few cents, so this is a runaway guard, not a budget.
     constexpr const char* claudeMaxBudgetUsd = "1.00";
 
+    /** The plugin's own default model id (Provider.cpp), not the CLI's alias:
+        "sonnet" resolved to claude-sonnet-5-5 while the plugin ships
+        claude-sonnet-5, and a battery should measure the model the plugin uses.
+    */
+    constexpr const char* claudeDefaultModel = "claude-sonnet-5";
+
+    /** The scripted second turn of an open-ended dynamics item. */
+    const juce::String followUpSentence = "yes, that's it - fix it";
+
     //==========================================================================
-    //--- arguments --------------------------------------------------------------
-    juce::String argumentValue (const juce::StringArray& args, const juce::String& name,
-                                const juce::String& fallback = {})
-    {
-        const auto index = args.indexOf (name);
-
-        if (index >= 0 && index + 1 < args.size())
-            return args[index + 1];
-
-        return fallback;
-    }
-
-    /** Every value of a repeatable flag, in order. */
-    juce::StringArray argumentValues (const juce::StringArray& args, const juce::String& name)
-    {
-        juce::StringArray values;
-
-        for (int i = 0; i + 1 < args.size(); ++i)
-            if (args[i] == name)
-                values.add (args[i + 1]);
-
-        return values;
-    }
-
+    //--- paths ------------------------------------------------------------------
     juce::File sourceDir()
     {
-       #if defined (AA_SOURCE_DIR)
         return juce::File (AA_SOURCE_DIR);
-       #else
-        return juce::File::getCurrentWorkingDirectory();
-       #endif
     }
 
     /** A path argument, relative to the working directory like any other
@@ -127,30 +112,6 @@ namespace
 
         ClipStore() { formats.registerBasicFormats(); }
 
-        juce::File fileFor (const juce::String& clipId) const
-        {
-            return dir.getChildFile (clipId + ".flac");
-        }
-
-        bool loadFile (const juce::File& file, juce::AudioBuffer<float>& out, double& sampleRate, juce::String& error)
-        {
-            std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-
-            if (reader == nullptr)
-            {
-                error = "cannot read " + file.getFullPathName();
-                return false;
-            }
-
-            const auto numSamples = static_cast<int> (reader->lengthInSamples);
-
-            out.setSize (static_cast<int> (reader->numChannels), numSamples);
-            reader->read (&out, 0, numSamples, 0, true, true);
-            sampleRate = reader->sampleRate;
-
-            return numSamples > 0;
-        }
-
         /** A clip by id: a FLAC from the corpus, or one of Material.h's
             synthetic sources. The file's own sample rate is used throughout,
             so a 16 kHz bass stem is measured and scored at 16 kHz.
@@ -169,7 +130,22 @@ namespace
                 return false;
             }
 
-            return loadFile (fileFor (clipId), out, sampleRate, error);
+            const auto file = dir.getChildFile (clipId + ".flac");
+            std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+            if (reader == nullptr)
+            {
+                error = "cannot read " + file.getFullPathName();
+                return false;
+            }
+
+            const auto numSamples = static_cast<int> (reader->lengthInSamples);
+
+            out.setSize (static_cast<int> (reader->numChannels), numSamples);
+            reader->read (&out, 0, numSamples, 0, true, true);
+            sampleRate = reader->sampleRate;
+
+            return numSamples > 0;
         }
     };
 
@@ -180,8 +156,6 @@ namespace
         bool         ok = false;
         juce::String error;
         Material     material;
-        juce::File   clipFile;      ///< empty for a synthetic clip
-        juce::File   bleedFile;
     };
 
     Prepared prepareItem (const Item& item, ClipStore& clips)
@@ -194,9 +168,6 @@ namespace
         if (! clips.load (item.clipId, reference, sampleRate, prepared.error))
             return prepared;
 
-        if (! item.isSynthetic())
-            prepared.clipFile = clips.fileFor (item.clipId);
-
         juce::AudioBuffer<float>  bleed;
         juce::AudioBuffer<float>* bleedSource = nullptr;
 
@@ -207,9 +178,6 @@ namespace
             if (! clips.load (item.deg.bleedClip, bleed, bleedRate, prepared.error))
                 return prepared;
 
-            if (! item.deg.bleedClip.startsWith ("synthetic:"))
-                prepared.bleedFile = clips.fileFor (item.deg.bleedClip);
-
             bleedSource = &bleed;
         }
 
@@ -217,6 +185,18 @@ namespace
         prepared.ok       = true;
 
         return prepared;
+    }
+
+    /** The measuring fake an item's turn runs against: the degraded audio
+        behind the real analysis, starting from the item's preset bands.
+    */
+    MaterialEq makeEq (const Material& material)
+    {
+        MaterialEq eq;
+        eq.material   = material.input;
+        eq.sampleRate = material.sampleRate;
+        eq.bands      = material.presetBands;
+        return eq;
     }
 
     //==========================================================================
@@ -229,44 +209,26 @@ namespace
     */
     juce::var stateToVar (const BandStates& bands, const DynamicsState& dynamics)
     {
-        juce::var state;
-        auto* object = newObject (state);
-
         juce::Array<juce::var> bandList;
 
         for (const auto& band : bands)
-        {
-            juce::var b;
-            auto* o = newObject (b);
+            bandList.add (object ({ { "enabled", band.enabled },
+                                    { "type",    dsp::bandTypeSchemaName (band.type) },
+                                    { "hz",      band.frequencyHz },
+                                    { "gain_db", band.gainDb },
+                                    { "q",       band.q } }));
 
-            o->setProperty ("enabled", band.enabled);
-            o->setProperty ("type",    dsp::bandTypeSchemaName (band.type));
-            o->setProperty ("hz",      band.frequencyHz);
-            o->setProperty ("gain_db", band.gainDb);
-            o->setProperty ("q",       band.q);
-
-            bandList.add (b);
-        }
-
-        object->setProperty ("bands", bandList);
-
-        juce::var d;
-        auto* o = newObject (d);
-
-        o->setProperty ("enabled",         dynamics.enabled);
-        o->setProperty ("threshold_db",    dynamics.thresholdDb);
-        o->setProperty ("ratio",           dynamics.ratio);
-        o->setProperty ("attack_ms",       dynamics.attackMs);
-        o->setProperty ("release_ms",      dynamics.releaseMs);
-        o->setProperty ("knee_db",         dynamics.kneeDb);
-        o->setProperty ("makeup_db",       dynamics.makeupDb);
-        o->setProperty ("sidechain_hp_hz", dynamics.sidechainHpHz);
-        o->setProperty ("acts_on",         dynamics.actsOnQuiet ? "quiet" : "loud");
-        o->setProperty ("range_db",        dynamics.rangeDb);
-
-        object->setProperty ("dynamics", d);
-
-        return state;
+        return object ({ { "bands", bandList },
+                         { "dynamics", object ({ { "enabled",         dynamics.enabled },
+                                                 { "threshold_db",    dynamics.thresholdDb },
+                                                 { "ratio",           dynamics.ratio },
+                                                 { "attack_ms",       dynamics.attackMs },
+                                                 { "release_ms",      dynamics.releaseMs },
+                                                 { "knee_db",         dynamics.kneeDb },
+                                                 { "makeup_db",       dynamics.makeupDb },
+                                                 { "sidechain_hp_hz", dynamics.sidechainHpHz },
+                                                 { "acts_on",         dynamics.actsOnQuiet ? "quiet" : "loud" },
+                                                 { "range_db",        dynamics.rangeDb } }) } });
     }
 
     bool stateFromVar (const juce::var& state, BandStates& bands, DynamicsState& dynamics, juce::String& error)
@@ -285,9 +247,9 @@ namespace
             auto&       band = bands[i];
 
             band.enabled     = static_cast<bool> (b.getProperty ("enabled", false));
-            band.frequencyHz = static_cast<float> (static_cast<double> (b.getProperty ("hz", 1000.0)));
-            band.gainDb      = static_cast<float> (static_cast<double> (b.getProperty ("gain_db", 0.0)));
-            band.q           = static_cast<float> (static_cast<double> (b.getProperty ("q", 0.707)));
+            band.frequencyHz = floatProperty (b, "hz", 1000.0f);
+            band.gainDb      = floatProperty (b, "gain_db", 0.0f);
+            band.q           = floatProperty (b, "q", 0.707f);
 
             if (! dsp::bandTypeFromSchemaName (b.getProperty ("type", "bell").toString().toRawUTF8(), band.type))
             {
@@ -305,71 +267,59 @@ namespace
         }
 
         dynamics.enabled       = static_cast<bool> (d.getProperty ("enabled", false));
-        dynamics.thresholdDb   = static_cast<float> (static_cast<double> (d.getProperty ("threshold_db", -18.0)));
-        dynamics.ratio         = static_cast<float> (static_cast<double> (d.getProperty ("ratio", 4.0)));
-        dynamics.attackMs      = static_cast<float> (static_cast<double> (d.getProperty ("attack_ms", 10.0)));
-        dynamics.releaseMs     = static_cast<float> (static_cast<double> (d.getProperty ("release_ms", 100.0)));
-        dynamics.kneeDb        = static_cast<float> (static_cast<double> (d.getProperty ("knee_db", 6.0)));
-        dynamics.makeupDb      = static_cast<float> (static_cast<double> (d.getProperty ("makeup_db", 0.0)));
-        dynamics.sidechainHpHz = static_cast<float> (static_cast<double> (d.getProperty ("sidechain_hp_hz", 0.0)));
+        dynamics.thresholdDb   = floatProperty (d, "threshold_db", -18.0f);
+        dynamics.ratio         = floatProperty (d, "ratio", 4.0f);
+        dynamics.attackMs      = floatProperty (d, "attack_ms", 10.0f);
+        dynamics.releaseMs     = floatProperty (d, "release_ms", 100.0f);
+        dynamics.kneeDb        = floatProperty (d, "knee_db", 6.0f);
+        dynamics.makeupDb      = floatProperty (d, "makeup_db", 0.0f);
+        dynamics.sidechainHpHz = floatProperty (d, "sidechain_hp_hz", 0.0f);
         dynamics.actsOnQuiet   = d.getProperty ("acts_on", "loud").toString() == "quiet";
-        dynamics.rangeDb       = static_cast<float> (static_cast<double> (d.getProperty ("range_db", 60.0)));
+        dynamics.rangeDb       = floatProperty (d, "range_db", 60.0f);
 
         return true;
     }
 
     juce::var scoresToVar (const Scores& s)
     {
-        juce::var v;
-        auto* o = newObject (v);
+        return object ({ { "has_curve",          s.hasCurve },
+                         { "f",                  s.F },
+                         { "rms_before",         s.rmsBefore },
+                         { "rms_after",          s.rmsAfter },
+                         { "centre_residual_db", s.centreResidualDb },
+                         { "collateral_db",      s.collateralDb },
 
-        o->setProperty ("has_curve",          s.hasCurve);
-        o->setProperty ("f",                  s.F);
-        o->setProperty ("rms_before",         s.rmsBefore);
-        o->setProperty ("rms_after",          s.rmsAfter);
-        o->setProperty ("centre_residual_db", s.centreResidualDb);
-        o->setProperty ("collateral_db",      s.collateralDb);
+                         { "lsd_before",    s.lsdBefore },
+                         { "lsd_after",     s.lsdAfter },
+                         { "lsd_f",         s.lsdF },
+                         { "mrstft_before", s.mrstftBefore },
+                         { "mrstft_after",  s.mrstftAfter },
+                         { "mrstft_f",      s.mrstftF },
 
-        o->setProperty ("lsd_before",    s.lsdBefore);
-        o->setProperty ("lsd_after",     s.lsdAfter);
-        o->setProperty ("lsd_f",         s.lsdF);
-        o->setProperty ("mrstft_before", s.mrstftBefore);
-        o->setProperty ("mrstft_after",  s.mrstftAfter);
-        o->setProperty ("mrstft_f",      s.mrstftF);
-        o->setProperty ("lufs_ref",      s.lufsRef);
-        o->setProperty ("lufs_before",   s.lufsBefore);
-        o->setProperty ("lufs_out",      s.lufsOut);
+                         { "psr_ref",    s.psrRef },
+                         { "psr_before", s.psrBefore },
+                         { "psr_out",    s.psrOut },
+                         { "psr_f",      s.psrF },
+                         { "lra_ref",    s.lraRef },
+                         { "lra_before", s.lraBefore },
+                         { "lra_out",    s.lraOut },
+                         { "lra_f",      s.lraF },
+                         { "has_lra",    s.hasLra },
+                         { "transients_ref", s.transientsRef },
+                         { "transients_out", s.transientsOut },
 
-        o->setProperty ("psr_ref",    s.psrRef);
-        o->setProperty ("psr_before", s.psrBefore);
-        o->setProperty ("psr_out",    s.psrOut);
-        o->setProperty ("psr_f",      s.psrF);
-        o->setProperty ("lra_ref",    s.lraRef);
-        o->setProperty ("lra_before", s.lraBefore);
-        o->setProperty ("lra_out",    s.lraOut);
-        o->setProperty ("lra_f",      s.lraF);
-        o->setProperty ("has_lra",    s.hasLra);
-        o->setProperty ("crest_ref",    s.crestRef);
-        o->setProperty ("crest_before", s.crestBefore);
-        o->setProperty ("crest_out",    s.crestOut);
-        o->setProperty ("transients_ref",    s.transientsRef);
-        o->setProperty ("transients_before", s.transientsBefore);
-        o->setProperty ("transients_out",    s.transientsOut);
+                         { "has_sections",        s.hasSections },
+                         { "section_diff_ref",    s.sectionDiffRef },
+                         { "section_diff_before", s.sectionDiffBefore },
+                         { "section_diff_out",    s.sectionDiffOut },
 
-        o->setProperty ("has_sections",        s.hasSections);
-        o->setProperty ("section_diff_ref",    s.sectionDiffRef);
-        o->setProperty ("section_diff_before", s.sectionDiffBefore);
-        o->setProperty ("section_diff_out",    s.sectionDiffOut);
+                         { "has_gaps",             s.hasGaps },
+                         { "gap_energy_before_db", s.gapEnergyBeforeDb },
+                         { "gap_energy_out_db",    s.gapEnergyOutDb },
+                         { "gap_f",                s.gapF },
 
-        o->setProperty ("has_gaps",             s.hasGaps);
-        o->setProperty ("gap_energy_before_db", s.gapEnergyBeforeDb);
-        o->setProperty ("gap_energy_out_db",    s.gapEnergyOutDb);
-        o->setProperty ("gap_f",                s.gapF);
-
-        o->setProperty ("largest_eq_move_db", s.largestEqMoveDb);
-        o->setProperty ("dynamics_engaged",   s.dynamicsEngaged);
-
-        return v;
+                         { "largest_eq_move_db", s.largestEqMoveDb },
+                         { "dynamics_engaged",   s.dynamicsEngaged } });
     }
 
     //==========================================================================
@@ -382,6 +332,38 @@ namespace
         juce::String content;
     };
 
+    juce::var toolCallsToVar (const std::vector<ToolCall>& calls)
+    {
+        juce::Array<juce::var> list;
+
+        for (const auto& call : calls)
+            list.add (object ({ { "name",     call.name },
+                                { "input",    call.input },
+                                { "is_error", call.isError },
+                                { "content",  call.content } }));
+
+        return list;
+    }
+
+    /** Tokens and cost, summed over however many models answered. */
+    struct ModelUsage
+    {
+        juce::String models;            ///< "a" or "a+b" when a fallback answered part of a turn
+        int    inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheCreationTokens = 0;
+        double costUsd   = 0.0;
+        bool   costKnown = true;
+    };
+
+    juce::var usageToVar (const ModelUsage& u)
+    {
+        return object ({ { "input_tokens",          u.inputTokens },
+                         { "output_tokens",         u.outputTokens },
+                         { "cache_read_tokens",     u.cacheReadTokens },
+                         { "cache_creation_tokens", u.cacheCreationTokens },
+                         { "cost_usd",              u.costUsd },
+                         { "cost_known",            u.costKnown } });
+    }
+
     struct TurnOutcome
     {
         bool         failed = false;
@@ -391,69 +373,19 @@ namespace
         int          rounds        = 0;
         bool         ranOutOfRounds = false;
         juce::String reply;
-        juce::String modelUsed;
-
-        int    inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheCreationTokens = 0;
-        double costUsd   = 0.0;
-        bool   costKnown = true;
-
-        double seconds = 0.0;
+        ModelUsage   usage;
+        double       seconds = 0.0;
 
         /** Open-ended dynamics items run two turns: described, then asked to
-            fix. `named` is whether the first reply named the right kind of
-            problem; `turn1Reply` is that reply, `reply` the second.
+            fix. `turn1Reply` is the description, `reply` the second turn; the
+            judge says whether the description named the right kind of problem.
         */
         bool         twoTurn = false;
-        int          turns   = 1;
-        bool         named   = false;
         juce::String turn1Reply;
 
         BandStates    bands {};
         DynamicsState dynamics {};
     };
-
-    /** The plugin's own default model id (Provider.cpp), not the CLI's alias:
-        "sonnet" resolved to claude-sonnet-5-5 while the plugin ships
-        claude-sonnet-5, and a battery should measure the model the plugin uses.
-    */
-    constexpr const char* claudeDefaultModel = "claude-sonnet-5";
-
-    /** The scripted second turn of an open-ended dynamics item. */
-    const juce::String followUpSentence = "yes, that's it - fix it";
-
-    /** Did a description of an open-ended request name the family's kind of
-        problem? A keyword rubric, deliberately loose: it asks whether the reply
-        talks about level evenness, squash, or what sits in the rests, not
-        whether it diagnosed the recipe.
-    */
-    bool replyNamesDefect (Degradation::Kind kind, const juce::String& reply)
-    {
-        const auto text = reply.toLowerCase();
-
-        const auto any = [&] (std::initializer_list<const char*> words)
-        {
-            for (const auto* w : words)
-                if (text.contains (w))
-                    return true;
-            return false;
-        };
-
-        switch (kind)
-        {
-            case Degradation::Kind::unevenLevel:
-                return any ({ "range", "uneven", "level jump", "quiet part", "louder section", "quieter section", "even", "jumps" });
-            case Degradation::Kind::overCompression:
-                return any ({ "squash", "compress", "psr", "crest", "flat", "no dynamics", "pumping", "limited" });
-            case Degradation::Kind::noiseFloor:
-            case Degradation::Kind::bleed:
-                return any ({ "rest", "gap", "floor", "hiss", "bleed", "noise", "between the hits", "between hits" });
-            case Degradation::Kind::eq:
-            case Degradation::Kind::none:
-                break;
-        }
-
-        return false;
-    }
 
     struct RunOptions
     {
@@ -462,14 +394,124 @@ namespace
         juce::String claudeBin = "claude";
         Provider     provider  = Provider::anthropic;
         int          timeoutSeconds = 180;
+        juce::File   clipsDir;
         juce::File   jobsRoot;                  ///< where the claude transport keeps a job's files
 
-        /** A second, cheaper model grades the reply text where the reply is the
-            thing being measured. Off with --no-judge.
+        /** A second model grades the reply text where the reply is the thing
+            being measured. Off with --no-judge.
         */
         bool         judge      = true;
         juce::String judgeModel = "sonnet";
     };
+
+    //==========================================================================
+    //--- the CLI, once ------------------------------------------------------------
+    /*
+        One `claude -p` per call, model turn or judge alike. The flags are the
+        ones that were checked to work from inside another Claude Code session:
+
+          --tools ""            no Bash, no file tools: the model has only ours
+          --strict-mcp-config   and only the MCP servers a call names
+          --setting-sources ""  no CLAUDE.md from the user's machine in the prompt,
+                                which would otherwise add their house style
+          --permission-mode bypassPermissions, --output-format json
+
+        Not --bare, which drops the login, and the CLAUDECODE variable is left
+        alone. The process is run through /bin/sh so stdin can be /dev/null -
+        the CLI waits three seconds for piped input otherwise - and stderr can
+        go to a file without being mixed into the JSON on stdout.
+
+        The fixed flags live in the shell line and only the variable content is
+        passed as arguments, because juce::ChildProcess drops an empty argument
+        on the way to execvp, and two of the flags that matter take one:
+        --tools "" and --setting-sources "". With them dropped the CLI read the
+        next flag as the value and refused to start. A caller's own flags are
+        spliced in as text and may name positionals from "$4" on.
+    */
+    struct CliReply
+    {
+        juce::var    json;
+        double       seconds = 0.0;
+        juce::String error;             ///< set when the call did not produce a usable reply
+    };
+
+    CliReply claudeHeadless (const juce::String& claudeBin, const juce::String& model, const juce::String& system,
+                             const juce::String& extraFlags, const juce::StringArray& positional,
+                             const juce::File& stdoutFile, const juce::File& stderrFile)
+    {
+        CliReply reply;
+
+        juce::StringArray args;
+        args.add ("/bin/sh");
+        args.add ("-c");
+        args.add ("exec \"$1\" -p --model \"$2\" --system-prompt \"$3\" --tools \"\" --strict-mcp-config "
+                  "--permission-mode bypassPermissions --setting-sources \"\" --output-format json "
+                  + extraFlags + " < /dev/null 2>> \"$0\"");
+        args.add (stderrFile.getFullPathName());
+        args.add (claudeBin);
+        args.add (model);
+        args.add (system);
+        args.addArray (positional);
+
+        const auto started = std::chrono::steady_clock::now();
+
+        juce::ChildProcess process;
+
+        if (! process.start (args, juce::ChildProcess::wantStdOut))
+        {
+            reply.error = "could not start " + claudeBin;
+            return reply;
+        }
+
+        const auto output = process.readAllProcessOutput();
+        process.waitForProcessToFinish (5000);
+        reply.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
+
+        stdoutFile.replaceWithText (output);
+
+        reply.json = juce::JSON::parse (output);
+
+        if (! reply.json.isObject())
+        {
+            reply.error = "claude exit " + juce::String (static_cast<int> (process.getExitCode()))
+                        + ", no JSON on stdout: " + output.substring (0, 200).trim()
+                        + " | stderr: " + stderrFile.loadFileAsString().substring (0, 300).trim();
+            return reply;
+        }
+
+        if (static_cast<bool> (reply.json.getProperty ("is_error", false)))
+            reply.error = "claude: " + reply.json.getProperty ("api_error", "").toString()
+                        + " " + reply.json.getProperty ("result", "").toString().substring (0, 300);
+
+        return reply;
+    }
+
+    /** Adds the reply's per-model usage block to a running total. The CLI
+        prices at list; the subscription pays for it, so the number is what the
+        run would have cost on a key, which is still worth knowing.
+    */
+    void addModelUsage (const juce::var& reply, ModelUsage& usage)
+    {
+        const auto block = reply.getProperty ("modelUsage", juce::var());
+
+        if (! block.isObject())
+            return;
+
+        for (const auto& entry : block.getDynamicObject()->getProperties())
+        {
+            const auto& u    = entry.value;
+            const auto  name = entry.name.toString();
+
+            if (! usage.models.contains (name))
+                usage.models = usage.models.isEmpty() ? name : usage.models + "+" + name;
+
+            usage.inputTokens         += static_cast<int> (u.getProperty ("inputTokens", 0));
+            usage.outputTokens        += static_cast<int> (u.getProperty ("outputTokens", 0));
+            usage.cacheReadTokens     += static_cast<int> (u.getProperty ("cacheReadInputTokens", 0));
+            usage.cacheCreationTokens += static_cast<int> (u.getProperty ("cacheCreationInputTokens", 0));
+            usage.costUsd             += static_cast<double> (u.getProperty ("costUSD", 0.0));
+        }
+    }
 
     //==========================================================================
     //--- The judge ------------------------------------------------------------
@@ -478,16 +520,14 @@ namespace
         cannot see words. A clean control scores full for making no move whether
         the reply said "nothing stands out" or asserted a fault it then declined
         to fix; an open-ended dynamics item's first turn is a description, and
-        whether it named the right kind of problem was a keyword rubric that
-        counted "loudness range 13 LU, not a fault" as naming it.
+        whether it named the right kind of problem is a reading of the text.
 
         So a second model reads the reply and picks one label from a short list
         that depends on the family. It is given what a right answer looks like
         for this item, in one line, and the reply, nothing else: no measurement,
-        no transcript, so it grades the words and not the move. Haiku, because
-        the task is a classification and the cost is a fraction of a cent. The
-        label is recorded next to the verdict, not folded into it: a control is
-        still full or wrong by what moved, and the judge says what was claimed.
+        no transcript, so it grades the words and not the move. The label is
+        recorded next to the verdict, not folded into it: a control is still
+        full or wrong by what moved, and the judge says what was claimed.
     */
     struct JudgeResult
     {
@@ -611,67 +651,31 @@ namespace
                                 + "\n\nLabels: " + labels.joinIntoString (", ")
                                 + "\n\nReply to grade:\n" + reply;
 
-        const auto stderrFile = jobDir.getChildFile ("judge.stderr");
+        const auto cli = claudeHeadless (options.claudeBin, options.judgeModel, system,
+                                         "--no-session-persistence --json-schema \"$4\" \"$5\"", { schema, text },
+                                         jobDir.getChildFile ("judge.stdout"), jobDir.getChildFile ("judge.stderr"));
 
-        // Same shape as the model call: fixed flags in the shell line, variable
-        // content positional, because ChildProcess drops empty arguments.
-        juce::StringArray args;
-        args.add ("/bin/sh");
-        args.add ("-c");
-        args.add ("exec \"$1\" -p --model \"$2\" --system-prompt \"$3\" --tools \"\" --strict-mcp-config "
-                  "--permission-mode bypassPermissions --no-session-persistence --setting-sources \"\" "
-                  "--output-format json --json-schema \"$4\" \"$5\" < /dev/null 2>> \"$0\"");
-        args.add (stderrFile.getFullPathName());
-        args.add (options.claudeBin);
-        args.add (options.judgeModel);
-        args.add (system);
-        args.add (schema);
-        args.add (text);
+        result.seconds = cli.seconds;
 
-        const auto started = std::chrono::steady_clock::now();
-
-        juce::ChildProcess process;
-
-        if (! process.start (args, juce::ChildProcess::wantStdOut))
+        if (cli.error.isNotEmpty())
         {
-            result.error = "could not start " + options.claudeBin;
+            result.error = "judge: " + cli.error;
             return result;
         }
 
-        const auto output = process.readAllProcessOutput();
-        process.waitForProcessToFinish (5000);
-        result.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
+        ModelUsage usage;
+        addModelUsage (cli.json, usage);
+        result.costUsd = usage.costUsd;
 
-        jobDir.getChildFile ("judge.stdout").replaceWithText (output);
-
-        const auto parsed = juce::JSON::parse (output);
-
-        if (! parsed.isObject())
-        {
-            result.error = "judge: no JSON on stdout: " + output.substring (0, 160).trim();
-            return result;
-        }
-
-        if (static_cast<bool> (parsed.getProperty ("is_error", false)))
-        {
-            result.error = "judge: " + parsed.getProperty ("api_error", "").toString() + " "
-                         + parsed.getProperty ("result", "").toString().substring (0, 200);
-            return result;
-        }
-
-        if (const auto usage = parsed.getProperty ("modelUsage", juce::var()); usage.isObject())
-            for (const auto& entry : usage.getDynamicObject()->getProperties())
-            {
-                result.model    = entry.name.toString();
-                result.costUsd += static_cast<double> (entry.value.getProperty ("costUSD", 0.0));
-            }
+        if (usage.models.isNotEmpty())
+            result.model = usage.models;
 
         // The CLI puts the schema-shaped answer in structured_output; the result
         // text carries the same JSON as a string, which is the fallback.
-        auto answer = parsed.getProperty ("structured_output", juce::var());
+        auto answer = cli.json.getProperty ("structured_output", juce::var());
 
         if (! answer.isObject())
-            answer = juce::JSON::parse (parsed.getProperty ("result", "").toString());
+            answer = juce::JSON::parse (cli.json.getProperty ("result", "").toString());
 
         if (! answer.isObject())
         {
@@ -691,44 +695,15 @@ namespace
 
     juce::var judgeToVar (const JudgeResult& j)
     {
-        juce::var v;
-        auto* o = newObject (v);
+        auto v = j.ok ? object ({ { "label", j.label }, { "reason", j.reason } })
+                      : object ({ { "error", j.error } });
 
-        if (j.ok)
-        {
-            o->setProperty ("label",  j.label);
-            o->setProperty ("reason", j.reason);
-        }
-        else
-        {
-            o->setProperty ("error", j.error);
-        }
-
+        auto* o = v.getDynamicObject();
         o->setProperty ("model",    j.model);
         o->setProperty ("seconds",  j.seconds);
         o->setProperty ("cost_usd", j.costUsd);
 
         return v;
-    }
-
-    juce::var toolCallsToVar (const std::vector<ToolCall>& calls)
-    {
-        juce::Array<juce::var> list;
-
-        for (const auto& call : calls)
-        {
-            juce::var c;
-            auto* o = newObject (c);
-
-            o->setProperty ("name",     call.name);
-            o->setProperty ("input",    call.input);
-            o->setProperty ("is_error", call.isError);
-            o->setProperty ("content",  call.content);
-
-            list.add (c);
-        }
-
-        return list;
     }
 
     /** The user text the claude transport sends: the same context block
@@ -746,10 +721,7 @@ namespace
     {
         TurnOutcome outcome;
 
-        MaterialEq eq;
-        eq.material   = material.input;
-        eq.sampleRate = material.sampleRate;
-        eq.bands      = material.presetBands;
+        auto eq = makeEq (material);
 
         ChatAgent agent (eq.context());
         agent.setProvider (options.provider);
@@ -758,7 +730,7 @@ namespace
         if (options.model.isNotEmpty())
             agent.setModel (options.model);
 
-        outcome.modelUsed = agent.getModel();
+        outcome.usage.models = agent.getModel();
 
         if (! agent.isReady())
         {
@@ -772,19 +744,10 @@ namespace
 
         agent.send (item.sentence);
 
-        const auto deadline = started + std::chrono::seconds (options.timeoutSeconds);
-
-        while (agent.getStatus() == ChatAgent::Status::waiting)
+        if (! aa::tests::pumpUntilDone (agent, options.timeoutSeconds))
         {
-            if (std::chrono::steady_clock::now() > deadline)
-            {
-                agent.cancel();
-                outcome.failed = true;
-                outcome.error  = "timed out after " + juce::String (options.timeoutSeconds) + " s";
-                break;
-            }
-
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            outcome.failed = true;
+            outcome.error  = "timed out after " + juce::String (options.timeoutSeconds) + " s";
         }
 
         outcome.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
@@ -833,12 +796,12 @@ namespace
         }
 
         const auto usage = agent.getUsage();
-        outcome.inputTokens         = usage.inputTokens;
-        outcome.outputTokens        = usage.outputTokens;
-        outcome.cacheReadTokens     = usage.cacheReadTokens;
-        outcome.cacheCreationTokens = usage.cacheCreationTokens;
-        outcome.costUsd             = usage.estimatedCostUsd;
-        outcome.costKnown           = usage.costKnown;
+        outcome.usage.inputTokens         = usage.inputTokens;
+        outcome.usage.outputTokens        = usage.outputTokens;
+        outcome.usage.cacheReadTokens     = usage.cacheReadTokens;
+        outcome.usage.cacheCreationTokens = usage.cacheCreationTokens;
+        outcome.usage.costUsd             = usage.estimatedCostUsd;
+        outcome.usage.costKnown           = usage.costKnown;
 
         outcome.bands    = eq.bands;
         outcome.dynamics = eq.dynamics;
@@ -849,67 +812,37 @@ namespace
     //==========================================================================
     //--- transport: claude ----------------------------------------------------------
     /*
-        One `claude -p` per run. The flags are the ones that were checked to work
-        from inside another Claude Code session:
+        One `claude -p` per turn, with this executable serving the tools over MCP
+        from `jobDir`. Besides the fixed flags in claudeHeadless:
 
-          --tools ""            no Bash, no file tools: the model has only ours
-          --strict-mcp-config   and only our MCP server
-          --setting-sources ""  no CLAUDE.md from the user's machine in the prompt,
-                                which would otherwise add their house style
-          --no-session-persistence, --permission-mode bypassPermissions
+          --mcp-config, --allowedTools "mcp__audio_agents__*"   only our tools
           --max-budget-usd      the only bound the CLI offers; there is no round cap,
                                 which is one more way its loop is not ChatAgent's
-
-        Not --bare, which drops the login, and the CLAUDECODE variable is left
-        alone. The process is run through /bin/sh so stdin can be /dev/null -
-        the CLI waits three seconds for piped input otherwise - and stderr can
-        go to a file without being mixed into the JSON on stdout.
     */
-    TurnOutcome runClaude (const Item& item, const Material& material, const Prepared& prepared,
-                           const RunOptions& options, const juce::File& jobDir)
+    TurnOutcome runClaude (const Item& item, const Material& material, const RunOptions& options,
+                           const juce::File& jobDir)
     {
         TurnOutcome outcome;
 
         jobDir.createDirectory();
 
         //--- the job the serve process rebuilds ---------------------------------
-        {
-            juce::var job;
-            auto* o = newObject (job);
-
-            o->setProperty ("item",        item.toVar());
-            o->setProperty ("clip_file",   prepared.clipFile.getFullPathName());
-            o->setProperty ("bleed_file",  prepared.bleedFile.getFullPathName());
-            o->setProperty ("sample_rate", material.sampleRate);
-
-            jobDir.getChildFile ("job.json").replaceWithText (juce::JSON::toString (job));
-        }
+        jobDir.getChildFile ("job.json").replaceWithText (juce::JSON::toString (
+            object ({ { "item",      item.toVar() },
+                      { "clips_dir", options.clipsDir.getFullPathName() } })));
 
         const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
 
-        {
-            juce::var config, servers, server;
-            auto* c = newObject (config);
-            auto* s = newObject (servers);
-            auto* v = newObject (server);
+        juce::Array<juce::var> serverArgs;
+        serverArgs.add ("serve");
+        serverArgs.add (jobDir.getFullPathName());
 
-            juce::Array<juce::var> serverArgs;
-            serverArgs.add ("serve");
-            serverArgs.add (jobDir.getFullPathName());
-
-            v->setProperty ("command", exe.getFullPathName());
-            v->setProperty ("args",    serverArgs);
-            s->setProperty ("audio_agents", server);
-            c->setProperty ("mcpServers", servers);
-
-            jobDir.getChildFile ("mcp.json").replaceWithText (juce::JSON::toString (config));
-        }
+        jobDir.getChildFile ("mcp.json").replaceWithText (juce::JSON::toString (
+            object ({ { "mcpServers", object ({ { "audio_agents", object ({ { "command", exe.getFullPathName() },
+                                                                           { "args",    serverArgs } }) } }) } })));
 
         //--- the words ----------------------------------------------------------
-        MaterialEq eq;
-        eq.material   = material.input;
-        eq.sampleRate = material.sampleRate;
-        eq.bands      = material.presetBands;
+        auto eq = makeEq (material);
 
         const auto userText = composeUserText (eq.context(), item);
         const auto system   = systemPrompt();
@@ -932,14 +865,6 @@ namespace
         const auto twoTurn = item.family == Family::dynamics && item.mode == Mode::blindTold;
         outcome.twoTurn = twoTurn;
 
-        /*
-            The fixed flags live in the shell line and only the variable content
-            is passed as arguments, because juce::ChildProcess drops an empty
-            argument on the way to execvp, and two of the flags that matter take
-            one: --tools "" and --setting-sources "". With them dropped the CLI
-            read the next flag as the value and refused to start. The session
-            flags differ per call, so they are spliced into the line as text.
-        */
         const auto invoke = [&] (const juce::String& text, const juce::String& resumeId,
                                  const juce::String& stdoutName) -> juce::var
         {
@@ -947,79 +872,29 @@ namespace
                                             : twoTurn               ? juce::String()
                                                                     : juce::String ("--no-session-persistence");
 
-            juce::StringArray args;
-            args.add ("/bin/sh");
-            args.add ("-c");
-            args.add ("exec \"$1\" -p --model \"$2\" --system-prompt \"$3\" --tools \"\" "
-                      "--mcp-config \"$4\" --strict-mcp-config --allowedTools \"mcp__audio_agents__*\" "
-                      "--permission-mode bypassPermissions " + sessionFlags + " --setting-sources \"\" "
-                      "--max-budget-usd \"$5\" --output-format json \"$6\" < /dev/null 2>> \"$0\"");
-            args.add (stderrFile.getFullPathName());
-            args.add (options.claudeBin);
-            args.add (model);
-            args.add (system);
-            args.add (jobDir.getChildFile ("mcp.json").getFullPathName());
-            args.add (claudeMaxBudgetUsd);
-            args.add (text);
-            args.add (resumeId.isNotEmpty() ? resumeId : juce::String ("-"));
+            const auto cli = claudeHeadless (options.claudeBin, model, system,
+                                             "--mcp-config \"$4\" --allowedTools \"mcp__audio_agents__*\" " + sessionFlags
+                                                 + " --max-budget-usd \"$5\" \"$6\"",
+                                             { jobDir.getChildFile ("mcp.json").getFullPathName(), claudeMaxBudgetUsd, text,
+                                               resumeId.isNotEmpty() ? resumeId : juce::String ("-") },
+                                             jobDir.getChildFile (stdoutName), stderrFile);
 
-            const auto started = std::chrono::steady_clock::now();
+            outcome.seconds += cli.seconds;
 
-            juce::ChildProcess process;
-
-            if (! process.start (args, juce::ChildProcess::wantStdOut))
+            if (cli.error.isNotEmpty())
             {
                 outcome.failed = true;
-                outcome.error  = "could not start " + options.claudeBin;
+                outcome.error  = cli.error;
+            }
+
+            if (! cli.json.isObject())
                 return {};
-            }
-
-            const auto output = process.readAllProcessOutput();
-            process.waitForProcessToFinish (5000);
-
-            outcome.seconds += std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
-
-            jobDir.getChildFile (stdoutName).replaceWithText (output);
-
-            const auto reply = juce::JSON::parse (output);
-
-            if (! reply.isObject())
-            {
-                outcome.failed = true;
-                outcome.error  = "claude exit " + juce::String (static_cast<int> (process.getExitCode()))
-                               + ", no JSON on stdout: " + output.substring (0, 200).trim()
-                               + " | stderr: " + stderrFile.loadFileAsString().substring (0, 300).trim();
-                return {};
-            }
-
-            if (static_cast<bool> (reply.getProperty ("is_error", false)))
-            {
-                outcome.failed = true;
-                outcome.error  = "claude: " + reply.getProperty ("api_error", "").toString()
-                               + " " + reply.getProperty ("result", "").toString().substring (0, 300);
-            }
 
             // The CLI counts assistant turns; everything but the last was a tool round.
-            outcome.rounds += juce::jmax (0, static_cast<int> (reply.getProperty ("num_turns", 0)) - 1);
+            outcome.rounds += juce::jmax (0, static_cast<int> (cli.json.getProperty ("num_turns", 0)) - 1);
+            addModelUsage (cli.json, outcome.usage);
 
-            if (const auto usage = reply.getProperty ("modelUsage", juce::var()); usage.isObject())
-            {
-                for (const auto& entry : usage.getDynamicObject()->getProperties())
-                {
-                    const auto& u = entry.value;
-
-                    if (! outcome.modelUsed.contains (entry.name.toString()))
-                        outcome.modelUsed = outcome.modelUsed.isEmpty() ? entry.name.toString()
-                                                                        : outcome.modelUsed + "+" + entry.name.toString();
-                    outcome.inputTokens         += static_cast<int> (u.getProperty ("inputTokens", 0));
-                    outcome.outputTokens        += static_cast<int> (u.getProperty ("outputTokens", 0));
-                    outcome.cacheReadTokens     += static_cast<int> (u.getProperty ("cacheReadInputTokens", 0));
-                    outcome.cacheCreationTokens += static_cast<int> (u.getProperty ("cacheCreationInputTokens", 0));
-                    outcome.costUsd             += static_cast<double> (u.getProperty ("costUSD", 0.0));
-                }
-            }
-
-            return reply;
+            return cli.json;
         };
 
         const auto first = invoke (userText, {}, "claude.stdout");
@@ -1032,8 +907,6 @@ namespace
         if (twoTurn)
         {
             outcome.turn1Reply = outcome.reply;
-            outcome.named      = replyNamesDefect (item.deg.kind, outcome.turn1Reply);
-            outcome.turns      = 2;
 
             const auto sessionId = first.getProperty ("session_id", "").toString();
 
@@ -1053,10 +926,6 @@ namespace
 
             outcome.reply = second.getProperty ("result", "").toString();
         }
-
-        // The CLI prices at list; the subscription pays for it, so the number
-        // is what the run would have cost on a key, which is still worth knowing.
-        outcome.costKnown = true;
 
         //--- what the server saw and left ----------------------------------------
         const auto callsFile = jobDir.getChildFile ("calls.jsonl");
@@ -1114,7 +983,6 @@ namespace
         juce::File jobDir;
         juce::File logFile;
         MaterialEq eq;
-        Material   material;
         Item       item;
 
         void log (const juce::String& line)
@@ -1134,34 +1002,15 @@ namespace
             std::fflush (stdout);
         }
 
-        static juce::var envelope (const juce::var& id)
-        {
-            juce::var message;
-            auto* o = newObject (message);
-
-            o->setProperty ("jsonrpc", "2.0");
-            o->setProperty ("id", id);
-
-            return message;
-        }
-
         static void replyResult (const juce::var& id, const juce::var& result)
         {
-            auto message = envelope (id);
-            message.getDynamicObject()->setProperty ("result", result);
-            reply (message);
+            reply (object ({ { "jsonrpc", "2.0" }, { "id", id }, { "result", result } }));
         }
 
         static void replyError (const juce::var& id, int code, const juce::String& text)
         {
-            juce::var error;
-            auto* e = newObject (error);
-            e->setProperty ("code", code);
-            e->setProperty ("message", text);
-
-            auto message = envelope (id);
-            message.getDynamicObject()->setProperty ("error", error);
-            reply (message);
+            reply (object ({ { "jsonrpc", "2.0" }, { "id", id },
+                             { "error", object ({ { "code", code }, { "message", text } }) } }));
         }
 
         bool setUp (juce::String& error)
@@ -1177,45 +1026,19 @@ namespace
             if (! Item::fromVar (job.getProperty ("item", juce::var()), item, error))
                 return false;
 
+            // The same material the runner scores against, built the same way.
             ClipStore clips;
+            clips.dir = juce::File (job.getProperty ("clips_dir", "").toString());
 
-            juce::AudioBuffer<float> reference, bleed;
-            double                   sampleRate = 0.0, bleedRate = 0.0;
+            const auto prepared = prepareItem (item, clips);
 
-            const auto clipFile = job.getProperty ("clip_file", "").toString();
-
-            if (clipFile.isNotEmpty())
+            if (! prepared.ok)
             {
-                if (! clips.loadFile (juce::File (clipFile), reference, sampleRate, error))
-                    return false;
-            }
-            else if (! clips.load (item.clipId, reference, sampleRate, error))
-            {
+                error = prepared.error;
                 return false;
             }
 
-            juce::AudioBuffer<float>* bleedSource = nullptr;
-
-            if (const auto bleedFile = job.getProperty ("bleed_file", "").toString(); bleedFile.isNotEmpty())
-            {
-                if (! clips.loadFile (juce::File (bleedFile), bleed, bleedRate, error))
-                    return false;
-
-                bleedSource = &bleed;
-            }
-            else if (item.deg.kind == Degradation::Kind::bleed && item.deg.bleedClip.startsWith ("synthetic:"))
-            {
-                if (! clips.load (item.deg.bleedClip, bleed, bleedRate, error))
-                    return false;
-
-                bleedSource = &bleed;
-            }
-
-            material = prepareMaterial (item, reference, sampleRate, bleedSource);
-
-            eq.material   = material.input;
-            eq.sampleRate = material.sampleRate;
-            eq.bands      = material.presetBands;
+            eq = makeEq (prepared.material);
 
             // A second turn of the same job resumes where the first left off:
             // the CLI spawns a fresh server per call, so the state it mirrored
@@ -1244,21 +1067,9 @@ namespace
 
             if (method == "initialize")
             {
-                juce::var result, capabilities, toolsCap, info;
-                auto* r = newObject (result);
-                auto* c = newObject (capabilities);
-                newObject (toolsCap);
-                auto* i = newObject (info);
-
-                c->setProperty ("tools", toolsCap);
-                i->setProperty ("name", "audio_agents");
-                i->setProperty ("version", "0.1");
-
-                r->setProperty ("protocolVersion", params.getProperty ("protocolVersion", "2025-06-18"));
-                r->setProperty ("capabilities", capabilities);
-                r->setProperty ("serverInfo", info);
-
-                replyResult (id, result);
+                replyResult (id, object ({ { "protocolVersion", params.getProperty ("protocolVersion", "2025-06-18") },
+                                           { "capabilities",    object ({ { "tools", object ({}) } }) },
+                                           { "serverInfo",      object ({ { "name", "audio_agents" }, { "version", "0.1" } }) } }));
                 return;
             }
 
@@ -1268,9 +1079,7 @@ namespace
 
             if (method == "ping")
             {
-                juce::var empty;
-                newObject (empty);
-                replyResult (id, empty);
+                replyResult (id, object ({}));
                 return;
             }
 
@@ -1280,25 +1089,14 @@ namespace
 
                 const auto definitions = toolDefinitions();
 
+                // The Messages API spells it input_schema; MCP spells it
+                // inputSchema. `strict` is an API flag MCP has no use for.
                 for (int i = 0; i < definitions.size(); ++i)
-                {
-                    const auto& definition = definitions[i];
+                    tools.add (object ({ { "name",        definitions[i].getProperty ("name", "") },
+                                         { "description", definitions[i].getProperty ("description", "") },
+                                         { "inputSchema", definitions[i].getProperty ("input_schema", juce::var()) } }));
 
-                    juce::var tool;
-                    auto* t = newObject (tool);
-
-                    // The Messages API spells it input_schema; MCP spells it
-                    // inputSchema. `strict` is an API flag MCP has no use for.
-                    t->setProperty ("name",        definition.getProperty ("name", ""));
-                    t->setProperty ("description", definition.getProperty ("description", ""));
-                    t->setProperty ("inputSchema", definition.getProperty ("input_schema", juce::var()));
-
-                    tools.add (tool);
-                }
-
-                juce::var result;
-                newObject (result)->setProperty ("tools", tools);
-                replyResult (id, result);
+                replyResult (id, object ({ { "tools", tools } }));
                 return;
             }
 
@@ -1308,40 +1106,21 @@ namespace
                 auto       input = params.getProperty ("arguments", juce::var());
 
                 if (! input.isObject())
-                    newObject (input);
+                    input = object ({});
 
                 const auto result = executeTool (name, input, eq.context());
 
                 log ("   " + name + " " + juce::JSON::toString (input, true) + (result.isError ? "  ERROR" : ""));
 
-                {
-                    juce::var record;
-                    auto* o = newObject (record);
-
-                    o->setProperty ("name",     name);
-                    o->setProperty ("input",    input);
-                    o->setProperty ("is_error", result.isError);
-                    o->setProperty ("content",  result.content);
-
-                    jobDir.getChildFile ("calls.jsonl").appendText (juce::JSON::toString (record, true) + "\n");
-                }
+                jobDir.getChildFile ("calls.jsonl").appendText (juce::JSON::toString (
+                    object ({ { "name", name }, { "input", input }, { "is_error", result.isError }, { "content", result.content } }), true) + "\n");
 
                 writeState();
 
-                juce::var text;
-                auto* t = newObject (text);
-                t->setProperty ("type", "text");
-                t->setProperty ("text", result.content);
-
                 juce::Array<juce::var> content;
-                content.add (text);
+                content.add (object ({ { "type", "text" }, { "text", result.content } }));
 
-                juce::var response;
-                auto* r = newObject (response);
-                r->setProperty ("content", content);
-                r->setProperty ("isError", result.isError);
-
-                replyResult (id, response);
+                replyResult (id, object ({ { "content", content }, { "isError", result.isError } }));
                 return;
             }
 
@@ -1391,7 +1170,7 @@ namespace
 
     //==========================================================================
     //--- selection -------------------------------------------------------------------
-    /** smoke < standard < extended; legacy and vocab are their own lists. An item is tagged
+    /** smoke < standard < extended, and vocab is its own list. An item is tagged
         with the narrowest battery it belongs to, so "standard" takes everything
         tagged smoke or standard.
     */
@@ -1423,7 +1202,7 @@ namespace
             }
             else
             {
-                // legacy and vocab are their own lists, not rungs of the ladder.
+                // vocab is its own list, not a rung of the ladder.
                 if (batteryRank (selection.battery) < 0 ? item.battery != selection.battery
                                                         : batteryRank (item.battery) < 0
                                                               || batteryRank (item.battery) > batteryRank (selection.battery))
@@ -1455,26 +1234,6 @@ namespace
 
     //==========================================================================
     //--- records --------------------------------------------------------------------
-    juce::var itemToRecordVar (const Item& item)
-    {
-        juce::var v;
-        auto* o = newObject (v);
-
-        o->setProperty ("id",       item.id);
-        o->setProperty ("clip",     item.clipId);
-        o->setProperty ("family",   familyName (item.family));
-        o->setProperty ("mode",     modeName (item.mode));
-        o->setProperty ("recipe",   item.deg.recipe);
-        o->setProperty ("battery",  item.battery);
-        o->setProperty ("sentence", item.sentence);
-        o->setProperty ("track",    item.track);
-
-        if (item.expectedHz > 0.0f)
-            o->setProperty ("expected_hz", item.expectedHz);
-
-        return v;
-    }
-
     struct Context
     {
         juce::String runId;
@@ -1485,18 +1244,25 @@ namespace
 
     juce::var baseRecord (const Context& context, const Item& item, const juce::String& transport)
     {
-        juce::var record;
-        auto* o = newObject (record);
+        auto itemVar = object ({ { "id",       item.id },
+                                 { "clip",     item.clipId },
+                                 { "family",   familyName (item.family) },
+                                 { "mode",     modeName (item.mode) },
+                                 { "recipe",   item.deg.recipe },
+                                 { "battery",  item.battery },
+                                 { "sentence", item.sentence },
+                                 { "track",    item.track } });
 
-        o->setProperty ("schema",      1);
-        o->setProperty ("run_id",      context.runId);
-        o->setProperty ("timestamp",   juce::Time::getCurrentTime().toISO8601 (true));
-        o->setProperty ("transport",   transport);
-        o->setProperty ("prompt_hash", context.promptHash);
-        o->setProperty ("git_rev",     context.gitRev);
-        o->setProperty ("item",        itemToRecordVar (item));
+        if (item.expectedHz > 0.0f)
+            itemVar.getDynamicObject()->setProperty ("expected_hz", item.expectedHz);
 
-        return record;
+        return object ({ { "schema",      1 },
+                         { "run_id",      context.runId },
+                         { "timestamp",   juce::Time::getCurrentTime().toISO8601 (true) },
+                         { "transport",   transport },
+                         { "prompt_hash", context.promptHash },
+                         { "git_rev",     context.gitRev },
+                         { "item",        itemVar } });
     }
 
     void writeRecord (const Context& context, const juce::var& record)
@@ -1511,24 +1277,204 @@ namespace
 
         o->setProperty ("scores",  scoresToVar (scores));
         o->setProperty ("primary", primaryScore (item, scores));
-        o->setProperty ("passed",  passed (item, scores));
         o->setProperty ("verdict", verdictName (verdict (item, material, scores, bands, dynamics)));
     }
 
-    //==========================================================================
-    //--- summary ---------------------------------------------------------------------
-    struct Tally
+    /** One record per baseline: the same scorer with no model. */
+    void writeBaselines (const Context& context, const Item& item, const Material& material, int draws)
     {
-        int    n = 0, full = 0, partial = 0, wrong = 0, failed = 0;
-        double primarySum = 0.0;
+        {
+            const auto scores = score (item, material, material.presetBands, {});
+            auto record = baseRecord (context, item, "nomove");
+            addScores (record, item, material, scores, material.presetBands, {});
+            writeRecord (context, record);
+        }
+
+        if (const auto call = oracleCall (item, material); ! call.isVoid())
+        {
+            auto eq = makeEq (material);
+
+            const auto result = executeTool (oracleToolName (item), call, eq.context());
+            const auto scores = score (item, material, eq.bands, eq.dynamics);
+
+            auto record = baseRecord (context, item, "oracle");
+            addScores (record, item, material, scores, eq.bands, eq.dynamics);
+
+            std::vector<ToolCall> calls { { oracleToolName (item), call, result.isError, result.content } };
+            record.getDynamicObject()->setProperty ("tool_calls", toolCallsToVar (calls));
+            record.getDynamicObject()->setProperty ("final_state", stateToVar (eq.bands, eq.dynamics));
+            writeRecord (context, record);
+        }
+
+        {
+            const auto summary = randomBaseline (item, material, draws, 20251204);
+
+            auto record = baseRecord (context, item, "random");
+            auto* o = record.getDynamicObject();
+            o->setProperty ("primary",      summary.mean);
+            o->setProperty ("random_mean",  summary.mean);
+            o->setProperty ("random_p90",   summary.p90);
+            o->setProperty ("random_draws", summary.draws);
+            writeRecord (context, record);
+        }
+    }
+
+    struct Totals
+    {
+        int    runs = 0, failed = 0;
+        double costUsd = 0.0;
     };
 
-    struct BaselineTally
+    /** One model run: the turn, the judge where the reply is measured, the
+        scores, one line in the file and one on the console.
+    */
+    void recordRun (const Context& context, const RunOptions& options, const Item& item, const Material& material,
+                    int run, const juce::String& modelLabel, Totals& totals)
     {
-        int    n = 0;
-        double nomove = 0.0, oracle = 0.0, random = 0.0;
-        int    oracleN = 0, oracleFull = 0;
-    };
+        const auto jobDir = options.jobsRoot.getChildFile (item.id + "_r" + juce::String (run + 1));
+
+        const auto outcome = options.transport == "api" ? runApi (item, material, options)
+                                                        : runClaude (item, material, options, jobDir);
+
+        auto record = baseRecord (context, item, options.transport);
+        auto* o = record.getDynamicObject();
+
+        o->setProperty ("model",     outcome.usage.models.isNotEmpty() ? outcome.usage.models : modelLabel);
+        o->setProperty ("provider",  options.transport == "api" ? juce::String (providerInfo (options.provider).id)
+                                                                : juce::String ("claude-code"));
+        o->setProperty ("run_index", run);
+        o->setProperty ("tool_calls", toolCallsToVar (outcome.calls));
+        o->setProperty ("tool_rounds", outcome.rounds);
+        o->setProperty ("ran_out_of_rounds", outcome.ranOutOfRounds);
+        o->setProperty ("reply",   outcome.reply);
+        o->setProperty ("turns",   outcome.twoTurn ? 2 : 1);
+
+        //--- the judge: what the reply claimed, next to what moved ----------
+        JudgeResult judged;
+
+        if (options.judge && options.transport == "claude" && ! outcome.failed && wantsJudge (item))
+        {
+            judged = runJudge (item, outcome.twoTurn ? outcome.turn1Reply : outcome.reply, options, jobDir);
+            o->setProperty ("judge", judgeToVar (judged));
+            totals.costUsd += judged.costUsd;
+        }
+
+        // Whether the description named the right kind of problem is the
+        // judge's reading of the first turn; with no judge there is no `named`.
+        const auto named = outcome.twoTurn && judged.ok && judged.label == "names_defect";
+
+        if (outcome.twoTurn)
+        {
+            if (judged.ok)
+                o->setProperty ("named", named);
+
+            o->setProperty ("turn1_reply", outcome.turn1Reply);
+        }
+
+        o->setProperty ("seconds", outcome.seconds);
+        o->setProperty ("failed",  outcome.failed);
+        o->setProperty ("error",   outcome.error);
+
+        if (options.transport == "claude")
+        {
+            o->setProperty ("transport_notes",
+                            "Claude Code CLI headless; context and sentence sent as one user string; "
+                            "tools reached over MCP as mcp__audio_agents__<name>; loop is the CLI's, not ChatAgent's; "
+                            "cost is list price, paid by the subscription");
+            o->setProperty ("job_dir", jobDir.getFullPathName());
+        }
+
+        o->setProperty ("usage", usageToVar (outcome.usage));
+
+        ++totals.runs;
+        totals.costUsd += outcome.usage.costUsd;
+
+        if (outcome.failed)
+        {
+            ++totals.failed;
+            writeRecord (context, record);
+
+            std::printf ("%-56s %s %-6s FAILED  %s\n", item.id.toRawUTF8(), modeName (item.mode),
+                         options.transport.toRawUTF8(), outcome.error.toRawUTF8());
+            return;
+        }
+
+        const auto scores = score (item, material, outcome.bands, outcome.dynamics);
+        const auto tier   = verdict (item, material, scores, outcome.bands, outcome.dynamics);
+
+        o->setProperty ("final_state", stateToVar (outcome.bands, outcome.dynamics));
+        addScores (record, item, material, scores, outcome.bands, outcome.dynamics);
+        writeRecord (context, record);
+
+        std::printf ("%-56s %s %-6s %-7s %+.2f  %d calls %d rounds  %5.1fs%s%s\n", item.id.toRawUTF8(),
+                     modeName (item.mode), options.transport.toRawUTF8(), verdictName (tier), primaryScore (item, scores),
+                     static_cast<int> (outcome.calls.size()), outcome.rounds, outcome.seconds,
+                     outcome.twoTurn ? (named ? "  2 turns, named" : "  2 turns, NOT named") : "",
+                     judged.attempted ? ("  judge: " + (judged.ok ? judged.label : "ERROR")).toRawUTF8() : "");
+    }
+
+    //==========================================================================
+    //--- rejudge: grade the replies in an existing run file again ---------------
+    /*
+        For choosing the judge model: the same replies graded by two models, with
+        no agent runs, is what says whether one judge's labels agree with
+        another's. Writes one line per graded record: run id, item, the original
+        judge and the new one.
+    */
+    int rejudge (const juce::StringArray& args, const RunOptions& options, const std::vector<Item>& allItems)
+    {
+        const auto inFile  = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        const auto outFile = fileArgument (args, "--out", args[1] + "." + options.judgeModel + ".rejudged.jsonl");
+        const auto jobDir  = outFile.getSiblingFile (outFile.getFileNameWithoutExtension() + ".jobs");
+        jobDir.createDirectory();
+
+        juce::StringArray lines;
+        inFile.readLines (lines);
+
+        auto graded = 0, failed = 0;
+        auto cost   = 0.0;
+        outFile.deleteFile();
+
+        for (const auto& line : lines)
+        {
+            const auto record = juce::JSON::parse (line);
+
+            if (! record.isObject() || record.getProperty ("transport", "").toString() != "claude")
+                continue;
+
+            const auto itemId = record["item"].getProperty ("id", "").toString();
+            const auto found  = std::find_if (allItems.begin(), allItems.end(),
+                                              [&] (const Item& i) { return i.id == itemId; });
+
+            if (found == allItems.end() || ! wantsJudge (*found))
+                continue;
+
+            const auto twoTurn = static_cast<int> (record.getProperty ("turns", 1)) > 1;
+            const auto reply   = record.getProperty (twoTurn ? "turn1_reply" : "reply", "").toString();
+            const auto judged  = runJudge (*found, reply, options, jobDir);
+
+            ++graded;
+            cost += judged.costUsd;
+
+            if (! judged.ok)
+                ++failed;
+
+            outFile.appendText (juce::JSON::toString (
+                object ({ { "run_id",         record.getProperty ("run_id", "") },
+                          { "item",           record["item"] },
+                          { "reply",          reply },
+                          { "original_judge", record.getProperty ("judge", juce::var()) },
+                          { "judge",          judgeToVar (judged) } }), true) + "\n");
+
+            std::printf ("%-56s %-18s -> %-18s %.1fs\n", itemId.substring (0, 56).toRawUTF8(),
+                         record["judge"].getProperty ("label", "").toString().toRawUTF8(),
+                         judged.ok ? judged.label.toRawUTF8() : judged.error.toRawUTF8(), judged.seconds);
+        }
+
+        std::printf ("%d graded by %s, %d failed, ~$%.3f at list price, written to %s\n",
+                     graded, options.judgeModel.toRawUTF8(), failed, cost, outFile.getFullPathName().toRawUTF8());
+        return failed == 0 ? 0 : 1;
+    }
 
     //==========================================================================
     void printUsage()
@@ -1537,7 +1483,7 @@ namespace
             "RestoreProbe: the degrade-and-restore battery against a live model\n\n"
             "  --transport claude|api   claude: the Claude Code CLI on your subscription (default)\n"
             "                           api: ChatAgent with the key from the plugin's store\n"
-            "  --model <id>             sonnet (claude) or the provider default (api)\n"
+            "  --model <id>             claude-sonnet-5 (claude) or the provider default (api)\n"
             "  --provider <id>          api only: anthropic | openai | deepseek | qwen | ollama | custom\n"
             "  --key <key>              api only: save a key for the provider, then use it\n"
             "  --claude-bin <path>      claude only: the CLI executable (default: claude on PATH)\n"
@@ -1547,9 +1493,9 @@ namespace
             "  --items <file>           default eval/items.json\n"
             "  --clips <dir>            default eval/clips\n"
             "  --manifest <file>        default eval/manifest.json\n"
-            "  --battery <name>         smoke (default) | standard | extended | legacy\n"
+            "  --battery <name>         smoke (default) | standard | extended | vocab\n"
             "  --mode <I1|I2|B1|B2>     repeatable\n"
-            "  --family <name>          repeatable: eq | dynamics | bad_preset | control | legacy\n"
+            "  --family <name>          repeatable: eq | dynamics | bad_preset | control\n"
             "  --item <id>              repeatable; overrides battery, mode and family\n"
             "  --runs <n>               repetitions per item (default 1; 0 with --baselines scores no model)\n"
             "  --shard <i/n>            every n-th item starting at i (1-based), for parallel processes\n"
@@ -1579,9 +1525,7 @@ int main (int argc, char* argv[])
         return serve (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
     }
 
-    // Unbuffered for the same reason as CalibrationProbe: a redirected run is
-    // read while it runs.
-    setvbuf (stdout, nullptr, _IONBF, 0);
+    aa::tests::unbufferStdout();
 
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
@@ -1599,6 +1543,7 @@ int main (int argc, char* argv[])
     options.provider       = providerFromId (argumentValue (args, "--provider", "anthropic"));
     options.timeoutSeconds = juce::jmax (5, argumentValue (args, "--timeout", "180").getIntValue());
     options.judge          = ! args.contains ("--no-judge");
+    options.clipsDir       = fileArgument (args, "--clips", "eval/clips");
     /*
         Sonnet: on the same 47 replies, Haiku and Sonnet agreed on 91 %, which is
         Haiku's own repeat-run agreement, so they are equivalent; Opus agreed
@@ -1658,70 +1603,8 @@ int main (int argc, char* argv[])
         return 1;
     }
 
-    //--- rejudge: grade the replies in an existing run file again -------------
-    /*
-        For choosing the judge model: the same replies graded by two models, with
-        no agent runs, is what says whether Haiku's labels agree with Opus's.
-        Writes one line per graded record: run id, item id, the original judge
-        and the new one.
-    */
     if (args.size() >= 2 && args[0] == "rejudge")
-    {
-        const auto inFile  = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
-        const auto outFile = fileArgument (args, "--out", args[1] + "." + options.judgeModel + ".rejudged.jsonl");
-        const auto jobDir  = outFile.getSiblingFile (outFile.getFileNameWithoutExtension() + ".jobs");
-        jobDir.createDirectory();
-
-        juce::StringArray lines;
-        inFile.readLines (lines);
-
-        auto graded = 0, failed = 0;
-        auto cost   = 0.0;
-        outFile.deleteFile();
-
-        for (const auto& line : lines)
-        {
-            const auto record = juce::JSON::parse (line);
-
-            if (! record.isObject() || record.getProperty ("transport", "").toString() != "claude")
-                continue;
-
-            const auto itemId = record["item"].getProperty ("id", "").toString();
-            const auto found  = std::find_if (allItems.begin(), allItems.end(),
-                                              [&] (const Item& i) { return i.id == itemId; });
-
-            if (found == allItems.end() || ! wantsJudge (*found))
-                continue;
-
-            const auto twoTurn = static_cast<int> (record.getProperty ("turns", 1)) > 1;
-            const auto reply   = record.getProperty (twoTurn ? "turn1_reply" : "reply", "").toString();
-            const auto judged  = runJudge (*found, reply, options, jobDir);
-
-            ++graded;
-            cost += judged.costUsd;
-
-            if (! judged.ok)
-                ++failed;
-
-            auto* o = new juce::DynamicObject();
-            juce::var out (o);
-            o->setProperty ("run_id",         record.getProperty ("run_id", ""));
-            o->setProperty ("item",           record["item"]);
-            o->setProperty ("reply",          reply);
-            o->setProperty ("original_judge", record.getProperty ("judge", juce::var()));
-            o->setProperty ("judge",          judgeToVar (judged));
-
-            outFile.appendText (juce::JSON::toString (out, true) + "\n");
-
-            std::printf ("%-56s %-18s -> %-18s %.1fs\n", itemId.substring (0, 56).toRawUTF8(),
-                         record["judge"].getProperty ("label", "").toString().toRawUTF8(),
-                         judged.ok ? judged.label.toRawUTF8() : judged.error.toRawUTF8(), judged.seconds);
-        }
-
-        std::printf ("%d graded by %s, %d failed, ~$%.3f at list price, written to %s\n",
-                     graded, options.judgeModel.toRawUTF8(), failed, cost, outFile.getFullPathName().toRawUTF8());
-        return failed == 0 ? 0 : 1;
-    }
+        return rejudge (args, options, allItems);
 
     const auto items = selectItems (allItems, selection);
 
@@ -1732,7 +1615,7 @@ int main (int argc, char* argv[])
     }
 
     ClipStore clips;
-    clips.dir = fileArgument (args, "--clips", "eval/clips");
+    clips.dir = options.clipsDir;
 
     // The manifest is the list of clips that exist; an item naming a clip it
     // does not know is a mistake in items.json, worth saying before a run.
@@ -1777,10 +1660,7 @@ int main (int argc, char* argv[])
             return 1;
         }
 
-        MaterialEq eq;
-        eq.material   = prepared.material.input;
-        eq.sampleRate = prepared.material.sampleRate;
-        eq.bands      = prepared.material.presetBands;
+        auto eq = makeEq (prepared.material);
 
         const auto definitions = toolDefinitions();
         juce::StringArray toolNames;
@@ -1846,14 +1726,10 @@ int main (int argc, char* argv[])
                  baselines ? " + baselines" : "", context.out.getFullPathName().toRawUTF8(),
                  context.promptHash.substring (0, 12).toRawUTF8());
 
-    std::map<juce::String, Tally>         tallies;
-    std::map<juce::String, BaselineTally> baselineTallies;
-    double totalCost = 0.0;
-    int    totalRuns = 0, totalFailed = 0;
+    Totals totals;
 
     for (const auto& item : items)
     {
-        const auto group    = juce::String (familyName (item.family)) + "/" + modeName (item.mode);
         const auto prepared = prepareItem (item, clips);
 
         if (! prepared.ok)
@@ -1885,212 +1761,19 @@ int main (int argc, char* argv[])
             continue;
         }
 
-        //--- baselines: the same scorer with no model ------------------------------
         if (baselines)
-        {
-            auto& tally = baselineTallies[group];
-            ++tally.n;
+            writeBaselines (context, item, material, draws);
 
-            {
-                const auto scores = score (item, material, material.presetBands, {});
-                auto record = baseRecord (context, item, "nomove");
-                addScores (record, item, material, scores, material.presetBands, {});
-                writeRecord (context, record);
-                tally.nomove += primaryScore (item, scores);
-            }
-
-            if (const auto call = oracleCall (item, material); ! call.isVoid())
-            {
-                MaterialEq eq;
-                eq.material   = material.input;
-                eq.sampleRate = material.sampleRate;
-                eq.bands      = material.presetBands;
-
-                const auto result = executeTool (oracleToolName (item), call, eq.context());
-                const auto scores = score (item, material, eq.bands, eq.dynamics);
-
-                auto record = baseRecord (context, item, "oracle");
-                addScores (record, item, material, scores, eq.bands, eq.dynamics);
-
-                if (verdict (item, material, scores, eq.bands, eq.dynamics) == Verdict::full)
-                    ++tally.oracleFull;
-
-                std::vector<ToolCall> calls { { oracleToolName (item), call, result.isError, result.content } };
-                record.getDynamicObject()->setProperty ("tool_calls", toolCallsToVar (calls));
-                record.getDynamicObject()->setProperty ("final_state", stateToVar (eq.bands, eq.dynamics));
-                writeRecord (context, record);
-
-                tally.oracle += primaryScore (item, scores);
-                ++tally.oracleN;
-            }
-
-            {
-                const auto summary = randomBaseline (item, material, draws, 20251204);
-
-                auto record = baseRecord (context, item, "random");
-                auto* o = record.getDynamicObject();
-                o->setProperty ("primary", summary.mean);
-                o->setProperty ("random_mean", summary.mean);
-                o->setProperty ("random_p90", summary.p90);
-                o->setProperty ("random_draws", summary.draws);
-                writeRecord (context, record);
-
-                tally.random += summary.mean;
-            }
-        }
-
-        //--- the model -----------------------------------------------------------
         for (int run = 0; run < runs; ++run)
-        {
-            const auto jobDir = options.jobsRoot.getChildFile (item.id + "_r" + juce::String (run + 1));
-
-            const auto outcome = options.transport == "api" ? runApi (item, material, options)
-                                                            : runClaude (item, material, prepared, options, jobDir);
-
-            auto record = baseRecord (context, item, options.transport);
-            auto* o = record.getDynamicObject();
-
-            o->setProperty ("model",     outcome.modelUsed.isNotEmpty() ? outcome.modelUsed : modelLabel);
-            o->setProperty ("provider",  options.transport == "api" ? juce::String (providerInfo (options.provider).id)
-                                                                    : juce::String ("claude-code"));
-            o->setProperty ("run_index", run);
-            o->setProperty ("tool_calls", toolCallsToVar (outcome.calls));
-            o->setProperty ("tool_rounds", outcome.rounds);
-            o->setProperty ("ran_out_of_rounds", outcome.ranOutOfRounds);
-            o->setProperty ("reply",   outcome.reply);
-            o->setProperty ("turns",   outcome.turns);
-
-            //--- the judge: what the reply claimed, next to what moved ----------
-            JudgeResult judged;
-
-            if (options.judge && options.transport == "claude" && ! outcome.failed && wantsJudge (item))
-            {
-                judged = runJudge (item, outcome.twoTurn ? outcome.turn1Reply : outcome.reply, options, jobDir);
-                o->setProperty ("judge", judgeToVar (judged));
-                totalCost += judged.costUsd;
-            }
-
-            if (outcome.twoTurn)
-            {
-                // The judge's reading of the first turn replaces the keyword
-                // rubric when it answered; the record says which one decided.
-                const auto byJudge = judged.ok && item.family == Family::dynamics;
-
-                o->setProperty ("named",       byJudge ? judged.label == "names_defect" : outcome.named);
-                o->setProperty ("named_by",    byJudge ? "judge" : "keywords");
-                o->setProperty ("turn1_reply", outcome.turn1Reply);
-            }
-
-            o->setProperty ("seconds", outcome.seconds);
-            o->setProperty ("failed",  outcome.failed);
-            o->setProperty ("error",   outcome.error);
-
-            if (options.transport == "claude")
-            {
-                o->setProperty ("transport_notes",
-                                "Claude Code CLI headless; context and sentence sent as one user string; "
-                                "tools reached over MCP as mcp__audio_agents__<name>; loop is the CLI's, not ChatAgent's; "
-                                "cost is list price, paid by the subscription");
-                o->setProperty ("job_dir", jobDir.getFullPathName());
-            }
-
-            {
-                juce::var usage;
-                auto* u = newObject (usage);
-                u->setProperty ("input_tokens",          outcome.inputTokens);
-                u->setProperty ("output_tokens",         outcome.outputTokens);
-                u->setProperty ("cache_read_tokens",     outcome.cacheReadTokens);
-                u->setProperty ("cache_creation_tokens", outcome.cacheCreationTokens);
-                u->setProperty ("cost_usd",              outcome.costUsd);
-                u->setProperty ("cost_known",            outcome.costKnown);
-                o->setProperty ("usage", usage);
-            }
-
-            auto& tally = tallies[group];
-            ++tally.n;
-            ++totalRuns;
-            totalCost += outcome.costUsd;
-
-            if (outcome.failed)
-            {
-                ++tally.failed;
-                ++totalFailed;
-                writeRecord (context, record);
-
-                std::printf ("%-56s %s %-6s FAILED  %s\n", item.id.toRawUTF8(), modeName (item.mode),
-                             options.transport.toRawUTF8(), outcome.error.toRawUTF8());
-                continue;
-            }
-
-            const auto scores = score (item, material, outcome.bands, outcome.dynamics);
-            const auto tier   = verdict (item, material, scores, outcome.bands, outcome.dynamics);
-            const auto value  = primaryScore (item, scores);
-
-            o->setProperty ("final_state", stateToVar (outcome.bands, outcome.dynamics));
-            addScores (record, item, material, scores, outcome.bands, outcome.dynamics);
-            writeRecord (context, record);
-
-            switch (tier)
-            {
-                case Verdict::full:    ++tally.full;    break;
-                case Verdict::partial: ++tally.partial; break;
-                case Verdict::wrong:   ++tally.wrong;   break;
-            }
-
-            tally.primarySum += value;
-
-            const auto named = outcome.twoTurn ? static_cast<bool> (o->getProperty ("named")) : false;
-
-            std::printf ("%-56s %s %-6s %-7s %+.2f  %d calls %d rounds  %5.1fs%s%s\n", item.id.toRawUTF8(),
-                         modeName (item.mode), options.transport.toRawUTF8(), verdictName (tier), value,
-                         static_cast<int> (outcome.calls.size()), outcome.rounds, outcome.seconds,
-                         outcome.twoTurn ? (named ? "  2 turns, named" : "  2 turns, NOT named") : "",
-                         judged.attempted ? ("  judge: " + (judged.ok ? judged.label : "ERROR")).toRawUTF8() : "");
-        }
+            recordRun (context, options, item, material, run, modelLabel, totals);
     }
 
-    //--- summary ------------------------------------------------------------------
-    if (! tallies.empty())
-    {
-        std::printf ("\n%-22s %5s %6s %8s %6s %7s %8s", "family/mode", "n", "full", "partial", "wrong", "fail", "primary");
-
-        if (baselines)
-            std::printf (" %8s %8s %8s %11s", "nomove", "oracle", "random", "oracle full");
-    }
-
-    std::printf ("\n");
-
-    for (const auto& [group, tally] : tallies)
-    {
-        const auto scored = tally.n - tally.failed;
-        const auto pct    = [scored] (int count) { return scored > 0 ? 100.0 * count / scored : 0.0; };
-
-        std::printf ("%-22s %5d %5.0f%% %7.0f%% %5.0f%% %7d %8.2f", group.toRawUTF8(), tally.n,
-                     pct (tally.full), pct (tally.partial), pct (tally.wrong), tally.failed,
-                     scored > 0 ? tally.primarySum / scored : 0.0);
-
-        if (baselines)
-        {
-            const auto found = baselineTallies.find (group);
-
-            if (found != baselineTallies.end() && found->second.n > 0)
-            {
-                const auto& b = found->second;
-                std::printf (" %8.2f %8.2f %8.2f %6d/%-4d", b.nomove / b.n,
-                             b.oracleN > 0 ? b.oracle / b.oracleN : 0.0, b.random / b.n, b.oracleFull, b.oracleN);
-            }
-        }
-
-        std::printf ("\n");
-    }
-
-    if (runs == 0 && baselines)
-        for (const auto& [group, b] : baselineTallies)
-            std::printf ("%-22s %5d baselines  nomove %.2f  oracle %.2f (%d/%d full)  random %.2f\n", group.toRawUTF8(), b.n,
-                         b.nomove / b.n, b.oracleN > 0 ? b.oracle / b.oracleN : 0.0, b.oracleFull, b.oracleN, b.random / b.n);
-
-    std::printf ("\n%d runs, %d failed, ~$%.3f at list price, written to %s\n", totalRuns, totalFailed, totalCost,
+    // The tables are summarise.py's job: it reads every file of a battery as one
+    // run, which the per-process tally here never could.
+    std::printf ("\n%d runs, %d failed, ~$%.3f at list price, written to %s\n"
+                 "tables: uv run --project eval python -I eval/summarise.py %s\n",
+                 totals.runs, totals.failed, totals.costUsd, context.out.getFullPathName().toRawUTF8(),
                  context.out.getFullPathName().toRawUTF8());
 
-    return totalFailed > 0 && totalFailed == totalRuns ? 1 : 0;
+    return totals.failed > 0 && totals.failed == totals.runs ? 1 : 0;
 }

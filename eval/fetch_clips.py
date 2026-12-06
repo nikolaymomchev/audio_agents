@@ -21,8 +21,8 @@ clip on a passage where the bass is playing.
 The raw directory is treated as untrusted data: archive members are extracted
 by name into a separate work directory, nothing is executed from it, and this
 script is meant to run under python -I. Audio measurement for --describe comes
-from the repo's own ClipDescribe (OfflineAnalysis) when it has been built; the
-numpy fallback is labelled as an approximation because it is one.
+from the repo's own ClipDescribe (OfflineAnalysis), which has to be built first:
+one definition per measurement.
 
 Nothing here downloads anything. The archives are fetched by hand, from:
   GuitarSet   https://zenodo.org/records/3371780   audio_mono-mic.zip
@@ -118,9 +118,6 @@ class Candidate:
     clip_id: str
     member: str                      # path inside the archive
     meta: dict = field(default_factory=dict)
-    # A 16 kHz stem has nothing above 8 kHz, so the item generator must not hand
-    # it a defect up there. Set per source after the file is read.
-    max_degradation_hz: float | None = None
 
 
 # -----------------------------------------------------------------------------
@@ -147,8 +144,9 @@ def select_guitarset(zf: zipfile.ZipFile, count: int) -> list[Candidate]:
     used_styles: dict[str, set[str]] = {p: set() for p in by_player}
     round_index = 0
 
-    # A few more than asked for, so a file that turns out unusable has a
-    # stand-in without the selection being re-run by hand.
+    # Four spares, so a file that turns out unusable has a stand-in without the
+    # selection being re-run by hand; twelve rounds is every style of every
+    # player once, after which the archive has nothing new to offer.
     while len(chosen) < count + 4 and round_index < 12:
         want_part = "comp" if round_index % 2 == 0 else "solo"
         for index, player in enumerate(sorted(by_player)):
@@ -207,8 +205,9 @@ def select_vocalset(zf: zipfile.ZipFile, count: int) -> list[Candidate]:
     taken: set[str] = set()
     round_index = 0
 
-    # Two rounds' worth: a chosen file can still fail the activity check (one
-    # VocalSet excerpt is near silence), and the caller stops at `count`.
+    # Twice the count rather than four spares: a chosen file can still fail the
+    # activity check (one VocalSet excerpt is near silence), and VocalSet loses
+    # more to that than the other sources. The caller stops at `count`.
     while len(chosen) < 2 * count and round_index < 6:
         for index, singer in enumerate(singers):
             if len(chosen) >= 2 * count:
@@ -257,8 +256,9 @@ def select_gmd(zf: zipfile.ZipFile, count: int) -> list[Candidate]:
     taken: set[str] = set()
     round_index = 0
 
-    # Two rounds' worth; the caller stops at `count`. drummer2 has no audio for
-    # any performance over 20 s, so a tenth drummer is a second from another.
+    # Twice the count again; the caller stops at `count`. drummer2 has no audio
+    # for any performance over 20 s, so a tenth drummer is a second from another,
+    # and four rounds is as many styles as the smallest drummer has.
     while len(chosen) < 2 * count and round_index < 4:
         for drummer in sorted(by_drummer, key=drummer_key):
             if len(chosen) >= 2 * count:
@@ -556,37 +556,12 @@ def find_clip_describe(explicit: str | None) -> Path | None:
     return None
 
 
-def describe_numpy(path: Path) -> dict:
-    """Describe-only approximation when ClipDescribe is not built. Not
-    OfflineAnalysis: crest is peak over RMS of the mono mixdown, loudness is
-    pyloudnorm's gated integrated value, and the octave bands are rfft power
-    sums over one whole-file window. Good enough to spot a silent or clipped
-    clip, not comparable to what the agent is told.
-    """
-    audio, rate = sf.read(path, dtype="float32", always_2d=True)
-    mono = audio.mean(axis=1)
-    peak = float(np.max(np.abs(audio)))
-    rms = float(np.sqrt(np.mean(mono ** 2)))
-    spectrum = np.abs(np.fft.rfft(mono * np.hanning(len(mono)))) ** 2
-    freqs = np.fft.rfftfreq(len(mono), 1 / rate)
-    bands = []
-    for octave in range(10):
-        centre = 31.25 * 2 ** octave
-        inside = (freqs >= centre / np.sqrt(2)) & (freqs < centre * np.sqrt(2))
-        power = spectrum[inside].sum() * (2 / len(mono)) ** 2 if inside.any() else 0.0
-        bands.append(10 * np.log10(max(power, 1e-10)))
-    return dict(
-        loudness_lufs=float(pyln.Meter(rate).integrated_loudness(audio)),
-        crest_db=20 * np.log10(max(peak, 1e-9) / max(rms, 1e-9)),
-        psr_db=None, loudness_range_lu=None, transients_per_second=None,
-        octave_average_db=bands, approximation=True,
-    )
-
-
 def describe(manifest: dict, clips_dir: Path, tool: Path | None) -> None:
+    # One definition per measurement (CLAUDE.md): the corpus is described by the
+    # same OfflineAnalysis that describes it to the model, or not at all.
     if tool is None:
-        print("ClipDescribe is not built; printing a numpy APPROXIMATION (not OfflineAnalysis).")
-        print("Build it with: cmake --build build --target ClipDescribe\n")
+        print("ClipDescribe is not built. Build it with: cmake --build build --target ClipDescribe")
+        return
 
     labels = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
     print(f"{'clip':34s} {'LUFS':>6s} {'crest':>6s} {'PSR':>5s} {'LRA':>5s} {'tr/s':>5s}  " + " ".join(f"{l:>4s}" for l in labels))
@@ -596,14 +571,11 @@ def describe(manifest: dict, clips_dir: Path, tool: Path | None) -> None:
         if not path.is_file():
             print(f"{clip['id']:34s} missing")
             continue
-        if tool:
-            result = subprocess.run([str(tool), str(path)], capture_output=True, text=True, check=False)
-            if result.returncode != 0 or not result.stdout.strip():
-                print(f"{clip['id']:34s} ClipDescribe failed: {result.stderr.strip()}")
-                continue
-            data = json.loads(result.stdout.strip().splitlines()[-1])
-        else:
-            data = describe_numpy(path)
+        result = subprocess.run([str(tool), str(path)], capture_output=True, text=True, check=False)
+        if result.returncode != 0 or not result.stdout.strip():
+            print(f"{clip['id']:34s} ClipDescribe failed: {result.stderr.strip()}")
+            continue
+        data = json.loads(result.stdout.strip().splitlines()[-1])
 
         def fmt(value, width, decimals=1):
             return f"{value:{width}.{decimals}f}" if isinstance(value, (int, float)) else " " * (width - 1) + "-"
