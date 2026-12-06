@@ -82,7 +82,7 @@ Source/dsp/     biquads, the compressor (one gain function for compressor, expan
 Source/agent/   the tool loop, the Anthropic and OpenAI-compatible request formats, the system prompt, the vocabulary, the analysis the model is told about
 Source/ui/      EQ and transfer curves, drawn from the same gain function the DSP applies
 Tests/          the suites, the probes, and the scorer for the check
-eval/           clip manifest, the check's item list, fetch and summarise scripts
+eval/           clip manifest, the check's item list, the Inspect task that runs it, fetch and summarise scripts
 ```
 
 `CLAUDE.md` lists the pitfalls, each with its mechanism. `DESIGN.md` has the product
@@ -112,10 +112,20 @@ random clears is caught. Clean clips asked "would you change anything?" should g
 change, a fault left on the EQ should be backed off, and a second model reads the agent's
 replies and says whether they claim a problem that is not there.
 
+The runner is an [Inspect AI](https://inspect.aisi.org.uk) task: an item is a sample, a
+repeat is an epoch, the verdict and the reply judge are scorers. The C++ side is three
+subcommands of `RestoreProbe` the task spawns per run: `prepare` the degraded clip and the
+text the agent is sent, `serve` the plugin's tools over MCP, `score` what it left.
+
 ```
-RestoreProbe --battery smoke                        # on a Claude Code subscription, no key; --transport api uses the plugin's own loop with a key
-uv run --project eval python -I eval/summarise.py eval/runs/<run>.jsonl
+uv run --project eval inspect eval eval/battery.py --model none --log-dir eval/logs -T battery=smoke --epochs 3
+uv run --project eval python -I eval/summarise.py eval/logs/<log>.eval
+uv run --project eval inspect view --log-dir eval/logs      # every prompt, call and reply
 ```
+
+That runs on a Claude Code subscription with no key: the agent loop is the headless CLI's.
+`-T transport=api --model anthropic/claude-sonnet-5` runs Inspect's own tool loop over the
+same MCP server with a key, for Anthropic, OpenAI-compatible or Ollama models.
 
 Current state, Claude Sonnet 5, three runs per item:
 

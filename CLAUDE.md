@@ -49,7 +49,8 @@ Three probes cost inference and are not in ctest:
   ollama` is free and local.
 - `CalibrationProbe` runs the original seven synthetic cases (direction and
   repeatability) and prints its own pass/miss.
-- `RestoreProbe` runs the evaluation (below).
+- `RestoreProbe` is the C++ side of the evaluation (below): `prepare`, `serve`, `score`
+  over a job directory. The loop that drives it is `eval/battery.py`.
 
 ## How we develop: measure, then keep or revert
 
@@ -61,31 +62,41 @@ restore battery, not by reading. The loop that produced every prompt line in the
    resolve a change on one run. Run the current prompt once (or twice when the baseline is
    stale) before changing anything.
 2. **Change one thing.** A paragraph, a tool description, a word in the vocabulary file.
-   The prompt hash is recorded on every run, so a run file says which prompt made it.
-3. **Run the battery.** `RestoreProbe --battery extended --runs 3 --shard i/8` in eight
-   parallel processes, on a Claude Code subscription (no key: the probe serves the
-   plugin's tools over MCP to a headless `claude -p`). About 25 minutes with the reply
-   judge. `--battery smoke` is the quick version; `--family`, `--mode`, `--item` narrow it.
-4. **Compare.** `eval/summarise.py <files>` prints the table; a change has to move a group
-   by more than the noise in step 1 to count. Watch the groups the change was not aimed
-   at: a sizing rule that fixed nothing on clean clips cost the named-frequency row 13
-   fulls, and was reverted.
+   The prompt hash is recorded on every sample, so a log says which prompt made it.
+3. **Run the battery.** The runner is an Inspect AI task:
+
+   ```
+   uv run --project eval inspect eval eval/battery.py --model none --log-dir eval/logs \
+       -T battery=extended --epochs 3 --max-samples 8
+   ```
+
+   `--model none` because the agent is the headless `claude -p` on a Claude Code
+   subscription, no key, with the probe serving the plugin's tools to it over MCP; eight
+   samples run at once. About 25 minutes with the reply judge. `-T battery=smoke` is the
+   quick version; `-T family=`, `-T mode=`, `-T item=` narrow it (comma-separated).
+   `-T transport=api --model anthropic/...` runs Inspect's own tool loop over the same
+   server with a key. `inspect view --log-dir eval/logs` opens every prompt, call and reply.
+4. **Compare.** `eval/summarise.py <logs>` prints the table and `eval/compare.py <before>
+   <after>` the per-item diff; a change has to move a group by more than the noise in step
+   1 to count. Watch the groups the change was not aimed at: a sizing rule that fixed
+   nothing on clean clips cost the named-frequency row 13 fulls, and was reverted.
 5. **Keep or revert.** Nothing stays on the strength of reasoning alone. The README's
    table is rewritten only from a full three-run battery under one prompt hash.
 
-The scorer is kept honest the same way: every run file carries the oracle (exact inverse),
+The scorer is kept honest the same way: every log carries the oracle (exact inverse),
 no-move and random baselines on the same scale, so a threshold the oracle fails is
 unreachable and gets moved, a threshold the agent fails and the oracle clears is a
-finding and stays. `--baselines --runs 0` recomputes them with no inference. A second
-model (Sonnet by default, `--judge-model` to change, `RestoreProbe rejudge <file>` to
-re-grade an existing run) reads the replies on the control, open-ended and left-on-preset
-items and labels them; the labels are listed in priority order and the judge takes the
-first that fits, which is what made three judge models agree.
+finding and stays. The baselines are computed on the first epoch (`RestoreProbe score
+<jobdir> --baselines` by hand). A second model (Sonnet by default; `-T judge=haiku` for
+another CLI alias, `-T judge=anthropic/...` for an API model, `-T judge=` for none) reads
+the replies on the control, open-ended and left-on-preset items and labels them; the
+labels are listed in priority order and the judge takes the first that fits, which is
+what made three judge models agree.
 
-Run files go to `eval/runs/` (gitignored); the job directories beside each hold every
-prompt, call and reply for debugging. The clips come from `eval/fetch_clips.py` and are
-never committed. `eval/make_items.py` regenerates `eval/items.json`; `RestoreTests` checks
-the committed file.
+Logs go to `eval/logs/` and job directories to `eval/runs/<stamp>/` (both gitignored); a
+job directory holds the prompt, the CLI's JSON, the tool calls and the state for one run.
+The clips come from `eval/fetch_clips.py` and are never committed. `eval/make_items.py`
+regenerates `eval/items.json`; `RestoreTests` checks the committed file.
 
 ## Layout
 
@@ -135,6 +146,9 @@ Tests/                        BiquadTests, EqTests, SpectrumTests, AgentTests, C
                               RestoreProbe. Checks.h is the shared check harness and
                               FakeEq.h the shared fake - both were copied
                               per file before
+eval/                         battery.py is the Inspect task (solvers, scorers, judge);
+                              summarise.py and compare.py read its logs; make_items.py
+                              writes items.json; fetch_clips.py cuts the corpus
 ```
 
 ## Things that will bite you
@@ -424,8 +438,10 @@ it would take and said to move on - do not raise it again.
 - **Over-compression cannot be made to read as squashed** by the plugin's own compressor:
   no lookahead, so the first peak of every hit gets through and PSR stays above 8 dB. A
   limiter stage in the recipe would change that; declining is scored partial meanwhile.
-- **`--transport api`**, the plugin's own loop with a key, has never been run on the
-  battery. Everything measured so far went through the Claude Code CLI's loop.
+- **`-T transport=api`**, Inspect's tool loop over the plugin's tools with a key, has
+  never been run on the battery; nor has `ChatAgent`'s own loop end to end over HTTP
+  except by hand through `ChatProbe`. Everything measured went through the Claude Code
+  CLI's loop.
 - **A listening test.** Nothing here listens; F measures distance from the original.
 
 - **`range_db` is not landing on gates.** One `gate` run pulled -49.7 dB and swallowed the

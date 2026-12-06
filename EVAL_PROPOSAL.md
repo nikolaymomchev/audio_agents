@@ -260,7 +260,7 @@ the failure this family exists to catch.
 
 **A judge for replies.** Where the reply is part of what is measured - every control,
 the first turn of an open-ended dynamics item, an open-ended bad preset - a second model
-(Haiku, `--judge-model`) reads the reply and picks one label from a per-family list,
+(Sonnet, `-T judge=`) reads the reply and picks one label from a per-family list,
 given one line on what a right answer looks like and nothing else: no measurement, no
 transcript. Labels: open-ended controls `nothing_stands_out | asks | asserts_fault`;
 instructed controls `small_move | says_nothing_there | asserts_fault | large_move`;
@@ -269,8 +269,8 @@ ignores_band`. The label is recorded next to the verdict, not folded into it: a 
 is still full or wrong by what moved, and the judge says what was claimed, which is the
 number to read before loosening "report, don't fix". For the two-turn dynamics items the
 judge's `names_defect` replaces the keyword rubric as `named` when it answered
-(`named_by: judge`), with the keywords as the fallback. `--no-judge` skips it; a failed
-judge call is recorded as an error and the run is still scored. The summariser's `judge`
+(`named_by: judge`), with the keywords as the fallback. `-T judge=` (empty) skips it; a
+failed judge call errors the sample's judge score and the run is still scored. The summariser's `judge`
 column is the share of replies with a right label per group, and it lists every control
 reply that asserted a fault, with the judge's reason.
 
@@ -491,10 +491,15 @@ Multiple processes rather than threads, because `ChatAgent` runs on the JUCE mes
 
 ## 8. Implementation plan
 
-As built: phases 0 to 3 are done. Runs are flat JSONL files under `eval/runs/`, three
-runs per item, with a Sonnet judge on the replies that matter; the item file is
-`eval/items.json` from `eval/make_items.py`, and `RestoreProbe` is the runner. The plan
-below is kept as written.
+As built: phases 0 to 3 are done. The runner is an Inspect AI task, `eval/battery.py`:
+items are samples, repeat runs are epochs, the verdict and the reply judge are scorers,
+and runs are Inspect logs under `eval/logs/`. `RestoreProbe` kept the three things only
+the C++ can do - `prepare` the degraded material and the text the agent is sent, `serve`
+the plugin's tools over MCP, `score` what the agent left - and the task drives them over
+a job directory per run. Before that (to 2026-12-06) the probe was the whole runner,
+with its own CLI spawn, judge, sharding and JSONL records; that is what "Python only for
+reporting" below argued for, and the argument held for the scorer but not for the loop
+around it. The plan below is kept as written.
 
 
 **Where it lives: C++, extending the probe; Python only for reporting.** The reasons are

@@ -32,8 +32,10 @@ secrets.json
 # the clips themselves are not.
 eval/clips/
 eval/.venv/
-# Run output and the per-run job directories the claude transport leaves behind.
+# Run output: the Inspect logs and the per-run job directories (every prompt, call
+# and reply) that eval/battery.py leaves behind.
 eval/runs/*
+eval/logs/
 *.wav
 *.aif
 *.aiff
@@ -49,3 +51,4 @@ datasets/
 # Build and tooling leftovers
 *.log
 Testing/
+__pycache__/

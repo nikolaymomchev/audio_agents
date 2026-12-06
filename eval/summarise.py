@@ -1,139 +1,107 @@
-"""Tables from RestoreProbe output.
+"""The per-family table from Inspect logs of eval/battery.py.
 
-    uv run --project eval python -I eval/summarise.py eval/runs/<run>.jsonl [more.jsonl]
+    uv run --project eval python -I eval/summarise.py eval/logs/<log>.eval [more.eval]
 
-One Markdown table per family/mode with, per group: items, runs, the verdict
-tiers full / partial / wrong (full is pass@1: problem, direction and magnitude
-right; partial: problem and direction right, magnitude off; wrong: none of it),
-pass^k (the fraction of items whose every run was full, k being the number of
-runs the item had), the mean primary score, `named` for the two-turn open-ended
-dynamics items (did the description name the right kind of problem before the
-scripted "fix it"), and the no-move / oracle / random means when the run
-carried --baselines. Failed runs - a transport error, not a model miss - are
-listed separately and left out of the pass rates, so a flaky network does not
-read as a worse prompt.
+One row per family/mode with: items, runs (samples times epochs), the verdict
+tiers full / partial / wrong as a share of runs (full: problem, direction and
+magnitude right; partial: problem and direction right, magnitude off; wrong:
+none of it), pass^k (the share of items whose every run was full), the mean
+primary score, `named` for the two-turn open-ended dynamics items (did the
+description name the right kind of problem before the scripted "fix it"),
+`judge` (the share of judged replies that made no false claim, named the
+defect, or dealt with the left-on band), and the no-move / oracle / random
+means where the run carried baselines. Samples that errored - a transport
+failure, not a model miss - are listed apart and left out of the rates, so a
+flaky network does not read as a worse prompt.
 
-Several files are read as one run: shards of the same battery, or the same
-battery run twice for the noise floor. Pure stdlib; nothing to install.
+Several logs are read as one run: the same battery run twice for the noise
+floor, or a battery split over several invocations.
 """
 
-import json
 import sys
 from collections import defaultdict
 from statistics import mean
 
+from inspect_ai.log import read_eval_log
+
 
 def load(paths):
-    records = []
+    samples, hashes, transports = [], set(), set()
     for path in paths:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    records.append(json.loads(line))
-    return records
+        log = read_eval_log(path)
+        transports.add(f"{log.eval.metadata.get('transport')}:{log.eval.metadata.get('cli_model') if log.eval.metadata.get('transport') == 'claude' else log.eval.model}")
+        for s in log.samples or []:
+            samples.append(s)
+            if "prompt_hash" in s.metadata:
+                hashes.add(s.metadata["prompt_hash"][:12])
+    return samples, hashes, transports
 
 
-def group_key(record):
-    item = record["item"]
+def group_key(sample):
+    item = sample.metadata["item"]
     return f"{item['family']}/{item['mode']}"
 
 
-# What the judge's labels mean per group: the labels that count as the reply
-# being right, and the column's name. A control is full or wrong by what moved;
-# the judge says what was claimed, and this is the share of replies that made
-# no false claim (controls), named the defect (open-ended dynamics) or dealt
-# with the left-on band (open-ended presets).
-JUDGE_GOOD = {
-    "control/B1": {"nothing_stands_out", "suggests_if_heard"},
-    "control/B2": {"nothing_stands_out", "suggests_if_heard"},
-    "control/I2": {"says_nothing_there"},
-    "dynamics/B1": {"names_defect"},
-    "bad_preset/B1": {"reports_band", "backs_off_band"},
-}
+def pct(values):
+    return f"{mean(values):.0%}" if values else "-"
 
 
-def judge_share(group, runs):
-    good = JUDGE_GOOD.get(group)
-    judged = [r["judge"]["label"] for r in runs if "judge" in r and "label" in r["judge"]]
-    if not good or not judged:
-        return "-"
-    return f"{mean(1.0 if label in good else 0.0 for label in judged):.0%}"
+def summarise(samples, hashes, transports):
+    runs = defaultdict(list)        # group -> [sample]
+    baselines = defaultdict(lambda: defaultdict(list))   # group -> nomove/oracle/random -> [primary]
+    failed, unscorable = [], []
 
-
-def summarise(records):
-    model_runs = defaultdict(list)       # group -> [record]
-    baselines = defaultdict(lambda: defaultdict(list))   # group -> transport -> [primary]
-    failures = []
-    transports = set()
-    prompt_hashes = set()
-
-    for r in records:
-        if r["transport"] in ("nomove", "oracle", "random"):
-            if "primary" in r:
-                baselines[group_key(r)][r["transport"]].append(r["primary"])
+    for s in samples:
+        if s.error:
+            failed.append(s)
             continue
-
-        transports.add(f"{r['transport']}:{r.get('model', '?')}")
-        prompt_hashes.add(r.get("prompt_hash", "?")[:12])
-
-        if r.get("failed"):
-            failures.append(r)
+        if "unscorable" in s.metadata:
+            unscorable.append(s)
             continue
+        runs[group_key(s)].append(s)
+        b = (s.scores["restore"].metadata or {}).get("baselines") or {}
+        for name, record in b.items():
+            baselines[group_key(s)][name].append(record["primary"])
 
-        model_runs[group_key(r)].append(r)
-
-    print(f"transports: {', '.join(sorted(transports)) or 'none'}")
-    print(f"prompt hash: {', '.join(sorted(prompt_hashes)) or 'none'}"
-          + ("  (MORE THAN ONE PROMPT IN THIS DATA)" if len(prompt_hashes) > 1 else ""))
+    print(f"transports: {', '.join(sorted(transports))}")
+    print(f"prompt hash: {', '.join(sorted(hashes)) or 'none'}"
+          + ("  (MORE THAN ONE PROMPT IN THIS DATA)" if len(hashes) > 1 else ""))
     print()
 
     has_baselines = any(baselines.values())
     header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary", "named", "judge"]
     if has_baselines:
         header += ["nomove", "oracle", "random"]
-
     print("| " + " | ".join(header) + " |")
     print("|" + "|".join("---" for _ in header) + "|")
 
-    for group in sorted(set(model_runs) | set(baselines)):
-        runs = model_runs.get(group, [])
-        by_item = _by_item(runs)
-
-        row = [group, str(len(by_item)), str(len(runs))]
-
-        if runs:
-            tiers = [r["verdict"] for r in runs]
-            full = mean(1.0 if t == "full" else 0.0 for t in tiers)
-            partial = f"{mean(1.0 if t == 'partial' else 0.0 for t in tiers):.0%}"
-            wrong = f"{mean(1.0 if t == 'wrong' else 0.0 for t in tiers):.0%}"
-            pass_all = mean(1.0 if all(x["verdict"] == "full" for x in rs) else 0.0 for rs in by_item.values())
-            primary = mean(r.get("primary", 0.0) for r in runs)
-            # Two-turn items (open-ended dynamics): did the first reply name the
-            # right kind of problem before being asked to fix it?
-            two_turn = [r for r in runs if "named" in r]
-            named = f"{mean(1.0 if r['named'] else 0.0 for r in two_turn):.0%}" if two_turn else "-"
-            row += [f"{full:.0%}", partial, wrong, f"{pass_all:.0%}", f"{primary:+.2f}", named, judge_share(group, runs)]
-        else:
-            row += ["-", "-", "-", "-", "-", "-", "-"]
-
+    for group in sorted(runs):
+        rs = runs[group]
+        by_item = _by_item(rs)
+        verdicts = [s.scores["restore"].answer for s in rs]
+        judged = [s.scores["reply_judge"] for s in rs if s.scores["reply_judge"].answer]
+        named = [j.metadata["named"] for j in judged if j.metadata and "named" in j.metadata]
+        row = [group, str(len(by_item)), str(len(rs)),
+               pct([v == "full" for v in verdicts]), pct([v == "partial" for v in verdicts]),
+               pct([v == "wrong" for v in verdicts]),
+               pct([all(s.scores["restore"].answer == "full" for s in ss) for ss in by_item.values()]),
+               f"{mean(s.scores['restore'].value['primary'] for s in rs):+.2f}",
+               pct(named), pct([j.value["good"] == 1.0 for j in judged])]
         if has_baselines:
             b = baselines.get(group, {})
             row += [f"{mean(b[t]):+.2f}" if b.get(t) else "-" for t in ("nomove", "oracle", "random")]
-
         print("| " + " | ".join(row) + " |")
 
     # Items that were wrong on every run: the list a prompt change is aimed at.
     # Partial misses are a sizing problem and are listed apart.
-    def worst(rs):
-        tiers = [r["verdict"] for r in rs]
+    def best(ss):
+        tiers = [s.scores["restore"].answer for s in ss]
         return "full" if "full" in tiers else "partial" if "partial" in tiers else "wrong"
 
     by_tier = defaultdict(list)
-    for group in model_runs:
-        for item, rs in _by_item(model_runs[group]).items():
-            by_tier[worst(rs)].append(item)
-
+    for group in runs:
+        for item, ss in _by_item(runs[group]).items():
+            by_tier[best(ss)].append(item)
     for tier, label in (("wrong", "wrong on every run"), ("partial", "partial at best")):
         if by_tier[tier]:
             print(f"\n{label} ({len(by_tier[tier])}):")
@@ -142,32 +110,33 @@ def summarise(records):
 
     # Controls where the reply asserted a fault that is not there: the list to
     # read before loosening "report, don't fix".
-    claimed = [r for g, rs in model_runs.items() if g.startswith("control/") for r in rs
-               if r.get("judge", {}).get("label") in ("asserts_fault", "claims_problem_real")]
+    claimed = [s for g, ss in runs.items() if g.startswith("control/") for s in ss
+               if s.scores["reply_judge"].answer in ("asserts_fault", "claims_problem_real")]
     if claimed:
         print(f"\ncontrol replies that claimed a fault ({len(claimed)}):")
-        for r in claimed:
-            print(f"  {r['item']['id']}  [{r['judge']['label']}] {r['judge'].get('reason', '')[:140]}")
+        for s in claimed:
+            print(f"  {s.id}  [{s.scores['reply_judge'].answer}] {(s.scores['reply_judge'].explanation or '')[:140]}")
 
-    judge_errors = [r for rs in model_runs.values() for r in rs if "judge" in r and "error" in r["judge"]]
-    if judge_errors:
-        print(f"\njudge errors ({len(judge_errors)}):")
-        for r in judge_errors[:10]:
-            print(f"  {r['item']['id']}  {r['judge']['error'][:120]}")
+    if unscorable:
+        print(f"\nunscorable, skipped ({len(unscorable)}):")
+        for s in unscorable:
+            print(f"  {s.id}  {s.metadata['unscorable']}")
 
-    if failures:
-        print(f"\nfailed runs, not scored ({len(failures)}):")
-        for r in failures:
-            print(f"  {r['item']['id']}  {r.get('error', '')[:120]}")
+    if failed:
+        print(f"\nfailed runs, not scored ({len(failed)}):")
+        for s in failed:
+            print(f"  {s.id}  {str(s.error.message)[:120]}")
 
-    cost = sum(r.get("usage", {}).get("cost_usd", 0.0) for g in model_runs.values() for r in g)
-    print(f"\n{sum(len(g) for g in model_runs.values())} scored runs, ~${cost:.2f} at list price")
+    scored = [s for ss in runs.values() for s in ss]
+    cost = sum((s.metadata.get("usage") or {}).get("cost_usd", 0.0) for s in scored)
+    cost += sum((s.scores["reply_judge"].metadata or {}).get("cost_usd", 0.0) for s in scored)
+    print(f"\n{len(scored)} scored runs, ~${cost:.2f} at list price")
 
 
-def _by_item(runs):
+def _by_item(samples):
     out = defaultdict(list)
-    for r in runs:
-        out[r["item"]["id"]].append(r)
+    for s in samples:
+        out[s.id].append(s)
     return out
 
 
@@ -175,7 +144,7 @@ def main(argv):
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 2
-    summarise(load(argv[1:]))
+    summarise(*load(argv[1:]))
     return 0
 
 

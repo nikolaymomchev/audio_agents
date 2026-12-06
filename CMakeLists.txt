@@ -200,15 +200,14 @@ aa_console_app(CalibrationProbe
     LIBS    juce::juce_dsp juce::juce_data_structures juce::juce_events
     DEFINES JUCE_MODAL_LOOPS_PERMITTED=1)
 
-# The restore battery against a live model: every selected item of
-# eval/items.json, degraded, handed to the agent, scored with eval::score, one
-# JSON line per run. Two transports - ChatAgent with a key, or the Claude Code
-# CLI on a subscription with this executable serving the tools over MCP - and
-# one scorer. Costs inference on either, so not registered with ctest.
-# AA_SOURCE_DIR gives --items, --clips, --manifest and --out their defaults, so
-# the probe can be run from any directory.
+# The C++ side of the restore battery against a live model, driven by the
+# Inspect task in eval/battery.py: `prepare` cuts an item's degraded material
+# and prints what the agent is to be sent, `serve` is the plugin's tools as an
+# MCP server over stdio, `score` grades what the agent left with eval::score.
+# No inference happens here; the task spawns it, so it is not registered with
+# ctest.
 aa_console_app(RestoreProbe
     SOURCES Tests/RestoreProbe.cpp Tests/Restore.cpp ${AA_DSP_SOURCES} ${AA_AGENT_SOURCES}
     LIBS    juce::juce_dsp juce::juce_audio_formats juce::juce_cryptography
             juce::juce_data_structures juce::juce_events
-    DEFINES JUCE_MODAL_LOOPS_PERMITTED=1 AA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    DEFINES JUCE_MODAL_LOOPS_PERMITTED=1)
