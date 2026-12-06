@@ -49,10 +49,9 @@ public:
     /** The headers that would be sent. */
     static juce::String buildHeaders (const LlmRequest&);
 
-    /** Parse a reply in the provider's own format. */
+private:
     static Response parseResponse (Provider, int httpStatus, const juce::String& body);
 
-private:
     void run() override;
     void deliver (Response);
 

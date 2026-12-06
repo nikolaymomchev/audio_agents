@@ -1,5 +1,7 @@
 #include "CurveDisplay.h"
 
+#include "agent/BandAllocator.h"
+
 using namespace aa::ui;
 
 #include <cmath>
@@ -127,14 +129,7 @@ CurveDisplay::BandSnapshot CurveDisplay::readBand (int index) const
 {
     const auto& cached = bandParameters[static_cast<size_t> (index)];
 
-    BandSnapshot snapshot;
-    snapshot.enabled   = cached.enabled->load() > 0.5f;
-    snapshot.type      = aa::params::bandTypeFromValue (cached.type->load());
-    snapshot.frequency = cached.frequency->load();
-    snapshot.gainDb    = cached.gain->load();
-    snapshot.q         = cached.q->load();
-
-    return snapshot;
+    return cached.read();
 }
 
 juce::Point<float> CurveDisplay::nodePosition (const BandSnapshot& snapshot) const
@@ -143,7 +138,7 @@ juce::Point<float> CurveDisplay::nodePosition (const BandSnapshot& snapshot) con
     // line at the cutoff — the usual convention.
     const auto decibels = aa::dsp::bandTypeUsesGain (snapshot.type) ? snapshot.gainDb : 0.0f;
 
-    return { frequencyToX (snapshot.frequency), decibelsToY (decibels) };
+    return { frequencyToX (snapshot.frequencyHz), decibelsToY (decibels) };
 }
 
 int CurveDisplay::findBandAt (juce::Point<float> position) const
@@ -172,28 +167,14 @@ int CurveDisplay::findBandAt (juce::Point<float> position) const
 
 int CurveDisplay::findFreeBandNear (float frequencyHz) const
 {
-    const auto defaults = aa::dsp::EqModule::defaultLayout();
-
-    int   best         = -1;
-    float bestDistance = std::numeric_limits<float>::max();
+    // The allocator's rule, so a double-click and an agent move land a new band
+    // in the same slot.
+    aa::agent::BandStates bands;
 
     for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
-    {
-        if (readBand (band).enabled)
-            continue;
+        bands[static_cast<size_t> (band)] = readBand (band);
 
-        // Compare in octaves so "nearest" means nearest by ear, not by hertz.
-        const auto distance = std::abs (std::log (defaults[static_cast<size_t> (band)].frequencyHz
-                                                  / frequencyHz));
-
-        if (distance < bestDistance)
-        {
-            bestDistance = distance;
-            best         = band;
-        }
-    }
-
-    return best;
+    return aa::agent::BandAllocator::nearestFreeBand (bands, frequencyHz);
 }
 
 //==============================================================================
@@ -362,7 +343,7 @@ void CurveDisplay::drawCurves (juce::Graphics& g) const
         if (snapshot.enabled)
             coefficients[static_cast<size_t> (band)] =
                 aa::dsp::BiquadCoefficients::make (snapshot.type, sampleRate,
-                                                   snapshot.frequency, snapshot.q, snapshot.gainDb);
+                                                   snapshot.frequencyHz, snapshot.q, snapshot.gainDb);
     }
 
     // Individual band responses, faint.
@@ -578,13 +559,13 @@ void CurveDisplay::mouseWheelMove (const juce::MouseEvent& event,
 
     // Shelves have a fixed slope, so scrolling one would write a parameter that
     // changes nothing on screen or in the sound. See Biquad.h.
-    if (snapshot.type == aa::dsp::BandType::lowShelf || snapshot.type == aa::dsp::BandType::highShelf)
+    if (! aa::dsp::bandTypeUsesQ (snapshot.type))
         return;
 
     const auto scaled = snapshot.q * std::exp (wheel.deltaY * 1.5f);
 
     beginGesture (band, "q");
-    setBandParameter (band, "q", juce::jlimit (0.1f, 10.0f, scaled));
+    setBandParameter (band, "q", scaled);
     endGesture (band, "q");
 }
 

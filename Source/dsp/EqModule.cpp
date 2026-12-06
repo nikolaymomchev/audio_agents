@@ -13,22 +13,6 @@ EqModule::EqModule()
         bands[static_cast<size_t> (i)].target = layout[static_cast<size_t> (i)];
 }
 
-std::array<BandSettings, EqModule::numBands> EqModule::defaultLayout()
-{
-    std::array<BandSettings, numBands> layout {};
-
-    layout[0] = { false, BandType::highPass,     30.0f,  0.0f, 0.707f };
-    layout[1] = { false, BandType::lowShelf,    100.0f,  0.0f, 0.707f };
-    layout[2] = { false, BandType::bell,        250.0f,  0.0f, 1.0f   };
-    layout[3] = { false, BandType::bell,        800.0f,  0.0f, 1.0f   };
-    layout[4] = { false, BandType::bell,       2500.0f,  0.0f, 1.0f   };
-    layout[5] = { false, BandType::bell,       6000.0f,  0.0f, 1.0f   };
-    layout[6] = { false, BandType::highShelf, 10000.0f,  0.0f, 0.707f };
-    layout[7] = { false, BandType::lowPass,   18000.0f,  0.0f, 0.707f };
-
-    return layout;
-}
-
 void EqModule::prepare (double newSampleRate, int numChannels)
 {
     sampleRate     = newSampleRate > 0.0 ? newSampleRate : 44100.0;

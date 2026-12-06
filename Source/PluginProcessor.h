@@ -71,21 +71,7 @@ private:
         string lookup in the parameter tree.
     */
     std::array<aa::params::BandParameterCache, aa::dsp::EqModule::numBands> bandParameters;
-    struct CompressorParameters
-    {
-        std::atomic<float>* enabled     = nullptr;
-        std::atomic<float>* threshold   = nullptr;
-        std::atomic<float>* ratio       = nullptr;
-        std::atomic<float>* attack      = nullptr;
-        std::atomic<float>* release     = nullptr;
-        std::atomic<float>* knee        = nullptr;
-        std::atomic<float>* makeup      = nullptr;
-        std::atomic<float>* sidechainHp = nullptr;
-        std::atomic<float>* actsOn      = nullptr;
-        std::atomic<float>* range       = nullptr;
-    };
-
-    CompressorParameters compressorParameters;
+    aa::params::CompressorParameterCache compressorParameters;
 
     std::atomic<float>* outputTrimParameter = nullptr;
     std::atomic<float>* bypassParameter     = nullptr;

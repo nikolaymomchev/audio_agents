@@ -34,7 +34,7 @@ namespace
 }
 
 //==============================================================================
-juce::var toAnthropicMessages (const Turn& turn)
+static juce::var toAnthropicMessages (const Turn& turn)
 {
     juce::Array<juce::var> blocks;
 
@@ -100,9 +100,11 @@ juce::String buildAnthropicBody (const LlmRequest& request)
 
     object->setProperty ("messages", toAnthropicMessages (request.transcript));
 
-    // effort lives inside output_config, not at the top level.
+    // Low effort: the moves are small decisions over a short table, and the
+    // turn's latency is what the user waits on. Inside output_config, not at the
+    // top level.
     juce::var outputConfig;
-    newObject (outputConfig)->setProperty ("effort", request.effort);
+    newObject (outputConfig)->setProperty ("effort", "low");
     object->setProperty ("output_config", outputConfig);
 
     // Thinking is on by default on Opus 5 and adaptive is what we want, so the

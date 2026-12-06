@@ -1,5 +1,7 @@
 #include "CompressorDisplay.h"
 
+#include "../Format.h"
+
 using namespace aa::ui;
 
 namespace
@@ -284,11 +286,7 @@ void CompressorDisplay::drawKneePoint (juce::Graphics& g, const aa::dsp::Compres
     g.setColour (theme::curve);
     g.drawEllipse (node, 1.6f);
 
-    // Below 1:1 the processor works upward, and the ratio is written the other
-    // way round - the same wording the parameter and the agent use.
-    const auto ratioText = settings.ratio < 1.0f
-                             ? "1:" + juce::String (1.0f / settings.ratio, 1)
-                             : juce::String (settings.ratio, 1) + ":1";
+    const auto ratioText = aa::formatRatio (settings.ratio);
 
     const auto sideText = settings.actsOn == aa::dsp::DynamicsTarget::quiet ? " dB down, "
                                                                             : " dB up, ";
@@ -401,14 +399,12 @@ void CompressorDisplay::mouseDrag (const juce::MouseEvent& event)
     // Sideways is the threshold, which is where compression starts. Downwards is
     // the ratio, which is how hard it holds - so pulling the knee down bends the
     // curve down, which is what it looks like it should do.
-    setParameter (aa::params::compThresholdId,
-                  juce::jlimit (-60.0f, 0.0f, xToDb (event.position.x)));
+    setParameter (aa::params::compThresholdId, xToDb (event.position.x));
 
     const auto travel = static_cast<float> (event.getDistanceFromDragStartY())
                             / juce::jmax (1.0f, plotArea.getHeight());
 
-    setParameter (aa::params::compRatioId,
-                  juce::jlimit (0.1f, 20.0f, dragStartRatio * std::pow (8.0f, travel)));
+    setParameter (aa::params::compRatioId, dragStartRatio * std::pow (8.0f, travel));
 }
 
 void CompressorDisplay::mouseUp (const juce::MouseEvent&)

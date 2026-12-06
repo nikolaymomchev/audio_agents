@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "dsp/Biquad.h"
+#include "dsp/CompressorModule.h"
+#include "dsp/EqModule.h"
 
 namespace aa::params
 {
@@ -42,6 +44,52 @@ juce::StringArray dynamicsTargetNames();
 juce::String bandId (int bandIndex, juce::StringRef suffix);
 
 //==============================================================================
+/** Reads a raw parameter value. An id that does not exist is a programming
+    error, not a runtime condition, so it asserts rather than returning quietly.
+*/
+inline float readParameter (const juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
+{
+    if (auto* value = apvts.getRawParameterValue (id))
+        return value->load();
+
+    jassertfalse;
+    return 0.0f;
+}
+
+/** Writes through the parameter object rather than the tree, so the host sees a
+    normal parameter change and automation records it. The range clamps whatever
+    is asked for: the last of the three layers (prompt, tool, parameter) and the
+    one that cannot be talked out of it.
+*/
+inline void setParameter (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, float newValue)
+{
+    if (auto* parameter = apvts.getParameter (id))
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (newValue));
+    else
+        jassertfalse;
+}
+
+inline void beginGesture (juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
+{
+    if (auto* parameter = apvts.getParameter (id))
+        parameter->beginChangeGesture();
+}
+
+inline void endGesture (juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
+{
+    if (auto* parameter = apvts.getParameter (id))
+        parameter->endChangeGesture();
+}
+
+/** One parameter set as a complete gesture, which is what an agent move is. */
+inline void setParameterAsGesture (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, float newValue)
+{
+    beginGesture (apvts, id);
+    setParameter (apvts, id, newValue);
+    endGesture (apvts, id);
+}
+
+//==============================================================================
 /** The five raw pointers that make up one band, looked up once.
 
     The processor and the curve display both read every band on every block or
@@ -50,6 +98,8 @@ juce::String bandId (int bandIndex, juce::StringRef suffix);
     each declared their own identical struct and their own identical loop; a
     sixth band field meant remembering both.
 */
+inline dsp::BandType bandTypeFromValue (float raw);
+
 struct BandParameterCache
 {
     std::atomic<float>* enabled   = nullptr;
@@ -58,6 +108,18 @@ struct BandParameterCache
     std::atomic<float>* gain      = nullptr;
     std::atomic<float>* q         = nullptr;
 
+    /** The band as settings, which is what every reader was assembling by hand. */
+    dsp::BandSettings read() const
+    {
+        dsp::BandSettings settings;
+        settings.enabled     = enabled->load() > 0.5f;
+        settings.type        = bandTypeFromValue (type->load());
+        settings.frequencyHz = frequency->load();
+        settings.gainDb      = gain->load();
+        settings.q           = q->load();
+        return settings;
+    }
+
     void cache (juce::AudioProcessorValueTreeState& apvts, int bandIndex)
     {
         enabled   = apvts.getRawParameterValue (bandId (bandIndex, "enabled"));
@@ -65,6 +127,56 @@ struct BandParameterCache
         frequency = apvts.getRawParameterValue (bandId (bandIndex, "freq"));
         gain      = apvts.getRawParameterValue (bandId (bandIndex, "gain"));
         q         = apvts.getRawParameterValue (bandId (bandIndex, "q"));
+    }
+};
+
+/** The ten raw pointers of the dynamics processor, looked up once, for the
+    same reason as the bands.
+*/
+struct CompressorParameterCache
+{
+    std::atomic<float>* enabled     = nullptr;
+    std::atomic<float>* threshold   = nullptr;
+    std::atomic<float>* ratio       = nullptr;
+    std::atomic<float>* attack      = nullptr;
+    std::atomic<float>* release     = nullptr;
+    std::atomic<float>* knee        = nullptr;
+    std::atomic<float>* makeup      = nullptr;
+    std::atomic<float>* sidechainHp = nullptr;
+    std::atomic<float>* actsOn      = nullptr;
+    std::atomic<float>* range       = nullptr;
+
+    dsp::CompressorSettings read() const
+    {
+        dsp::CompressorSettings settings;
+        settings.enabled       = enabled->load() > 0.5f;
+        settings.thresholdDb   = threshold->load();
+        settings.ratio         = ratio->load();
+        settings.attackMs      = attack->load();
+        settings.releaseMs     = release->load();
+        settings.kneeDb        = knee->load();
+        settings.makeupDb      = makeup->load();
+        settings.sidechainHpHz = sidechainHp->load();
+        settings.rangeDb       = range->load();
+
+        // A choice parameter reads back as its index.
+        settings.actsOn        = actsOn->load() > 0.5f ? dsp::DynamicsTarget::quiet
+                                                       : dsp::DynamicsTarget::loud;
+        return settings;
+    }
+
+    void cache (juce::AudioProcessorValueTreeState& apvts)
+    {
+        enabled     = apvts.getRawParameterValue (compEnabledId);
+        threshold   = apvts.getRawParameterValue (compThresholdId);
+        ratio       = apvts.getRawParameterValue (compRatioId);
+        attack      = apvts.getRawParameterValue (compAttackId);
+        release     = apvts.getRawParameterValue (compReleaseId);
+        knee        = apvts.getRawParameterValue (compKneeId);
+        makeup      = apvts.getRawParameterValue (compMakeupId);
+        sidechainHp = apvts.getRawParameterValue (compSidechainHpId);
+        actsOn      = apvts.getRawParameterValue (compActsOnId);
+        range       = apvts.getRawParameterValue (compRangeId);
     }
 };
 

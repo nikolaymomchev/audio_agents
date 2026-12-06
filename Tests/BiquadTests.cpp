@@ -1,6 +1,5 @@
 /*
-    Standalone checks for the biquad math. No JUCE, no audio device — this is
-    the step-2 checkpoint from STAGE1.md made executable.
+    Standalone checks for the biquad math. No JUCE, no audio device.
 
     The point is to catch a transcription error in the coefficient formulas. The curve
     display is drawn from the *same* coefficients that generate the audio, so a
@@ -16,13 +15,15 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include "Constants.h"
+
+using aa::tests::pi;
+using aa::tests::sampleRate;
 
 using namespace aa::dsp;
 
 namespace
 {
-    constexpr double pi         = 3.14159265358979323846;
-    constexpr double sampleRate = 48000.0;
 
     double db (const BiquadCoefficients& c, double frequency)
     {
@@ -193,13 +194,6 @@ int main()
 
     // --- Shelves ----------------------------------------------------------
     {
-        const auto low = BiquadCoefficients::lowShelfRbj (sampleRate, 1000.0, 0.707, 6.0);
-
-        checkClose (db (low,    20.0),  6.0, 0.15, "low shelf +6 dB reaches its gain at 20 Hz");
-        checkClose (db (low, 20000.0),  0.0, 0.15, "low shelf +6 dB is flat at 20 kHz");
-        checkClose (db (low,  1000.0),  3.0, 0.10, "low shelf is at half gain at its corner");
-        check (isStable (low), "low shelf is stable");
-
         const auto high = BiquadCoefficients::highShelfRbj (sampleRate, 1000.0, 0.707, 6.0);
 
         checkClose (db (high, 20000.0), 6.0, 0.15, "high shelf +6 dB reaches its gain at 20 kHz");
@@ -392,21 +386,6 @@ int main()
 
         check (allStable, "every filter type is stable across the full range at every sample rate");
         check (allFinite, "no filter produces a non-finite coefficient");
-    }
-
-    // --- Legacy sweep at one sample rate -----------------------------------
-    {
-        bool allStable = true;
-
-        for (double frequency = 20.0; frequency < 23000.0; frequency *= 1.1)
-            for (double q : { 0.1, 0.707, 1.0, 4.0, 10.0 })
-                for (double gain : { -18.0, -6.0, 0.0, 6.0, 18.0 })
-                    for (int type = 0; type < static_cast<int> (BandType::numTypes); ++type)
-                        allStable = allStable
-                                 && isStable (BiquadCoefficients::make (static_cast<BandType> (type),
-                                                                        sampleRate, frequency, q, gain));
-
-        check (allStable, "every filter type is stable across the full parameter range");
     }
 
     return reportChecks();

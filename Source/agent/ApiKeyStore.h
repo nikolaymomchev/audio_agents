@@ -45,14 +45,6 @@ public:
         return ! providerInfo (provider).requiresKey || hasKey (provider);
     }
 
-    /** A typo guard for the settings field, not validation — only the provider can
-        say whether a key works. Providers with no known prefix accept anything.
-    */
-    static bool looksLikeAKey (Provider, const juce::String& key);
-
-    /** Where the user can get one. Empty for providers that need no key. */
-    static juce::String consoleUrl (Provider);
-
     /** The settings file's location, so anything else that belongs next to it
         (the vocabulary) lands in the same folder without a second copy of the
         options.

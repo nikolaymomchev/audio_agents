@@ -1,8 +1,10 @@
 # Evaluating the agent: a degrade-and-restore battery
 
-Status: proposal, 2026-12-03. Nothing here has been run. Every license and paper
-claim below was checked against the live page on that date; anything that could
-not be checked says so inline.
+Status: the method the battery runs. Written as a proposal on 2026-12-03 and corrected
+as the battery changed; where what was built differs from what was planned, the section
+says so. Results are in README.md, not here. Every license and paper claim below was
+checked against the live page on that date; anything that could not be checked says so
+inline.
 
 ## 1. Summary
 
@@ -128,14 +130,22 @@ Olivares, De Jonghe, "Demystifying evals for AI agents", Anthropic Engineering, 
 deterministic graders, run several trials per task from a clean environment, grade the final
 state rather than the path, keep capability and regression sets apart, start from 20 to 50
 tasks built from real failures. Zheng et al., "Judging LLM-as-a-Judge", NeurIPS 2023
-(https://arxiv.org/abs/2306.05685): position, verbosity and self-enhancement bias; this
-proposal uses no LLM judge. Atil et al., "Non-Determinism of 'Deterministic' LLM Settings",
+(https://arxiv.org/abs/2306.05685): position, verbosity and self-enhancement bias; the
+one judge here grades replies against a fixed label set and never sees the measurement,
+and three judge models were compared on the same replies before one was chosen (section
+4.2). Atil et al., "Non-Determinism of 'Deterministic' LLM Settings",
 arXiv 2408.04667: accuracy varied up to 15% across runs at supposedly deterministic
 settings, which is why the gate in section 9 is set against a measured noise floor rather
 than a fixed number. Patil et al., BFCL, ICML 2025: AST match versus executed-result match;
 we grade executed state, as they recommend where execution is possible.
 
 ## 3. Dataset shortlist
+
+What was fetched: 60 twenty-second excerpts, 20 GuitarSet, 20 VocalSet, 10 Groove MIDI
+drum takes and 10 BabySlakh bass stems, cut by `eval/fetch_clips.py` with the sources and
+licences recorded in `eval/manifest.json`. The table below is the shortlist as surveyed,
+including the sets that were ruled out and why.
+
 
 Licenses as written on the hosting page on 2026-12-03. "Repo subset" means a few dozen
 20 s excerpts may be committed or attached to a release with attribution; "script only"
@@ -358,6 +368,10 @@ revisited once the first battery shows the distribution.
 
 ### 5.2 Audio-domain distances
 
+Both distances below are computed and stored on every run record; `summarise.py` prints
+the curve residual only, since the three agree in rank on every recipe (RestoreTests).
+
+
 Computed on the rendered output versus the reference, with the degraded clip versus the
 reference as "before", and the same restoration-fraction normalisation:
 
@@ -477,6 +491,12 @@ Multiple processes rather than threads, because `ChatAgent` runs on the JUCE mes
 
 ## 8. Implementation plan
 
+As built: phases 0 to 3 are done. Runs are flat JSONL files under `eval/runs/`, three
+runs per item, with a Sonnet judge on the replies that matter; the item file is
+`eval/items.json` from `eval/make_items.py`, and `RestoreProbe` is the runner. The plan
+below is kept as written.
+
+
 **Where it lives: C++, extending the probe; Python only for reporting.** The reasons are
 specific. `MaterialEq` already measures real audio with the real `OfflineAnalysis` and runs
 the real offline EQ-then-dynamics chain, so "what the agent is told" and "what is scored"
@@ -542,6 +562,11 @@ independently.
   cheapest possible answer to "whether the moves sound right".
 
 ## 9. What gates a prompt change
+
+As practised: a prompt change is run against two identical baseline runs of the same
+battery and kept only when it moves a group beyond the gap between those two. The
+`eval/baseline.json` mechanism described below has not been set up.
+
 
 Run the smoke battery before opening the change and the standard battery once it is
 settled. A change is accepted when, against `eval/baseline.json`:

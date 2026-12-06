@@ -32,7 +32,7 @@ struct AnalysisSnapshot
     std::array<float, numBands> peakDb    {};
 
     float crestDb             = 0.0f;
-    float loudnessLufs        = -70.0f;
+    float loudnessLufs        = -70.0f;   ///< dsp::WindowAnalysis::silenceLufs; this header sees no dsp
     float transientsPerSecond = 0.0f;
 
     /** How the level moves over time, at whichever point this was measured.
@@ -44,7 +44,6 @@ struct AnalysisSnapshot
         is healthy, below 5 or 6 is squashed - instead of being decibels with no
         scale attached. See dsp::LoudnessDescriptors.
     */
-    float plrDb            = 0.0f;
     float psrDb            = 0.0f;
     float loudnessRangeLu  = 0.0f;
     bool  hasLoudnessRange = false;
@@ -92,9 +91,6 @@ struct AnalysisSnapshot
         to be told that rather than shown a floor.
     */
     bool hasAudio = false;
-
-    /** Centre of a report band: 31, 63, 125 ... 16k. */
-    static float bandCentreHz (int index);
 
     /** How the band is written in the table: "31Hz", "63", "1k", "16k". */
     static juce::String bandLabel (int index);

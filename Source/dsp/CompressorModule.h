@@ -33,6 +33,22 @@ enum class DynamicsTarget
     The distinction matters when comparing against another compressor's markings,
     and it is the convention the tests assert against.
 */
+/** The range of each setting, which the parameter layout and the tool's
+    argument check both enforce. One table so a number cannot be accepted by
+    one and refused by the other.
+*/
+namespace dynamicsLimits
+{
+    constexpr float thresholdDb[2]   = { -60.0f,    0.0f };
+    constexpr float ratio[2]         = {   0.1f,   20.0f };
+    constexpr float attackMs[2]      = {   0.1f,  200.0f };
+    constexpr float releaseMs[2]     = {   5.0f, 2000.0f };
+    constexpr float kneeDb[2]        = {   0.0f,   24.0f };
+    constexpr float makeupDb[2]      = { -12.0f,   24.0f };
+    constexpr float rangeDb[2]       = {   0.0f,   60.0f };
+    constexpr float sidechainHpHz[2] = {  20.0f,  500.0f };   ///< 0 is off, outside the range on purpose
+}
+
 struct CompressorSettings
 {
     bool  enabled       = false;

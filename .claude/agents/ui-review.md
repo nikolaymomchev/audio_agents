@@ -31,9 +31,8 @@ needs. Three questions, in order: does it work, is it practical, is it useful.
   and at the smallest size it can be resized to. Text that clips, a chat panel that squeezes
   the curve to nothing, and a control smaller than a mouse can hit are findings.
 - **Reachable.** Anything the agent can change must be visible and adjustable by hand. A
-  parameter that exists only in the tree and the chat - the compressor's tabs, transfer
-  curve and gain reduction meter in `DESIGN.md` §2.2 are the outstanding case - means the
-  user cannot see or undo what the agent did without the host's generic UI.
+  parameter that exists only in the tree and the chat means the user cannot see or undo
+  what the agent did without the host's generic UI.
 - **Legible state.** The user should be able to tell, without clicking: what is playing (A
   or B), whether anything is held, what the agent last did, what it can currently hear, and
   whether it is thinking or has failed. Errors must surface in the panel, not only in a log.

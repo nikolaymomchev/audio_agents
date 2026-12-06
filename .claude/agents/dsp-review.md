@@ -12,8 +12,8 @@ failure this project cannot ship, and most of it is invisible until someone list
 
 Read `EQ_FILTER_RESEARCH.md` for the filter maths this project committed to, and the
 "Things that will bite you" section of `CLAUDE.md`. `Source/dsp/` is the audio path;
-`Tests/BiquadTests.cpp`, `SpectrumTests.cpp` and `CompressorTests.cpp` are what currently
-guards it. You may build and run:
+`Tests/BiquadTests.cpp`, `EqTests.cpp`, `SpectrumTests.cpp`, `CompressorTests.cpp` and
+`RestoreTests.cpp` are what currently guards it. You may build and run:
 
 ```
 cmake --build build --config Debug --target AudioAgents_All
@@ -34,7 +34,7 @@ Release.
   frequencies; stability of the poles across the whole parameter range, including the ends
   of the ranges declared in `Parameters.cpp`; denormals; state reset on `prepare` and on a
   sample-rate change.
-- **The compressor.** `computeReductionDb` is the single shared gain law - check the knee is
+- **The compressor.** `computeGainDb` is the single shared gain law - check the knee is
   continuous and monotonic across it, that the detector time constants are computed from the
   actual sample rate, that the program-dependent release cannot run away or latch, that
   stereo linking uses the same reduction on both channels, and that makeup gain is applied

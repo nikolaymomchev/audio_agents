@@ -29,6 +29,10 @@
 #include "Material.h"
 #include "MaterialEq.h"
 #include "Restore.h"
+#include "Constants.h"
+
+using aa::tests::pi;
+using aa::tests::sampleRate;
 
 using namespace aa;
 using namespace aa::eval;
@@ -37,7 +41,6 @@ using aa::tests::MaterialEq;
 
 namespace
 {
-    constexpr double sampleRate  = 48000.0;
 
     /** EQ items are scored on ten seconds; the dynamics ones need twenty, because
         the loudness range is percentiles over three-second blocks and eight
@@ -237,7 +240,7 @@ namespace
 
         //--- across defect sizes, no move: bigger defect, bigger distance ------
         {
-            std::vector<float> rms, lsd, mrstft;
+            std::vector<float> rms, lsd;
 
             for (const auto* name : { "bell_250_q1.4_+3", "bell_250_q0.7_+5", "bell_500_q0.7_+8", "highshelf_6000_-8" })
             {
@@ -250,7 +253,6 @@ namespace
 
                 rms.push_back (none.rmsBefore);
                 lsd.push_back (none.lsdBefore);
-                mrstft.push_back (none.mrstftBefore);
             }
 
             // Every pair, not just neighbours. MR-STFT is left out of this one:
@@ -262,7 +264,6 @@ namespace
                     check ((rms[i] < rms[j]) == (lsd[i] < lsd[j]),
                            "recipe " + std::to_string (i) + " vs " + std::to_string (j) + ": curve and LSD rank alike");
 
-            juce::ignoreUnused (mrstft);
         }
 
         //--- across move sizes on one defect: more of the inverse, higher F ----
@@ -403,7 +404,7 @@ namespace
                          oracle.lraRef, oracle.lraBefore, oracle.lraOut, oracle.lraF,
                          oracle.sectionDiffRef, oracle.sectionDiffBefore, oracle.sectionDiffOut,
                          oracle.psrRef, oracle.psrOut,
-                         eq.dynamics.actsOnQuiet ? "quiet" : "loud", eq.dynamics.ratio, eq.dynamics.thresholdDb,
+                         eq.dynamics.actsOn == dsp::DynamicsTarget::quiet ? "quiet" : "loud", eq.dynamics.ratio, eq.dynamics.thresholdDb,
                          eq.dynamics.attackMs, eq.dynamics.releaseMs, eq.dynamics.makeupDb,
                          did.deepestGainChangeDb, did.workingPercent);
 
@@ -457,7 +458,7 @@ namespace
             // insists on the transients and the PSR.
             FakeEq swallow;
             agent::DynamicsState d;
-            d.enabled = true;  d.actsOnQuiet = true;  d.thresholdDb = -10.0f;  d.ratio = 20.0f;
+            d.enabled = true;  d.actsOn = dsp::DynamicsTarget::quiet;  d.thresholdDb = -10.0f;  d.ratio = 20.0f;
             d.attackMs = 1.0f;  d.releaseMs = 5.0f;  d.kneeDb = 0.0f;  d.rangeDb = 60.0f;
 
             const auto swallowed = score (item, material, {}, d);

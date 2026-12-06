@@ -1,7 +1,7 @@
 /*
     Calibration without ears.
 
-    Stage 3's step 6 and stage 4's step 7 are both the same question: when the user
+    Two questions the vocabulary has to answer: when the user
     says "cut the mud" or "squash it", does the model reach for the right control,
     in the right direction, by roughly the right amount - and does it do it the
     same way twice? DESIGN.md frames that as a listening job, and most of it is
@@ -45,6 +45,7 @@
 
 #include <juce_events/juce_events.h>
 
+#include "Constants.h"
 #include "Material.h"
 #include "MaterialEq.h"
 #include "ProbeSupport.h"
@@ -62,7 +63,7 @@ using aa::tests::argumentValue;
 
 namespace
 {
-    constexpr double sampleRate    = 48000.0;
+    using aa::tests::sampleRate;
     // Twenty seconds, not eight: the loudness range is percentiles over three
     // second blocks, and eight seconds is exactly the six blocks that are the bare
     // minimum. A window that can only just produce the number cannot show it
@@ -259,7 +260,7 @@ namespace
           "dynamics acting on the quiet side - an expander or a gate",
           bleedMaterial,
           [] (const Outcome& o) { return o.movedDynamics && o.dynamics.enabled
-                                      && o.dynamics.actsOnQuiet; } }
+                                      && o.dynamics.actsOn == dsp::DynamicsTarget::quiet; } }
     };
 
     //==========================================================================
@@ -322,10 +323,7 @@ int main (int argc, char* argv[])
 
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
-    juce::StringArray args;
-
-    for (int i = 1; i < argc; ++i)
-        args.add (juce::String::fromUTF8 (argv[i]));
+    const auto args = aa::tests::arguments (argc, argv);
 
     if (args.contains ("--help") || args.contains ("-h"))
     {
@@ -382,8 +380,7 @@ int main (int argc, char* argv[])
 
         if (! probe.isReady())
         {
-            std::printf ("No key for %s. Set one in the plugin's settings, or pass --key to ChatProbe.\n",
-                         providerInfo (provider).displayName);
+            std::printf ("%s\n", aa::tests::noKeyMessage (provider).toRawUTF8());
             return 1;
         }
 
@@ -511,7 +508,7 @@ int main (int argc, char* argv[])
 
             if (outcome.movedDynamics)
                 std::printf (" dyn %s %.1f:1 @ %.1f dB, %.0f/%.0f ms | deepest %.1f dB, working %.0f%%, PSR %+.1f, range %+.1f LU",
-                             outcome.dynamics.actsOnQuiet ? "quiet" : "loud",
+                             outcome.dynamics.actsOn == dsp::DynamicsTarget::quiet ? "quiet" : "loud",
                              outcome.dynamics.ratio, outcome.dynamics.thresholdDb,
                              outcome.dynamics.attackMs, outcome.dynamics.releaseMs,
                              outcome.gainReductionDb, outcome.workingPercent,

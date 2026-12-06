@@ -76,8 +76,7 @@ void BandStrip::updateQAvailability()
     // dragging it will be heard.
     const auto type = static_cast<aa::dsp::BandType> (juce::jmax (0, typeBox.getSelectedItemIndex()));
 
-    const bool typeUsesQ = type != aa::dsp::BandType::lowShelf
-                        && type != aa::dsp::BandType::highShelf;
+    const bool typeUsesQ = aa::dsp::bandTypeUsesQ (type);
 
     qSlider.setEnabled (currentBand >= 0 && typeUsesQ);
     qCaption.setText (typeUsesQ ? "Q" : "Q (fixed)", juce::dontSendNotification);

@@ -14,13 +14,15 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include "Constants.h"
+
+using aa::tests::pi;
+using aa::tests::sampleRate;
 
 using namespace aa::dsp;
 
 namespace
 {
-    constexpr double pi         = 3.14159265358979323846;
-    constexpr double sampleRate = 48000.0;
 
     CompressorSettings makeSettings()
     {

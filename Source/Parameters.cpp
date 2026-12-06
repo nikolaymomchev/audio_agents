@@ -1,5 +1,7 @@
 #include "Parameters.h"
 
+#include "Format.h"
+
 #include "dsp/CompressorModule.h"
 #include "dsp/EqModule.h"
 
@@ -59,12 +61,7 @@ namespace
     //--- the dynamics processor -----------------------------------------------
     juce::String ratioToString (float value, int)
     {
-        // Below 1:1 the processor works upward, and the ratio is conventionally
-        // written the other way round: 0.5 is 1:2, not 0.5:1.
-        if (value < 1.0f && value > 0.0f)
-            return "1:" + juce::String (1.0f / value, 1.0f / value < 10.0f ? 1 : 0);
-
-        return juce::String (value, value < 10.0f ? 1 : 0) + ":1";
+        return formatRatio (value);
     }
 
     juce::String sidechainToString (float valueHz, int)
@@ -82,7 +79,7 @@ namespace
             useful compression range of 1.5:1 to 6:1 spread over the upper half
             rather than squeezed against the 20:1 end.
         */
-        juce::NormalisableRange<float> range { 0.1f, 20.0f, 0.01f };
+        juce::NormalisableRange<float> range { aa::dsp::dynamicsLimits::ratio[0], aa::dsp::dynamicsLimits::ratio[1] };
         range.setSkewForCentre (1.5f);
 
         return range;
@@ -158,7 +155,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compThresholdId, versionHint },
             "Comp Threshold",
-            juce::NormalisableRange<float> { -60.0f, 0.0f, 0.1f },
+            juce::NormalisableRange<float> { aa::dsp::dynamicsLimits::thresholdDb[0], aa::dsp::dynamicsLimits::thresholdDb[1], 0.1f },
             compDefaults.thresholdDb,
             juce::AudioParameterFloatAttributes().withLabel ("dB")));
 
@@ -173,28 +170,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compAttackId, versionHint },
             "Comp Attack",
-            timeRange (0.1f, 200.0f, 10.0f),
+            timeRange (aa::dsp::dynamicsLimits::attackMs[0], aa::dsp::dynamicsLimits::attackMs[1], 10.0f),
             compDefaults.attackMs,
             juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compReleaseId, versionHint },
             "Comp Release",
-            timeRange (5.0f, 2000.0f, 150.0f),
+            timeRange (aa::dsp::dynamicsLimits::releaseMs[0], aa::dsp::dynamicsLimits::releaseMs[1], 150.0f),
             compDefaults.releaseMs,
             juce::AudioParameterFloatAttributes().withLabel ("ms")));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compKneeId, versionHint },
             "Comp Knee",
-            juce::NormalisableRange<float> { 0.0f, 24.0f, 0.1f },
+            juce::NormalisableRange<float> { aa::dsp::dynamicsLimits::kneeDb[0], aa::dsp::dynamicsLimits::kneeDb[1], 0.1f },
             compDefaults.kneeDb,
             juce::AudioParameterFloatAttributes().withLabel ("dB")));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compMakeupId, versionHint },
             "Comp Makeup",
-            juce::NormalisableRange<float> { -12.0f, 24.0f, 0.1f },
+            juce::NormalisableRange<float> { aa::dsp::dynamicsLimits::makeupDb[0], aa::dsp::dynamicsLimits::makeupDb[1], 0.1f },
             compDefaults.makeupDb,
             juce::AudioParameterFloatAttributes().withLabel ("dB")));
 
@@ -203,7 +200,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compSidechainHpId, versionHint },
             "Comp Sidechain HP",
-            juce::NormalisableRange<float> { 0.0f, 500.0f, 1.0f },
+            juce::NormalisableRange<float> { 0.0f, aa::dsp::dynamicsLimits::sidechainHpHz[1], 1.0f },
             compDefaults.sidechainHpHz,
             juce::AudioParameterFloatAttributes()
                 .withLabel ("Hz")
@@ -223,7 +220,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compRangeId, versionHint },
             "Dyn Range",
-            juce::NormalisableRange<float> { 0.0f, 60.0f, 0.1f },
+            juce::NormalisableRange<float> { aa::dsp::dynamicsLimits::rangeDb[0], aa::dsp::dynamicsLimits::rangeDb[1], 0.1f },
             compDefaults.rangeDb,
             juce::AudioParameterFloatAttributes().withLabel ("dB")));
     }

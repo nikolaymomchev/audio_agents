@@ -74,32 +74,4 @@ void ApiKeyStore::set (Provider provider, const juce::String& key)
     file.saveIfNeeded();
 }
 
-bool ApiKeyStore::looksLikeAKey (Provider provider, const juce::String& key)
-{
-    const auto trimmed = key.trim();
-    const auto prefix  = juce::String (providerInfo (provider).keyPrefix);
-
-    // No known prefix means we have nothing to check against, so anything
-    // non-empty passes rather than blocking a provider we do not recognise.
-    if (prefix.isEmpty())
-        return trimmed.isNotEmpty();
-
-    return trimmed.startsWith (prefix) && trimmed.length() > prefix.length() + 10;
-}
-
-juce::String ApiKeyStore::consoleUrl (Provider provider)
-{
-    switch (provider)
-    {
-        case Provider::anthropic: return "https://console.anthropic.com/settings/keys";
-        case Provider::openAi:    return "https://platform.openai.com/api-keys";
-        case Provider::deepSeek:  return "https://platform.deepseek.com/api_keys";
-        case Provider::qwen:      return "https://dashscope.console.aliyun.com/apiKey";
-        case Provider::ollama:    return {};
-        case Provider::custom:    return {};
-    }
-
-    return {};
-}
-
 } // namespace aa::agent

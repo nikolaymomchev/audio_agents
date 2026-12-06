@@ -1,9 +1,9 @@
 /*
     Checks that the analyser's numbers mean what they claim to.
 
-    This matters more than it looks. In stage 3 these band levels get written
-    into the agent's prompt as statements about the audio — "8 kHz is sitting
-    9 dB below your 4 kHz". If the scaling is wrong, the agent reasons
+    This matters more than it looks. The offline analysis checked here is
+    written into the agent's prompt as statements about the audio - "8 kHz is
+    sitting 9 dB below your 4 kHz". If the scaling is wrong, the agent reasons
     confidently from false measurements and there is nothing downstream to
     catch it.
 */
@@ -19,13 +19,16 @@
 #include <cstdio>
 #include <string>
 #include <thread>
+#include "Constants.h"
+#include "Material.h"
+
+using aa::tests::pi;
+using aa::tests::sampleRate;
 
 using namespace aa::dsp;
 
 namespace
 {
-    constexpr double pi         = 3.14159265358979323846;
-    constexpr double sampleRate = 48000.0;
     constexpr int    blockSize  = 512;
 
     /** Level of the band that actually contains a frequency.
@@ -109,35 +112,16 @@ namespace
     juce::AudioBuffer<float> makeSteppedTone (double seconds, double sectionSeconds, float stepDb)
     {
         auto buffer = makeSine (1000.0, 0.5, seconds);
-
-        const auto sectionLength = static_cast<int> (sectionSeconds * sampleRate);
-
-        for (int start = 0; start < buffer.getNumSamples(); start += sectionLength)
-            if ((start / sectionLength) % 2 == 1)
-                buffer.applyGain (start, juce::jmin (sectionLength, buffer.getNumSamples() - start),
-                                  juce::Decibels::decibelsToGain (-stepDb));
-
+        aa::tests::material::stepSections (buffer, sampleRate, sectionSeconds, -stepDb);
         return buffer;
     }
 
-    /** The display band whose centre is closest to a frequency. */
-    int nearestBand (float frequency)
+    /** The report octave a frequency falls in: 31 Hz is 0, 1 kHz is 5. */
+    size_t nearestOctave (float frequency)
     {
-        int   nearest   = 0;
-        float bestError = 1.0e9f;
-
-        for (int band = 0; band < SpectrumAnalyser::numBands; ++band)
-        {
-            const auto error = std::abs (std::log2 (SpectrumAnalyser::getBandCentreHz (band) / frequency));
-
-            if (error < bestError)
-            {
-                bestError = error;
-                nearest   = band;
-            }
-        }
-
-        return nearest;
+        const auto octave = std::log2 (frequency / aa::dsp::WindowAnalysis::lowestOctaveHz);
+        return static_cast<size_t> (juce::jlimit (0, aa::dsp::WindowAnalysis::numOctaveBands - 1,
+                                                  static_cast<int> (std::floor (octave + 0.5f))));
     }
 
     /** Feed a steady sine and let the smoothing settle. */
@@ -359,9 +343,9 @@ int main()
                     "halving the amplitude drops the loudness by 6 dB");
 
         // The band pair: a steady tone's average and peak are the same thing.
-        const auto band = nearestBand (1000.0f);
+        const auto band = nearestOctave (1000.0f);
 
-        checkClose (analysis.peakDb[band] - analysis.averageDb[band], 0.0, 1.0,
+        checkClose (analysis.octavePeakDb[band] - analysis.octaveAverageDb[band], 0.0, 1.0,
                     "a steady tone's peak and average agree");
     }
 
@@ -549,9 +533,9 @@ int main()
         check (analysis.crestDb > 9.0, "and a hit-and-decay reads a wide crest");
 
         // Bursts are exactly the case one number per band cannot describe.
-        const auto band = nearestBand (200.0f);
+        const auto band = nearestOctave (200.0f);
 
-        check (analysis.peakDb[band] > analysis.averageDb[band] + 4.0f,
+        check (analysis.octavePeakDb[band] > analysis.octaveAverageDb[band] + 4.0f,
                "a band that only sounds in bursts peaks well above its average");
     }
     // --- Silence ----------------------------------------------------------
@@ -640,11 +624,7 @@ int main()
         analyser.prepare (sampleRate);
         feedSine (analyser, 1000.0, 0.5, 2.0);
 
-        // Ballistic, and only ever about the present: a sine of amplitude 0.5 sits
-        // at -6 dBFS peak and 3 dB below that in RMS.
-        checkClose (analyser.getPeakDb(), -6.02, 0.5, "the peak meter reads the tone's peak");
-        checkClose (analyser.getPeakDb() - analyser.getRmsDb(), 3.01, 0.5,
-                    "and sits 3 dB above the RMS meter, as a sine does");
+        check (analyser.hasSignal(), "a tone at -6 dBFS counts as signal");
     }
 
     return reportChecks();

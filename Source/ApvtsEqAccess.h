@@ -17,7 +17,7 @@ namespace aa
     The bridge between the agent's view of the EQ and the parameter tree.
 
     Everything above this line — the tools, the allocator, the loop — is written
-    against agent::EqAccess and knows nothing about JUCE parameters. Everything
+    against agent::PluginAccess and knows nothing about JUCE parameters. Everything
     below it is ordinary automation. That is the point: an agent move is the same
     kind of event as a mouse drag, so the host records it, the curve redraws from
     it, and undo works on it, without any of those three needing to know an agent
@@ -26,9 +26,7 @@ namespace aa
     Message thread only. The agent runs its loop there and parameter writes belong
     there; nothing here is safe to call from processBlock.
 */
-class ApvtsEqAccess final : public agent::EqAccess,
-                            public agent::DynamicsAccess,
-                            public agent::PluginAccess
+class ApvtsEqAccess final : public agent::PluginAccess
 {
 public:
     /** The capture buffer is the plugin's memory of what played: measuring reads
@@ -37,21 +35,18 @@ public:
     */
     ApvtsEqAccess (juce::AudioProcessorValueTreeState&, const dsp::CaptureBuffer&);
 
-    /** The three interfaces bundled for the tools and the agent loop. One object
-        implements all of them, so this is a convenience rather than a wiring
-        decision - but the tools only ever see the three seams, not this class.
+    /** The seam the tools and the agent loop are written against; this class is
+        its only implementation outside the tests.
     */
-    agent::ToolContext toolContext() noexcept { return { *this, *this, *this }; }
+    agent::PluginAccess& toolContext() noexcept { return *this; }
 
-    //--- agent::EqAccess ------------------------------------------------------
+    //--- agent::PluginAccess --------------------------------------------------
     agent::BandStates readBands() const override;
     void              writeBand (int index, const agent::BandState&) override;
 
-    //--- agent::DynamicsAccess ------------------------------------------------
     agent::DynamicsState readDynamics() const override;
     void                 writeDynamics (const agent::DynamicsState&) override;
 
-    //--- agent::PluginAccess --------------------------------------------------
     bool isBypassed() const override;
     void setBypassed (bool) override;
 
@@ -120,21 +115,6 @@ private:
 
     agent::AnalysisSnapshot measure (agent::MeasurePoint, int maxSamples) const;
 
-    /** What the processor did to the window, measured either side of it rather
-        than read off its own gain trace.
-    */
-    struct DynamicsPass
-    {
-        dsp::LoudnessDescriptors before;
-        dsp::LoudnessDescriptors after;
-
-        float deepestGainChangeDb = 0.0f;
-        float workingPercent      = 0.0f;
-    };
-
-
-    DynamicsPass runOfflineDynamics (double sampleRate) const;
-
     /** How much louder the chain as it stands makes the captured audio, measured
         rather than estimated. What applyAutoGain takes back out.
     */
@@ -154,8 +134,6 @@ private:
     */
     mutable juce::AudioBuffer<float> capturedAudio;
     mutable juce::AudioBuffer<float> filteredAudio;
-    mutable dsp::EqModule            offlineEq;
-    mutable dsp::CompressorModule    offlineDynamics;
 
     double analysisSeconds = dsp::CaptureBuffer::defaultSeconds;
 

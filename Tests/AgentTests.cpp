@@ -19,6 +19,7 @@
 #include "agent/Message.h"
 #include "agent/Tools.h"
 #include "agent/Vocabulary.h"
+#include "dsp/OfflineAnalysis.h"
 
 #include <array>
 #include <cmath>
@@ -156,11 +157,6 @@ namespace
         }
 
         return true;
-    }
-
-    bool isToolResultTurn (const Turn& turn)
-    {
-        return ! turn.content.empty() && turn.content.front().type == ContentBlock::Type::toolResult;
     }
 
     /** A fresh agent on the one provider that needs no key, so the loop can run
@@ -388,7 +384,7 @@ int main()
         const auto cut = BandAllocator::allocate (BandStates {}, deepCut);
         check (cut.wasClamped, "an absurd cut is clamped too");
         checkClose (cut.result.gainDb, -BandAllocator::maximumMoveDb, 0.01, "to minus the per-move ceiling");
-        check (BandAllocator::describe (cut).find ("clamped") != std::string::npos,
+        check (BandAllocator::describe (cut).contains ("clamped"),
                "and the description says so, so the model learns the limit");
 
         // A pass filter has no gain: whatever was asked for, the band carries none.
@@ -432,7 +428,7 @@ int main()
         })"), eq.context());
 
         check (! result.isError, "a two-move call succeeds");
-        check (result.changedParameters, "and reports that it changed something");
+        check (result.chipLabel.isNotEmpty(), "and reports that it changed something");
         checkEqual (enabledBandCount (eq.bands), 2, "two moves in one call land on two bands");
         checkEqual (eq.autoGainCalls, 1, "auto gain runs once for the whole call");
         checkEqual (static_cast<int> (eq.undoStack.size()), 1, "and one undo snapshot covers it");
@@ -504,11 +500,11 @@ int main()
 
         const auto read = executeTool ("get_current_settings", juce::var(), eq.context());
         check (! read.isError && read.content == settings, "get_current_settings returns that same text");
-        check (read.chipLabel.isEmpty() && ! read.changedParameters, "and reading is not a move");
+        check (read.chipLabel.isEmpty(), "and reading is not a move");
 
         // Undo, the success path.
         const auto undone = executeTool ("undo_last_move", juce::var(), eq.context());
-        check (! undone.isError && undone.changedParameters && undone.chipLabel == "undo",
+        check (! undone.isError && undone.chipLabel == "undo",
                "undoing a move is itself a move, with a chip");
         check (undone.content.startsWith ("Undone") && undone.content.contains ("flat"),
                "and reports the settings it left behind");
@@ -697,7 +693,7 @@ int main()
         const auto boxy = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":"boxy"})"), eq.context());
         check (! boxy.isError, "a known word is not an error");
         check (boxy.content.contains ("500 Hz and 1 kHz"), "and boxy answers with SAFE's range");
-        check (boxy.chipLabel.isEmpty() && ! boxy.changedParameters, "a lookup changes nothing");
+        check (boxy.chipLabel.isEmpty(), "a lookup changes nothing");
 
         const auto box = executeTool ("lookup_vocabulary", juce::JSON::parse (R"({"word":" BOX "})"), eq.context());
         check (box.content.startsWith ("boxy:"), "a synonym matches, whatever the case and spacing");
@@ -937,7 +933,7 @@ int main()
             R"({"acts_on": "quiet", "threshold_db": -40, "ratio": 10, "range_db": 20, "rationale": "shut the bleed"})"),
             eq.context());
 
-        check (! gate.isError && eq.dynamics.actsOnQuiet, "acts_on quiet points the processor below the threshold");
+        check (! gate.isError && eq.dynamics.actsOn == dsp::DynamicsTarget::quiet, "acts_on quiet points the processor below the threshold");
         checkClose (eq.dynamics.rangeDb, 20.0, 0.01, "and range_db is set");
         check (settingsLine (gate).contains ("Dynamics: gate, 10.0:1 below -40.0 dB"),
                "a steep ratio with a limited range is called a gate");
@@ -998,7 +994,7 @@ int main()
     {
         // The band centres and labels the model reads; the octave measurement
         // that fills them is exercised in SpectrumTests, against real audio.
-        checkClose (AnalysisSnapshot::bandCentreHz (5), 1000.0, 1.0, "report band 5 is the 1 kHz octave");
+        checkClose (aa::dsp::WindowAnalysis::lowestOctaveHz * 32.0f, 1000.0, 1.0, "report band 5 is the 1 kHz octave");
 
         // Labels: the unit is said once, and the top of the range is short.
         check (AnalysisSnapshot::bandLabel (0) == "31Hz", "the first band carries the unit");
@@ -1085,7 +1081,7 @@ int main()
         check (! output.isError, "get_analysis succeeds with no arguments");
         check (output.content.contains ("output"), "and defaults to what is leaving the plugin");
         check (output.content.contains ("-20"), "reading the captured audio through the chain");
-        check (output.chipLabel.isEmpty() && ! output.changedParameters,
+        check (output.chipLabel.isEmpty(),
                "measuring is not a move, so it leaves no chip");
 
         const auto input = executeTool ("get_analysis", juce::JSON::parse (R"({"where": "input"})"), eq.context());
@@ -1347,7 +1343,7 @@ int main()
         check (toolUse.ok, "a tool_use response parses");
         check (toolUse.wantsToolUse(), "and is recognised as wanting a tool");
         checkEqual (static_cast<int> (toolUse.content.size()), 2, "both blocks survive");
-        check (toolUse.plainText() == "Lifting the top.", "the text block is readable");
+        check (joinTextBlocks (toolUse.content) == "Lifting the top.", "the text block is readable");
         checkEqual (toolUse.cacheReadTokens, 1100, "cache hits are reported");
         check (toolUse.asAssistantTurn().role == Role::assistant, "it converts to an assistant turn");
 
@@ -1575,7 +1571,7 @@ int main()
 
         check (plain.ok && ! plain.wantsToolUse(), "finish_reason stop ends the turn");
         check (plain.stopReason == "end_turn", "and is renamed to the vocabulary we use");
-        check (plain.plainText() == "Done.", "the text comes out of choices[0].message");
+        check (joinTextBlocks (plain.content) == "Done.", "the text comes out of choices[0].message");
         checkEqual (plain.cacheReadTokens, 0, "no cache details means no cache reads");
 
         // Some servers label a turn "stop" and then emit tool calls anyway. Believe
@@ -1853,7 +1849,8 @@ int main()
         check (request.provider == Provider::ollama && request.model == "qwen2.5:7b",
                "the request carries the agent's provider and model");
         check (request.systemPrompt == systemPrompt(), "and the fixed system prompt");
-        check (request.tools.isArray() && request.tools.getArray()->size() == 8, "with every tool attached");
+        check (request.tools.isArray() && request.tools.getArray()->size() == toolDefinitions().getArray()->size(),
+               "with every tool attached");
         checkEqual (static_cast<int> (request.transcript.size()), 1, "the transcript sent is the one turn");
         check (request.transcript[0].content.size() == 2
                    && request.transcript[0].content[0].text.contains ("<current_settings>")
@@ -1946,7 +1943,7 @@ int main()
         const auto& transcript = agent.getTranscript();
         checkEqual (static_cast<int> (transcript.size()), 4, "user, assistant call, tool result, assistant reply");
         check (transcript[1].hasToolUse(), "the tool call is kept in the transcript");
-        check (isToolResultTurn (transcript[2]) && transcript[2].content[0].toolUseId == "toolu_1",
+        check ((transcript[2]).hasToolResult() && transcript[2].content[0].toolUseId == "toolu_1",
                "and answered by a result keyed to its id");
         check (! transcript[2].content[0].isError && transcript[2].content[0].chipLabel.contains ("air"),
                "that carries the chip the transcript draws");
@@ -1955,7 +1952,7 @@ int main()
         // The second request: history plus results, no context re-injected.
         const auto& second = model.requests[1];
         checkEqual (static_cast<int> (second.transcript.size()), 3, "the second request carries the call and its result");
-        check (isToolResultTurn (second.transcript[2]) && second.transcript[2].content.size() == 1,
+        check ((second.transcript[2]).hasToolResult() && second.transcript[2].content.size() == 1,
                "a tool-result turn is sent as is, with no context injected into it");
         check (second.tools.isArray(), "and the tools are still on offer");
 
@@ -1987,7 +1984,7 @@ int main()
 
         const auto& results = agent.getTranscript()[2];
 
-        check (isToolResultTurn (results) && results.content.size() == 3,
+        check ((results).hasToolResult() && results.content.size() == 3,
                "three parallel calls are answered in one user turn");
         check (results.content[0].toolUseId == "a" && results.content[1].toolUseId == "b"
                    && results.content[2].toolUseId == "c",
@@ -2100,7 +2097,7 @@ int main()
         auto& model = fixture.model;
         auto& eq    = fixture.eq;
 
-        constexpr int cap = 8;   // ChatAgent::maximumToolRounds, which is private
+        constexpr int cap = ChatAgent::maximumToolRounds;
 
         model.script = [] (const LlmRequest& request, int index)
         {
@@ -2137,7 +2134,7 @@ int main()
                "and the transcript ends on the model's reply");
 
         const auto& closing = transcript[transcript.size() - 2];
-        check (isToolResultTurn (closing) && closing.content[0].isError,
+        check ((closing).hasToolResult() && closing.content[0].isError,
                "the refused call is answered with an error result");
         check (closing.content[0].text.contains ("Stopped after 8 rounds")
                    && closing.content[0].text.contains ("Reply to the user now"),
@@ -2147,7 +2144,7 @@ int main()
         // The wrap-up transcript as the model saw it: legal, and ending on the
         // instruction rather than on an unanswered call.
         const auto& wrapUp = model.requests.back().transcript;
-        check (everyToolCallIsAnswered (wrapUp) && isToolResultTurn (wrapUp.back()),
+        check (everyToolCallIsAnswered (wrapUp) && (wrapUp.back()).hasToolResult(),
                "the wrap-up request ends on the closing results");
 
         // A reopened project gets the same legal transcript, with the cap flag
@@ -2181,10 +2178,27 @@ int main()
         check (agent.lastError().contains ("withdrawn"), "and says what happened");
         checkEqual (static_cast<int> (model.requests.size()), 10, "nothing further is sent");
         check (everyToolCallIsAnswered (agent.getTranscript()), "yet the transcript is still legal");
-        check (isToolResultTurn (agent.getTranscript().back())
+        check (agent.getTranscript().back().hasToolResult()
                    && agent.getTranscript().back().content[0].text.contains ("no tools are available"),
                "with the last call closed by a result that says so");
         check (agent.wasStoppedAtRoundCap(), "and the cap is still on record");
+    }
+
+    //--- The rate card ---------------------------------------------------------
+    {
+        // The row the plugin ships with: claude-sonnet-5 at 2 USD in, 10 USD out
+        // per million. It was 3/15 for a while, Sonnet 4.6's rate.
+        const auto sonnet = ChatAgent::listPrice (Provider::anthropic, "claude-sonnet-5", false);
+        check (sonnet.known && sonnet.inputPerMTok == 2.0 && sonnet.outputPerMTok == 10.0,
+               "claude-sonnet-5 is priced at 2/10 per million");
+
+        const auto haiku = ChatAgent::listPrice (Provider::anthropic, "claude-haiku-5-5", false);
+        check (haiku.known && haiku.inputPerMTok == 0.1 && haiku.outputPerMTok == 0.5, "claude-haiku-5-5 at 0.1/0.5");
+
+        check (! ChatAgent::listPrice (Provider::custom, "anything", false).known,
+               "a provider without a rate card is unknown, not free");
+        check (ChatAgent::listPrice (Provider::ollama, "qwen2.5:7b", false).inputPerMTok == 0.0,
+               "and a local model is free");
     }
 
     //--- The loop: cost on a provider without a rate card ---------------------

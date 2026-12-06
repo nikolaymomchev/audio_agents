@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -25,19 +26,12 @@ namespace aa::dsp
 */
 struct WindowAnalysis
 {
-    static constexpr int numBands = SpectrumAnalyser::numBands;
-
-    /** Per band, across the window: the average level and the loudest single
-        frame. The pair is what says "the low end swings" without sending four
-        separate tables to say it.
-    */
-    std::array<float, numBands> averageDb {};
-    std::array<float, numBands> peakDb    {};
-
-    /** The ten octave bands the agent is actually told about, 31 Hz to 16 kHz.
+    /** The ten octave bands the agent is told about, 31 Hz to 16 kHz: per
+        band, the average level across the window and the loudest single frame.
+        The pair is what says "the low end swings" without a second table.
 
         Measured straight from the FFT bins rather than folded down from the
-        48 display bands above. Folding cannot work at the bottom: a display band
+        display's 48 bands. Folding cannot work at the bottom: a display band
         down there is narrower than a bin is wide, so several of them contain no
         bin at all and sit at the floor, and an octave averaged over them reads
         far below what is playing - at 96 kHz the 63 Hz octave came out empty for
@@ -46,7 +40,7 @@ struct WindowAnalysis
         claims to be.
     */
     static constexpr int   numOctaveBands = 10;
-    static constexpr float lowestOctaveHz = 31.25f;   // mirrors AnalysisSnapshot::bandCentreHz
+    static constexpr float lowestOctaveHz = 31.25f;
 
     std::array<float, numOctaveBands> octaveAverageDb {};
     std::array<float, numOctaveBands> octavePeakDb    {};
@@ -58,7 +52,7 @@ struct WindowAnalysis
         the whole window rather than a 3 s sub-window - so it is the loudness of
         the take, ungated.
     */
-    float loudnessLufs = -70.0f;
+    float loudnessLufs = silenceLufs;
 
     /** Fast-envelope crossings per second: dense on a drum loop, near zero on a
         sustained pad. A description of texture, not of instrument.
@@ -115,7 +109,7 @@ struct WindowAnalysis
 struct LoudnessDescriptors
 {
     float peakDbFs      = -100.0f;
-    float loudnessLufs  = -70.0f;
+    float loudnessLufs  = WindowAnalysis::silenceLufs;
     float plrDb         = 0.0f;
     float psrDb         = 0.0f;
 
@@ -151,6 +145,11 @@ struct LoudnessDescriptors
     of the dynamics processor - to say what the processing did.
 */
 LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>&, double sampleRate);
+
+/** Sums to mono the same way the display's analyser does, so every measurement
+    here and in the battery describes the same signal.
+*/
+std::vector<float> toMono (const juce::AudioBuffer<float>&);
 
 /** Analyses a captured window. `buffer` is expected to hold one or two channels
     of the audio as it played.

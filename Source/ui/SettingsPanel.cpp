@@ -6,13 +6,6 @@ using namespace aa::agent;
 
 namespace
 {
-    void styleCaption (juce::Label& label, const juce::String& text)
-    {
-        label.setText (text, juce::dontSendNotification);
-        label.setColour (juce::Label::textColourId, theme::label);
-        label.setJustificationType (juce::Justification::centredLeft);
-    }
-
     void styleField (juce::TextEditor& field)
     {
         field.setColour (juce::TextEditor::backgroundColourId, theme::field);
@@ -38,11 +31,11 @@ SettingsPanel::SettingsPanel (ChatAgent& agentToUse, aa::ApvtsEqAccess& eqAccess
     };
     addAndMakeVisible (closeButton);
 
-    styleCaption (providerCaption,    "Provider");
-    styleCaption (modelCaption,       "Model");
-    styleCaption (baseUrlCaption,     "Endpoint");
-    styleCaption (keyCaption,         "API key");
-    styleCaption (descriptionCaption, "What's on this track?");
+    theme::styleCaption (providerCaption,    "Provider");
+    theme::styleCaption (modelCaption,       "Model");
+    theme::styleCaption (baseUrlCaption,     "Endpoint");
+    theme::styleCaption (keyCaption,         "API key");
+    theme::styleCaption (descriptionCaption, "What's on this track?");
 
     addAndMakeVisible (providerCaption);
     addAndMakeVisible (modelCaption);
@@ -163,7 +156,7 @@ void SettingsPanel::applyProviderAffordances()
     const auto  provider = agent.getProvider();
     const auto& info     = providerInfo (provider);
 
-    const auto url = aa::agent::ApiKeyStore::consoleUrl (provider);
+    const juce::String url = aa::agent::providerInfo (provider).consoleUrl;
 
     getKeyLink.setVisible (url.isNotEmpty());
 

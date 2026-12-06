@@ -38,7 +38,7 @@ public:
         failed          ///< see lastError()
     };
 
-    explicit ChatAgent (ToolContext);
+    explicit ChatAgent (PluginAccess&);
     ~ChatAgent() override;
 
     //--- the conversation -----------------------------------------------------
@@ -106,6 +106,19 @@ public:
 
     Usage getUsage() const noexcept { return usage; }
 
+    /** List price per million tokens for a model on a provider, or known=false
+        where we carry no rate card. Public so a test can pin a row: a wrong
+        number here is what the user budgets against.
+    */
+    struct Pricing
+    {
+        double inputPerMTok  = 5.0;
+        double outputPerMTok = 25.0;
+        bool   known         = true;
+    };
+
+    static Pricing listPrice (Provider, const juce::String& model, bool fastMode);
+
     //--- how hard the last turn worked ----------------------------------------
     /** Rounds of tool calls the last turn used. One round is one request, however
         many tools it called in parallel.
@@ -127,6 +140,18 @@ public:
     void      fromState (const juce::var&);
 
     //--- exposed for tests ----------------------------------------------------
+    /** Enough rounds for "look at the settings, make a move, measure it, adjust,
+        say something", and not enough to spin. How eight was arrived at, and
+        why reaching it is not an error, is in CLAUDE.md under the round cap.
+
+        Reaching the cap is no longer an error. It is not a fault to run out of
+        budget for iterating, and the moves made along the way are already in the
+        parameter tree, so the turn ends with one more request that has no tools
+        attached - see requestWrapUp. The number only decides how much searching is
+        paid for before the model is made to answer.
+    */
+    static constexpr int maximumToolRounds = 8;
+
     /** Where a built request goes. Left unset it is the HTTP client; a test
         installs a scripted one so the loop - send, tool_use, execute,
         tool_result, repeat - can be driven offline, which it otherwise cannot be
@@ -157,38 +182,13 @@ private:
     */
     void closeUnansweredToolCalls (const Response& response, const juce::String& reason);
 
-    /** Enough rounds for "look at the settings, make a move, measure it, adjust,
-        say something", and not enough to spin.
-
-        Four was chosen for the EQ, where a move either lands or does not. A
-        dynamics move invites one more pass - set it, measure what it did, back
-        off - and STAGE4 asked for the number to be checked rather than assumed.
-        It was checked: at four, "really squash it" ran out of rounds on two runs
-        in three, in the middle of a perfectly sensible set-measure-adjust
-        sequence. Six left room for that, and eight is deliberate headroom on top -
-        the cost of a round the model does not need is nothing, since it only
-        spends what it asks for, while the cost of one it does need is a
-        half-finished move.
-
-        A dynamics move now hands back its own output measurement (see
-        executeAdjustDynamics), so the set-then-check pattern that was eating this
-        budget costs one round rather than two. Eight is therefore roomier than the
-        number alone suggests.
-
-        Reaching the cap is no longer an error. It is not a fault to run out of
-        budget for iterating, and the moves made along the way are already in the
-        parameter tree, so the turn ends with one more request that has no tools
-        attached - see requestWrapUp. The number only decides how much searching is
-        paid for before the model is made to answer.
-    */
-    static constexpr int maximumToolRounds = 8;
 
     /** Sends the transcript back with no tools attached, so the model has nothing
         left to do but write the reply. Used when the round cap is reached.
     */
     void requestWrapUp (const Response& response);
 
-    ToolContext tools;
+    PluginAccess& tools;
     ApiKeyStore keyStore;
     LlmClient   client;
     Transport   transport;

@@ -113,10 +113,7 @@ int main (int argc, char* argv[])
 
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
-    juce::StringArray args;
-
-    for (int i = 1; i < argc; ++i)
-        args.add (juce::String::fromUTF8 (argv[i]));
+    const auto args = aa::tests::arguments (argc, argv);
 
     if (args.isEmpty() || args.contains ("--help") || args.contains ("-h"))
     {
@@ -162,12 +159,7 @@ int main (int argc, char* argv[])
     if (const auto baseUrl = argumentValue (args, "--base-url"); baseUrl.isNotEmpty())
         agent.setBaseUrl (baseUrl);
 
-    if (const auto key = argumentValue (args, "--key"); key.isNotEmpty())
-    {
-        agent.keys().set (provider, key);
-        std::printf ("Saved a key for %s to the shared key store.\n\n",
-                     providerInfo (provider).displayName);
-    }
+    aa::tests::saveKeyIfGiven (args, provider);
 
     LlmRequest endpointProbe;
     endpointProbe.provider = provider;
@@ -207,8 +199,7 @@ int main (int argc, char* argv[])
     //--- a real turn ----------------------------------------------------------
     if (! agent.isReady())
     {
-        std::printf ("No key for %s. Pass --key, or set one in the plugin's settings.\n",
-                     providerInfo (provider).displayName);
+        std::printf ("%s\n", aa::tests::noKeyMessage (provider).toRawUTF8());
         return 1;
     }
 

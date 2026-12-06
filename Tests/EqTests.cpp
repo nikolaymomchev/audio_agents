@@ -18,11 +18,13 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "Constants.h"
+
+using aa::tests::pi;
+using aa::tests::sampleRate;
 
 namespace
 {
-    constexpr double sampleRate = 48000.0;
-    constexpr double pi         = 3.14159265358979323846;
 
     /** Runs a sine through the module and returns its gain in dB, measured in
         quadrature so the phase the filter adds does not matter.

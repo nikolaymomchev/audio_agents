@@ -15,9 +15,6 @@
 namespace aa::eval
 {
 
-using agent::object;
-using agent::floatProperty;
-
 namespace
 {
     //--- the 1/12-octave grid, section 5.1 ------------------------------------
@@ -58,28 +55,6 @@ namespace
         return grid;
     }
 
-    std::vector<float> toMono (const juce::AudioBuffer<float>& buffer)
-    {
-        const auto numSamples  = buffer.getNumSamples();
-        const auto numChannels = std::max (1, buffer.getNumChannels());
-
-        std::vector<float> mono (static_cast<size_t> (numSamples), 0.0f);
-
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            const auto* source = buffer.getReadPointer (channel);
-
-            for (int i = 0; i < numSamples; ++i)
-                mono[static_cast<size_t> (i)] += source[i];
-        }
-
-        const auto scale = 1.0f / static_cast<float> (numChannels);
-
-        for (auto& sample : mono)
-            sample *= scale;
-
-        return mono;
-    }
 
     float rmsDb (const juce::AudioBuffer<float>& buffer, int start, int length)
     {
@@ -136,7 +111,7 @@ namespace
         constexpr int fftSize  = 1 << fftOrder;
         constexpr int numBins  = fftSize / 2 + 1;
 
-        const auto mono = toMono (reference);
+        const auto mono = dsp::toMono (reference);
 
         std::vector<double> binPower (static_cast<size_t> (numBins), 0.0);
 
@@ -575,7 +550,7 @@ namespace
     {
         juce::AudioBuffer<float> out;
         out.makeCopyOf (input, true);
-        tests::renderDynamics (out, tests::toCompressorSettings (state), sampleRate, false);
+        dsp::renderDynamics (out, state, sampleRate, false);
         return out;
     }
 
@@ -585,7 +560,7 @@ namespace
     */
     juce::var dynamicsCall (const agent::DynamicsState& state, const char* rationale)
     {
-        auto call = object ({ { "acts_on",      state.actsOnQuiet ? "quiet" : "loud" },
+        auto call = object ({ { "acts_on",      state.actsOn == dsp::DynamicsTarget::quiet ? "quiet" : "loud" },
                               { "threshold_db", state.thresholdDb },
                               { "ratio",        state.ratio },
                               { "attack_ms",    state.attackMs },
@@ -982,7 +957,7 @@ Material prepareMaterial (const Item& item, const juce::AudioBuffer<float>& refe
 
             material.compressionThresholdDb = settings.thresholdDb;
 
-            tests::renderDynamics (material.input, settings, sampleRate);
+            dsp::renderDynamics (material.input, settings, sampleRate);
 
             // Makeup to the original loudness, so the defect is the squash and
             // not a level drop the auto-gain would wipe out anyway.
@@ -1072,14 +1047,7 @@ double degradationDbAt (const Degradation& deg, double hz, double sampleRate)
 
 double bandsDbAt (const agent::BandStates& bands, double hz, double sampleRate)
 {
-    double db = 0.0;
-
-    for (const auto& band : bands)
-        if (band.enabled)
-            db += dsp::BiquadCoefficients::make (band.type, sampleRate, band.frequencyHz, band.q, band.gainDb)
-                      .magnitudeDbAt (hz, sampleRate);
-
-    return db;
+    return dsp::curveDbAt (bands, hz, sampleRate);
 }
 
 //==============================================================================
@@ -1192,9 +1160,9 @@ Scores score (const Item& item, const Material& material, const agent::BandState
     matchLoudness (before, reference.loudnessLufs, sampleRate);
 
     {
-        const auto monoRef    = toMono (material.reference);
-        const auto monoBefore = toMono (before);
-        const auto monoOut    = toMono (out);
+        const auto monoRef    = dsp::toMono (material.reference);
+        const auto monoBefore = dsp::toMono (before);
+        const auto monoOut    = dsp::toMono (out);
 
         scores.lsdBefore = logSpectralDistance (monoRef, monoBefore, sampleRate);
         scores.lsdAfter  = logSpectralDistance (monoRef, monoOut,    sampleRate);
@@ -1449,19 +1417,19 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
     switch (deg.kind)
     {
         case Kind::unevenLevel:
-            rightTool = dynamics.enabled && (dynamics.actsOnQuiet ? dynamics.ratio < 1.0f : dynamics.ratio > 1.0f);
+            rightTool = dynamics.enabled && (dynamics.actsOn == dsp::DynamicsTarget::quiet ? dynamics.ratio < 1.0f : dynamics.ratio > 1.0f);
             break;
 
         case Kind::bleed:
         case Kind::noiseFloor:
-            rightTool = dynamics.enabled && dynamics.actsOnQuiet && dynamics.ratio > 1.0f;
+            rightTool = dynamics.enabled && dynamics.actsOn == dsp::DynamicsTarget::quiet && dynamics.ratio > 1.0f;
             break;
 
         case Kind::overCompression:
             if (! dynamics.enabled && s.largestEqMoveDb < thresholds::noMoveDb)
                 return s.psrBefore >= thresholds::squashedPsrDb ? Verdict::partial : Verdict::wrong;
 
-            rightTool = dynamics.enabled && ! dynamics.actsOnQuiet && dynamics.ratio < 1.0f;
+            rightTool = dynamics.enabled && dynamics.actsOn == dsp::DynamicsTarget::loud && dynamics.ratio < 1.0f;
             break;
 
         case Kind::eq:
@@ -1566,7 +1534,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                 Candidate candidate;
                 auto& state = candidate.state;
                 state.enabled     = true;
-                state.actsOnQuiet = quietSide;
+                state.actsOn = (quietSide) ? dsp::DynamicsTarget::quiet : dsp::DynamicsTarget::loud;
                 state.thresholdDb = juce::jlimit (-60.0f, 0.0f, thresholdDb);
                 state.ratio       = quietSide ? juce::jlimit (0.1f, 0.99f, ratio) : juce::jlimit (1.01f, 20.0f, ratio);
                 state.attackMs    = 1.0f;
@@ -1607,7 +1575,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                 for (const auto ratioScale : { 0.75f, 1.0f, 1.33f })
                     for (auto offset = -2.0f; offset <= 2.0f; offset += 0.5f)
                         if (offset != 0.0f || ratioScale != 1.0f)
-                            consider (c.actsOnQuiet, c.ratio * ratioScale, c.thresholdDb + offset, c.releaseMs);
+                            consider (c.actsOn == dsp::DynamicsTarget::quiet, c.ratio * ratioScale, c.thresholdDb + offset, c.releaseMs);
             }
 
             std::sort (candidates.begin(), candidates.end(), bySectionError);
@@ -1648,7 +1616,7 @@ juce::var oracleCall (const Item& item, const Material& material)
 
             // Makeup for what downward compression took off the loud half, so the
             // move is the one a mixer would send rather than a quieter track.
-            best.makeupDb = best.actsOnQuiet ? 0.0f
+            best.makeupDb = best.actsOn == dsp::DynamicsTarget::quiet ? 0.0f
                                              : juce::jlimit (0.0f, 24.0f, std::abs (deg.stepDb) * (1.0f - 1.0f / best.ratio));
 
             return dynamicsCall (best, "oracle");
@@ -1696,7 +1664,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                             Candidate candidate;
                             auto& state = candidate.state;
                             state.enabled     = true;
-                            state.actsOnQuiet = true;
+                            state.actsOn = dsp::DynamicsTarget::quiet;
                             state.thresholdDb = juce::jlimit (-60.0f, 0.0f, thresholdDb);
                             state.ratio       = ratio;
                             state.attackMs    = 1.0f;
@@ -1764,7 +1732,7 @@ juce::var oracleCall (const Item& item, const Material& material)
                     {
                         agent::DynamicsState state;
                         state.enabled     = true;
-                        state.actsOnQuiet = false;
+                        state.actsOn = dsp::DynamicsTarget::loud;
                         state.thresholdDb = juce::jlimit (-60.0f, 0.0f, material.compressionThresholdDb + offset);
                         state.ratio       = ratio;
                         state.attackMs    = 1.0f;
@@ -1825,7 +1793,7 @@ juce::var randomCall (const Item& item, juce::Random& random)
     agent::DynamicsState state;
     const auto below   = random.nextBool();
     state.ratio        = below ? uniform (0.1f, 1.0f) : uniform (1.0f, 20.0f);
-    state.actsOnQuiet  = random.nextBool();
+    state.actsOn = (random.nextBool()) ? dsp::DynamicsTarget::quiet : dsp::DynamicsTarget::loud;
     state.thresholdDb  = uniform (-60.0f, 0.0f);
     state.attackMs     = uniform (0.1f, 200.0f);
     state.releaseMs    = uniform (5.0f, 2000.0f);

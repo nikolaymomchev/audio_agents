@@ -14,19 +14,14 @@ namespace
         Cache reads are 0.1x the input rate and cache writes 1.25x, which is the
         five-minute TTL we get by not asking for the one-hour one.
     */
-    struct Pricing
-    {
-        double inputPerMTok  = 5.0;
-        double outputPerMTok = 25.0;
-
-        /** False when we are guessing rather than quoting. */
-        bool   known         = true;
-    };
+    using Pricing = ChatAgent::Pricing;
 
     constexpr double cacheReadMultiplier  = 0.1;
     constexpr double cacheWriteMultiplier = 1.25;
+}
 
-    Pricing pricingFor (Provider provider, const juce::String& model, bool fastMode)
+ChatAgent::Pricing ChatAgent::listPrice (Provider provider, const juce::String& model, bool fastMode)
+{
     {
         /*
             Rates are only carried for providers whose published prices we actually
@@ -49,27 +44,27 @@ namespace
         if (model == "claude-opus-5")
             return fastMode ? Pricing { 10.0, 50.0 } : Pricing { 5.0, 25.0 };
 
-        if (model == "claude-sonnet-5")  return { 3.0,  15.0 };
-        if (model == "claude-haiku-4-5") return { 1.0,   5.0 };
+        if (model == "claude-opus-5-5")
+            return fastMode ? Pricing { 8.0, 40.0 } : Pricing { 4.0, 20.0 };
+
+        // List prices from platform.claude.com/docs/en/about-claude/pricing. Sonnet 5
+        // sat here at 3/15 for a while, which is Sonnet 4.6's rate; the evaluation
+        // proposal had the right number and the code did not.
+        if (model == "claude-sonnet-5-5") return { 2.0,  10.0 };
+        if (model == "claude-sonnet-5")   return { 2.0,  10.0 };
+        if (model == "claude-sonnet-4-6") return { 3.0,  15.0 };
+        if (model == "claude-haiku-5-5")  return { 0.1,   0.5 };
+        if (model == "claude-haiku-4-5")  return { 1.0,   5.0 };
 
         // Unknown Anthropic model: assume Opus 5 rates rather than report zero, so
         // an unfamiliar id shows a plausible cost instead of a free lunch.
         return {};
     }
-
-    bool isToolResultTurn (const Turn& turn)
-    {
-        for (const auto& block : turn.content)
-            if (block.type == ContentBlock::Type::toolResult)
-                return true;
-
-        return false;
-    }
 }
 
 //==============================================================================
-ChatAgent::ChatAgent (ToolContext toolContext)
-    : tools (toolContext)
+ChatAgent::ChatAgent (PluginAccess& access)
+    : tools (access)
 {
 }
 
@@ -176,7 +171,7 @@ void ChatAgent::runTurn()
 
     if (! keyStore.isUsable (provider))
     {
-        const auto where = ApiKeyStore::consoleUrl (provider);
+        const juce::String where = info.consoleUrl;
 
         fail (juce::String ("No API key set for ") + info.displayName + ". Add one in settings"
                   + (where.isNotEmpty() ? " - get a key at " + where : juce::String())
@@ -245,7 +240,7 @@ Transcript ChatAgent::buildMessages() const
         if (turn->role != Role::user)
             continue;
 
-        if (! isToolResultTurn (*turn))
+        if (! turn->hasToolResult())
         {
             const auto context = turnContext (tools, trackDescription);
 
@@ -268,18 +263,6 @@ void ChatAgent::handleResponse (Response response)
     }
 
     accumulate (response);
-
-    /*
-        A refusal arrives as HTTP 200 with nothing usable in content. We send
-        fallbacks: "default", so the server has already re-run this on a fallback
-        model — reaching here means that declined too, and the honest thing is to
-        say so rather than show an empty reply.
-    */
-    if (response.stopReason == "refusal")
-    {
-        fail ("The model declined to answer that.");
-        return;
-    }
 
     transcript.push_back (response.asAssistantTurn());
 
@@ -359,7 +342,7 @@ void ChatAgent::accumulate (const Response& response)
     // Price the turn against whichever model actually answered: an Anthropic
     // server-side fallback can change it mid-call, and billing follows the model
     // that did the work.
-    const auto pricing = pricingFor (provider,
+    const auto pricing = listPrice (provider,
                                      response.model.isNotEmpty() ? response.model : model,
                                      fastMode);
 

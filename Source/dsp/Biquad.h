@@ -70,8 +70,13 @@ enum class BandType
     forgotten silently.
 
     No JUCE here on purpose - the agent layer includes this header and sees only
-    juce_core, and BandAllocator is built into targets that link no audio module.
+    juce_core.
 */
+
+/** The Q a band starts with and a bell falls back to: Butterworth, which is
+    flat where a shelf has no Q to speak of.
+*/
+constexpr float defaultQ = 0.707f;
 
 /** As the tool schema writes it: "low_shelf". */
 constexpr const char* bandTypeSchemaName (BandType type) noexcept
@@ -278,22 +283,6 @@ struct BiquadCoefficients
                           1.0 + alpha / A,
                           -2.0 * cosw0,
                           1.0 - alpha / A);
-    }
-
-    static BiquadCoefficients lowShelfRbj (double sampleRate, double f0, double q, double gainDb)
-    {
-        const auto w0     = omega (sampleRate, f0);
-        const auto cosw0  = std::cos (w0);
-        const auto alpha  = std::sin (w0) / (2.0 * clampQ (q));
-        const auto A      = dbToA (gainDb);
-        const auto twoSqA = 2.0 * std::sqrt (A) * alpha;
-
-        return normalise (      A * ((A + 1.0) - (A - 1.0) * cosw0 + twoSqA),
-                          2.0 * A * ((A - 1.0) - (A + 1.0) * cosw0),
-                                A * ((A + 1.0) - (A - 1.0) * cosw0 - twoSqA),
-                                    (A + 1.0) + (A - 1.0) * cosw0 + twoSqA,
-                          -2.0 *    ((A - 1.0) + (A + 1.0) * cosw0),
-                                    (A + 1.0) + (A - 1.0) * cosw0 - twoSqA);
     }
 
     static BiquadCoefficients highShelfRbj (double sampleRate, double f0, double q, double gainDb)
@@ -511,8 +500,6 @@ public:
     {
         coefficients = newCoefficients;
     }
-
-    const BiquadCoefficients& getCoefficients() const noexcept { return coefficients; }
 
     void reset() noexcept { s1 = 0.0; s2 = 0.0; }
 

@@ -225,20 +225,8 @@ will use for nearly everything. Options, in order of preference:
 
 ## 6. Recommendation
 
-1. Add matched bell coefficients to `BiquadCoefficients`, calibrated with `Q_pole = Q · A`.
-   Keep the RBJ functions alongside them so `Tests/BiquadTests.cpp` can assert the new
-   design agrees with the old one at low frequencies and beats it at high ones.
-2. Add the matched high shelf, and decide the shelf-Q question — recommendation is option 1,
-   drop shelf Q.
-3. Leave low shelf, high pass, low pass and notch on RBJ. They are already exact where it
-   matters.
-4. Extend `BiquadTests.cpp` with the width-in-octaves check. That is the assertion that
-   would have caught this: every existing test checks gain *at* the corner, and gain at the
-   corner was never wrong.
-5. Correct the SVF rationale in `DESIGN.md` §4.2 and `STAGE1.md` step 2.
-
-Steps 1–3 are contained: `Biquad.h` gains two factory functions, `EqModule` and the curve
-display are untouched because they only ever call `make()` and `magnitudeAt()`.
+Superseded: what was recommended here was implemented, with the deviations recorded in
+section 9 and in `Source/dsp/Biquad.h`.
 
 ## 7. Reproducing the measurements
 
@@ -415,19 +403,7 @@ across the whole axis, which is what makes it safe to hand the model a vocabular
 
 ### 8.8 Verdict, restated
 
-A cascade of biquads remains the right engine for this EQ, and the reasons are the ones a
-*visual* EQ cares about: the drawn curve is exact and free (a closed-form magnitude per
-band, summed in dB), the node sits on the curve to eleven decimal places, per-band curves
-and the summed curve come from the same objects the audio thread runs, and the whole thing
-costs under 0.1 % of a core. No alternative structure improves any of that. What needs
-replacing is the coefficient *formulas*, and only for the bell and the high shelf.
-
-Order of work, unchanged from §6 and now with the shelf question decided: matched bell with
-`Q_pole = Q · A` first (it is the biggest error and the one the agent's flagship "more air"
-request lands on), matched high shelf with shelf Q dropped from the UI second, low shelf
-optional, and a width-in-octaves assertion added to `BiquadTests.cpp` — that is the test
-that would have caught this, since every existing test checks gain *at* the corner and gain
-at the corner was never wrong.
+Superseded by section 9, which records what was implemented.
 
 ### 8.9 Reproducing the second pass
 

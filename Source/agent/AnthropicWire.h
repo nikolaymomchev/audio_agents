@@ -15,9 +15,6 @@ namespace aa::agent
     these functions know the difference.
 */
 
-/** One turn as the `messages` array wants it. */
-juce::var toAnthropicMessages (const Turn&);
-
 /** The whole transcript as the `messages` array. */
 juce::var toAnthropicMessages (const Transcript&);
 

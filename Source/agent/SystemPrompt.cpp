@@ -12,7 +12,7 @@ juce::String systemPrompt()
         of the whole product. Without it the same phrase yields 1 dB one day and 5 dB
         the next, the user stops being able to predict what a sentence will do, and
         the plugin becomes a slot machine. The exact numbers are a starting point to
-        be adjusted by ear — see STAGE2.md step 7.
+        be adjusted by ear.
 
         The word table is generated from the vocabulary's core entries rather than
         written here, so the prompt and the user's file cannot say different things.
@@ -132,7 +132,7 @@ Do not list the parameters back. Do not thank the user. Do not ask whether they 
 If a request is ambiguous in a way that changes the move, ask instead of guessing. If it is ambiguous in a way that does not, pick the sensible reading and go.)";
 }
 
-juce::String turnContext (const ToolContext& tools, const juce::String& trackDescription)
+juce::String turnContext (PluginAccess& tools, const juce::String& trackDescription)
 {
     juce::String context;
 
@@ -157,8 +157,8 @@ juce::String turnContext (const ToolContext& tools, const juce::String& trackDes
     const auto point = MeasurePoint::output;
 
     context << "<analysis>\n"
-            << describeAnalysis (tools.plugin.measureAnalysis (point),
-                                 measurementLabel (point, tools.dynamics.readDynamics().enabled))
+            << describeAnalysis (tools.measureAnalysis (point),
+                                 measurementLabel (point, tools.readDynamics().enabled))
             << "\n</analysis>\n";
 
     if (trackDescription.isNotEmpty())

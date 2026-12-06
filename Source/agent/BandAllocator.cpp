@@ -1,5 +1,7 @@
 #include "BandAllocator.h"
 
+#include "../Format.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -7,39 +9,29 @@
 namespace aa::agent
 {
 
-namespace
-{
-    std::string formatHz (float hz)
-    {
-        char buffer[32];
-
-        if (hz >= 1000.0f)
-            std::snprintf (buffer, sizeof (buffer), "%.1f kHz", hz / 1000.0f);
-        else
-            std::snprintf (buffer, sizeof (buffer), "%.0f Hz", hz);
-
-        return buffer;
-    }
-
-    std::string formatDb (float db)
-    {
-        char buffer[32];
-        std::snprintf (buffer, sizeof (buffer), "%+.1f dB", db);
-        return buffer;
-    }
-}
-
 //==============================================================================
-const std::array<float, dsp::EqModule::numBands>& BandAllocator::defaultFrequencies()
+int BandAllocator::nearestFreeBand (const BandStates& bands, float frequencyHz)
 {
-    // Mirrors EqModule::defaultLayout(). Kept as plain floats so this file stays
-    // free of JUCE and of the parameter tree.
-    static const std::array<float, dsp::EqModule::numBands> frequencies
-    {
-        30.0f, 100.0f, 250.0f, 800.0f, 2500.0f, 6000.0f, 10000.0f, 18000.0f
-    };
+    const auto defaults = dsp::EqModule::defaultLayout();
 
-    return frequencies;
+    int   best         = -1;
+    float bestDistance = 1.0e9f;
+
+    for (int i = 0; i < dsp::EqModule::numBands; ++i)
+    {
+        if (bands[static_cast<size_t> (i)].enabled)
+            continue;
+
+        const auto distance = octaveDistance (defaults[static_cast<size_t> (i)].frequencyHz, frequencyHz);
+
+        if (distance < bestDistance)
+        {
+            bestDistance = distance;
+            best         = i;
+        }
+    }
+
+    return best;
 }
 
 float BandAllocator::octaveDistance (float a, float b)
@@ -100,25 +92,8 @@ Allocation BandAllocator::allocate (const BandStates& bands, const MoveRequest& 
     }
 
     //--------------------------------------------------------------------------
-    // 2. Claim the free slot whose home frequency is nearest, measured in octaves
-    //    so "nearest" means nearest by ear rather than by hertz.
-    int   bestFree         = -1;
-    float bestFreeDistance = 1.0e9f;
-
-    for (int i = 0; i < dsp::EqModule::numBands; ++i)
-    {
-        if (bands[static_cast<size_t> (i)].enabled)
-            continue;
-
-        const auto distance = octaveDistance (defaultFrequencies()[static_cast<size_t> (i)],
-                                              request.frequencyHz);
-
-        if (distance < bestFreeDistance)
-        {
-            bestFreeDistance = distance;
-            bestFree         = i;
-        }
-    }
+    // 2. Claim the free slot whose home frequency is nearest.
+    const auto bestFree = nearestFreeBand (bands, request.frequencyHz);
 
     if (bestFree >= 0)
     {
@@ -178,32 +153,32 @@ Allocation BandAllocator::allocate (const BandStates& bands, const MoveRequest& 
 }
 
 //==============================================================================
-std::string BandAllocator::describe (const Allocation& allocation)
+juce::String BandAllocator::describe (const Allocation& allocation)
 {
     if (allocation.isRefusal())
         return "No band available: all eight are in use and none is spare. "
                "Undo a previous move or ask the user which band to replace.";
 
     const auto& band  = allocation.result;
-    const auto  label = std::string (dsp::bandTypeName (band.type)) + " at " + formatHz (band.frequencyHz);
+    const auto  label = juce::String (dsp::bandTypeName (band.type)) + " at " + formatHz (band.frequencyHz);
 
-    std::string text;
+    juce::String text;
 
     switch (allocation.outcome)
     {
         case Allocation::Outcome::folded:
-            text = "Folded into band " + std::to_string (allocation.band + 1)
+            text = "Folded into band " + juce::String (allocation.band + 1)
                  + ", which was already working that region: " + label
                  + " now at " + formatDb (band.gainDb) + ".";
             break;
 
         case Allocation::Outcome::claimed:
-            text = "Band " + std::to_string (allocation.band + 1) + ": " + label
+            text = "Band " + juce::String (allocation.band + 1) + ": " + label
                  + " " + formatDb (band.gainDb) + ".";
             break;
 
         case Allocation::Outcome::reused:
-            text = "Reused band " + std::to_string (allocation.band + 1)
+            text = "Reused band " + juce::String (allocation.band + 1)
                  + ", which was doing nothing: " + label + " " + formatDb (band.gainDb) + ".";
             break;
 

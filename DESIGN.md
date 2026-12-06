@@ -5,7 +5,7 @@ compressor). The user loads it on any track, describes what they want in plain l
 "a bit more room at the top", "tighten this up" — and the chat agent adjusts the effect
 parameters to match.
 
-Status: design only. Nothing implemented yet.
+Status: the product shape and the reasons for it. What the code does today is in CLAUDE.md; the tool schemas are in `Source/agent/Tools.cpp`.
 
 ---
 
@@ -90,7 +90,7 @@ resolve it:
 └──────────────────────────────────────────────┴─────────────────────┘
 ```
 
-Chat panel ~350 px, collapsible via the `⌄` so the plugin can be a plain EQ when the user
+Chat panel about 320 px, collapsible via the `⌄` so the plugin can be a plain EQ when the user
 doesn't want to talk. Window resizable.
 
 **The tab is a view, not a mode.** If the agent touches the compressor while the EQ is on
@@ -154,10 +154,13 @@ JUCE 8 + CMake, `juce_add_plugin`, VST3 on Windows first. AU needs a Mac; CLAP i
 one-liner via `clap-juce-extensions`. Mono and stereo channel configurations both
 supported, since the plugin is meant to go anywhere.
 
-**Effects are modules in a chain from day one.** An `EffectModule` interface
-(`prepare` / `process` / `reset` / `getParameters` / `describeState`), with the processor
-owning a `std::vector<std::unique_ptr<EffectModule>>`. Stage 1 ships with one entry in
-that vector; adding the compressor is then a new file rather than a refactor.
+**Two concrete modules in a fixed order, not a polymorphic chain.** The processor owns
+an `EqModule` and a `CompressorModule` directly, each with its own cached parameter
+struct. An `EffectModule` interface with a vector of modules was planned and deliberately
+not built: two modules in a fixed order need no dynamic dispatch, and the part that
+differs between modules is the parameter caching, which the abstraction would have had
+to generalise for nothing. A third effect or a reorderable chain is the point at which it
+pays for itself.
 
 Parameters live in an `AudioProcessorValueTreeState`. Agent moves are
 `setValueNotifyingHost()` on the message thread — this is what makes the DAW record
@@ -185,9 +188,10 @@ Knobs are not dropped, though — a numeric strip for the selected band sits und
 curve, so exact values can be typed. Drag for feel, type for precision, and the same strip
 is where the agent's moves are shown numerically.
 
-**Bands:** high-pass (12/24 dB/oct), low shelf, 4 bells, high shelf, low-pass.
-Per band: enabled, frequency (20 Hz–20 kHz, log), gain (±18 dB), Q (0.1–10), type. Q
-applies to bells, pass filters and notches; shelves have a fixed slope.
+**Bands:** eight slots, each of any type - bell, low shelf, high shelf, high-pass,
+low-pass, notch - laid out by default as high-pass, low shelf, four bells, high shelf,
+low-pass. Per band: enabled, frequency (20 Hz–20 kHz, log), gain (±18 dB), Q (0.1–10),
+type. Q applies to bells, pass filters and notches; shelves have a fixed slope.
 
 **Interaction details:** drag a node for frequency + gain; scroll on a node for Q (a
 no-op on shelves);
@@ -235,11 +239,13 @@ the agent stacking four overlapping bells on the same frequency.
 it is louder; without level matching, the A/B is dishonest and the product generates false
 positives.
 
-### 4.3 Module: compressor (stage 4)
+### 4.3 Module: dynamics
 
-Threshold, ratio, attack, release, knee, makeup, sidechain high-pass, optional lookahead.
-Log-domain feedforward detector with program-dependent release. View: transfer curve plus
-gain reduction meter.
+One processor that is a compressor, an expander, a gate, an upward compressor or an upward
+expander depending on which side of the threshold it acts on and whether the ratio is above
+or below 1:1. Threshold, ratio, attack, release, knee, makeup, sidechain high-pass, acts-on,
+range and enabled; no lookahead. Log-domain feedforward detector with a program-dependent
+release. View: transfer curve with a draggable knee point, plus a gain reduction meter.
 
 The compressor is arguably a *better* fit for this product than the EQ: its parameter
 interactions are unintuitive to users but very well described in text, which is exactly
@@ -247,80 +253,55 @@ the kind of knowledge the model has and the user does not.
 
 ### 4.4 Analysis ("what we tell the model about the sound")
 
-Captured audio → 2048-point FFT (Hann, 50% overlap) → magnitudes folded into ~12–24
-log-spaced bands → exponential moving average over ~3 s plus peak hold. Alongside:
-crest factor, short-term loudness, and a rough transient density (fast envelope crossings
-per second).
+The plugin keeps the last ten seconds of pre-EQ audio in a capture buffer, written
+whenever audio is actually flowing. Everything the model is told is measured from that
+window on demand: ten octave bands from 31 Hz to 16 kHz, each with an average and a peak
+across the window, plus crest factor, loudness, PSR, loudness range and a transient
+density. The current EQ curve and dynamics settings are run over the same audio offline,
+so a measurement can be taken at the input, before the dynamics processor or at the
+output, and "did that move help?" is answerable without replaying anything.
 
-Measured both **pre-** and **post-chain**, so the agent can see what its last move
-actually did. The same data drives the on-screen spectrum.
-
-Serialized into the request as a compact table, roughly 100 tokens:
+Serialized into the request as one table, roughly 100 tokens:
 
 ```
-Spectrum (dB FS, 3s avg): 31Hz -34 | 63 -28 | 125 -22 | 250 -17 | 500 -20 |
-1k -22 | 2k -24 | 4k -26 | 8k -31 | 16k -38
-Crest 12.4 dB   Short-term LUFS -14.2   Transients 4.2/s
+Analysis (output, post-EQ, 20 s, playing now)
+Spectrum dB FS, avg/peak: 31Hz -49/-42 | 63 -41/-27 | 125 -20/-5 | 250 -13/1 | ...
+Crest 22.1 dB | Loudness -21.2 LUFS | PSR 15.9 dB | Transients 3.2/s | Range 4.0 LU
 ```
 
-A spectrogram rendered to PNG and sent as an image block is a supported alternative worth
-testing later; it is slower and costs more tokens, and is unlikely to beat a
-well-chosen numeric table here.
+The on-screen spectrum is a separate streaming analyser with the same scaling, so a level
+drawn and a level reported mean the same thing.
 
 ### 4.5 The agent
 
-No SDK — **there is no official Anthropic C++ SDK**. We call
-`POST https://api.anthropic.com/v1/messages` directly over HTTPS via `juce::URL` +
-`WebInputStream` (HTTPS is built in: WinHTTP on Windows, NSURLSession on macOS), with
-JSON via `juce::JSON` or nlohmann/json. libcurl is the fallback if we need finer control.
+No SDK - **there is no official Anthropic C++ SDK**. The plugin posts to the Messages
+API, or to an OpenAI-compatible endpoint, over `juce::URL` + `WebInputStream` (HTTPS is
+built in: WinHTTP on Windows, NSURLSession on macOS), with `juce::JSON`. Providers:
+Anthropic, OpenAI, DeepSeek, Qwen, a local Ollama and a custom endpoint; the default model
+is `claude-sonnet-5` at low effort, and both are user settings because the user pays for
+inference.
 
-The "agent" is a loop we own, about 200 lines:
+The "agent" is a loop we own (`agent/ChatAgent`):
 
 ```
-send(messages, tools) → response contains a tool_use block
-                      → execute it in C++ (move parameters)
-                      → append tool_result, send again
-                      → repeat until stop_reason == "end_turn"
+send(messages, tools) -> response contains a tool_use block
+                      -> execute it in C++ (move parameters)
+                      -> append tool_result, send again
+                      -> repeat until stop_reason is not "tool_use"
 ```
 
-**Model:** `claude-opus-5`, with `output_config: {effort: "low"}` and adaptive thinking to
-keep chat turns quick. Exposed as a user setting — Haiku 4.5 is the cheap tier, and fast
-mode (`speed: "fast"` + beta `fast-mode-2026-02-01`) is available if latency is still a
-problem. Since the user pays for inference, the choice is theirs.
+It iterates, with a budget of eight rounds. Running out is not an error: the moves are
+already applied by then, so the loop withdraws the tools and asks for the reply.
 
-**Streaming:** not in v1. A non-streaming request with a spinner is acceptable at 1–3 s.
-Add SSE later via libcurl if the wait feels bad.
+**Streaming:** not in v1. A non-streaming request with a spinner is acceptable at 1-3 s.
 
 ## 5. Tool interface
 
 The model never sees raw parameters. `band3_freq = 8471` is a bad interface; musical
 regions are a good one. Region → band is resolved by the allocator in §4.2.
 
-```json
-{
-  "name": "adjust_eq",
-  "description": "Apply EQ moves. Gains are ADDITIVE to the current curve. Prefer named regions over raw Hz unless the user names a frequency.",
-  "strict": true,
-  "input_schema": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": ["moves", "rationale"],
-    "properties": {
-      "moves": { "type": "array", "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["region", "shape", "gain_db"],
-        "properties": {
-          "region":    { "enum": ["sub","low","mud","body","low_mid","mid","presence","brilliance","air"] },
-          "center_hz": { "type": "number", "minimum": 20, "maximum": 20000 },
-          "shape":     { "enum": ["bell","low_shelf","high_shelf","high_pass","low_pass"] },
-          "gain_db":   { "type": "number", "minimum": -12, "maximum": 12 },
-          "q":         { "type": "number", "minimum": 0.3, "maximum": 8 }
-        }}},
-      "rationale": { "type": "string", "description": "One sentence, shown to the user" }
-    }
-  }
-}
-```
+The schemas are in `Source/agent/Tools.cpp` (`toolDefinitions()`), with the ranges in
+the descriptions because strict schemas do not accept `minimum` / `maximum`.
 
 `strict: true` (requiring `additionalProperties: false` and `required`) guarantees the
 input validates exactly — worth it when the JSON drives filter coefficients.
@@ -349,8 +330,12 @@ a bit / some / a little more    → 1.5–2.5 dB
 noticeably / clearly            → 2.5–4 dB
 a lot / way more                → 4–6 dB
 Default Q 0.7 for tonal shaping, 1.4 corrective, 3+ only for a named problem
-frequency. Prefer cuts to boosts. Never exceed 6 dB in a single move.
+frequency. Prefer cuts to boosts. Never exceed 6 dB on words alone, 8 dB when
+the measurement shows the problem is that big.
 ```
+
+The prompt itself is `Source/agent/SystemPrompt.cpp`; the word table it carries is
+generated from `audio_agents.vocabulary.json`.
 
 **Prompt caching.** Request render order is `tools` → `system` → `messages`. The tool
 schemas and system prompt are fixed, so they form a stable cacheable prefix — put a
@@ -364,18 +349,11 @@ invalidates the cache on every turn. Verify with `usage.cache_read_input_tokens`
 
 ## 7. API key handling
 
-**Bring your own key.** The user supplies their own Anthropic API key; the plugin calls
-the API directly with it. No key is embedded in the binary, and there is no hosted proxy,
-no accounts, and no subscription infrastructure.
-
-- Stored in a local config file (`juce::PropertiesFile` in user app-data): set once,
-  applies to every project.
-- **Never** written into plugin session state. `getStateInformation` output is saved into
-  the DAW project file, and project files get shared with collaborators.
-- First run must handle "no key yet" gracefully: the chat says so and links to
-  `console.anthropic.com`.
-- Because the user pays for inference, show token usage and a running cost estimate.
-  Prompt caching is therefore a user-facing feature, not just an optimization.
+**Bring your own key.** The user supplies their own key for whichever provider they pick;
+the plugin calls the provider directly with it. No key is embedded in the binary, and there
+is no hosted proxy, no accounts, and no subscription infrastructure. Where the key is
+stored, and why it never enters session state, is in CLAUDE.md. Because the user pays for
+inference, the plugin shows token usage and a running cost estimate.
 
 ## 8. Trust surface
 
@@ -393,28 +371,16 @@ no accounts, and no subscription infrastructure.
 - Real-time parameter riding. A chat turn takes 1–3 s; this is not an automation tool.
 - Analyzing a whole song or reading audio files. Only streaming audio, only this track.
 - Freehand curve drawing.
-- Offline / local inference.
 
-## 10. Staging
-
-1. **EQ module, no chat.** Loads in a DAW; draggable nodes over a live spectrum; numeric
-   strip; parameters automate; state saves. Most of the *plugin* risk lives here.
-2. **Chat + tool calls, no analysis.** The model sees only current settings and the track
-   description. Proves the semantic layer, the band allocator, and the magnitude
-   calibration.
-3. **Add analysis.** Capture-on-playback, injected snapshot, `get_analysis` tool.
-4. **Compressor module + tabs.**
-
-Each stage is independently usable.
-
-## 11. Open questions
+## 10. Open questions
 
 - **One-shot or iterating?** *Answered: iterating, with a budget.* A dynamics move is
   worth a set → measure → back off pass in a way an EQ move is not, and the telemetry
   exists precisely so the model can check itself. The cost is bounded rather than trusted:
-  `ChatAgent::maximumToolRounds` pays for six rounds of searching, and running out ends the
+  `ChatAgent::maximumToolRounds` pays for eight rounds of searching, and running out ends the
   turn by withdrawing the tools and asking for the reply — not by failing it, since the
   moves are already applied by then. So the loop converges because it is made to stop, not
   because it was going to.
-- **Does the calibration actually feel right?** Unanswerable on paper — needs stage 2 and
-  a lot of listening.
+- **Does the calibration actually feel right?** Unanswerable on paper. The restore battery
+  (EVAL_PROPOSAL.md, results in README.md) measures direction, size and repeatability; it
+  does not listen, and nothing here has.

@@ -14,7 +14,9 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
+#include "agent/ApiKeyStore.h"
 #include "agent/ChatAgent.h"
+#include "agent/Provider.h"
 
 namespace aa::tests
 {
@@ -29,6 +31,39 @@ inline juce::String argumentValue (const juce::StringArray& args, const juce::St
         return args[index + 1];
 
     return fallback;
+}
+
+/** argv as a StringArray, without the program name. */
+inline juce::StringArray arguments (int argc, char* argv[])
+{
+    juce::StringArray args;
+
+    for (int i = 1; i < argc; ++i)
+        args.add (juce::String::fromUTF8 (argv[i]));
+
+    return args;
+}
+
+/** `--key <key>` saves a key for the provider to the shared store, which the
+    plugin then also uses. Says so when it did.
+*/
+inline void saveKeyIfGiven (const juce::StringArray& args, agent::Provider provider)
+{
+    const auto index = args.indexOf ("--key");
+
+    if (index >= 0 && index + 1 < args.size())
+    {
+        agent::ApiKeyStore store;
+        store.set (provider, args[index + 1]);
+        std::printf ("Saved a key for %s to the shared key store.\n\n", agent::providerInfo (provider).displayName);
+    }
+}
+
+/** The one line a probe prints when it cannot run: no key for the provider. */
+inline juce::String noKeyMessage (agent::Provider provider)
+{
+    return juce::String ("No key for ") + agent::providerInfo (provider).displayName
+         + ". Pass --key, or set one in the plugin's settings.";
 }
 
 /** Every value of a repeatable flag, in order. */

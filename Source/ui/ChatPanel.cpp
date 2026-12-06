@@ -1,11 +1,10 @@
 #include "ChatPanel.h"
 
+#include <map>
+
 #include "../dsp/CaptureBuffer.h"
 
 using namespace aa::ui;
-
-#include <map>
-
 using namespace aa::agent;
 
 namespace

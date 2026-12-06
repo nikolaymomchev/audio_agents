@@ -49,35 +49,33 @@ namespace
                                 : floorDb;
     }
 
-    /** Sums to mono the same way the display's analyser does, so the two are
-        describing the same signal.
-    */
-    std::vector<float> toMono (const juce::AudioBuffer<float>& buffer)
-    {
-        const auto numSamples  = buffer.getNumSamples();
-        const auto numChannels = std::max (1, buffer.getNumChannels());
-
-        std::vector<float> mono (static_cast<size_t> (numSamples), 0.0f);
-
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        {
-            const auto* source = buffer.getReadPointer (channel);
-
-            for (int i = 0; i < numSamples; ++i)
-                mono[static_cast<size_t> (i)] += source[i];
-        }
-
-        const auto scale = 1.0f / static_cast<float> (numChannels);
-
-        for (auto& sample : mono)
-            sample *= scale;
-
-        return mono;
-    }
 
 }
 
 //==============================================================================
+std::vector<float> toMono (const juce::AudioBuffer<float>& buffer)
+{
+    const auto numSamples  = buffer.getNumSamples();
+    const auto numChannels = std::max (1, buffer.getNumChannels());
+
+    std::vector<float> mono (static_cast<size_t> (numSamples), 0.0f);
+
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+    {
+        const auto* source = buffer.getReadPointer (channel);
+
+        for (int i = 0; i < numSamples; ++i)
+            mono[static_cast<size_t> (i)] += source[i];
+    }
+
+    const auto scale = 1.0f / static_cast<float> (numChannels);
+
+    for (auto& sample : mono)
+        sample *= scale;
+
+    return mono;
+}
+
 LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>& buffer, double sampleRate)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -235,7 +233,7 @@ LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>& buffer, dou
     std::vector<float> gated;
 
     for (const auto loudness : blockLoudness)
-        if (loudness > -70.0f)
+        if (loudness > WindowAnalysis::silenceLufs)
             gated.push_back (loudness);
 
     if (gated.size() >= 6)
@@ -287,9 +285,6 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
     juce::ScopedNoDenormals noDenormals;
 
     WindowAnalysis analysis;
-
-    analysis.averageDb.fill (SpectrumAnalyser::floorDb);
-    analysis.peakDb   .fill (SpectrumAnalyser::floorDb);
 
     const auto numSamples = buffer.getNumSamples();
 
@@ -405,33 +400,9 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
         juce::dsp::WindowingFunction<float> window { static_cast<size_t> (fftSize),
                                                      juce::dsp::WindowingFunction<float>::hann };
 
-        // The same geometric band edges the display uses, so a level measured
-        // here and a level drawn there mean the same thing. The bins underneath
-        // them are finer than the display's, which only makes the same bands
-        // better resolved.
-        std::vector<int> binToBand (static_cast<size_t> (numBins), -1);
-
-        const auto logMin = std::log (SpectrumAnalyser::minFrequency);
-        const auto logMax = std::log (SpectrumAnalyser::maxFrequency);
-
-        for (int bin = 1; bin < numBins; ++bin)
-        {
-            const auto frequency = static_cast<float> (bin * sampleRate / fftSize);
-
-            if (frequency < SpectrumAnalyser::minFrequency || frequency > SpectrumAnalyser::maxFrequency)
-                continue;
-
-            const auto proportion = (std::log (frequency) - logMin) / (logMax - logMin);
-
-            binToBand[static_cast<size_t> (bin)] =
-                juce::jlimit (0, WindowAnalysis::numBands - 1,
-                              static_cast<int> (proportion * WindowAnalysis::numBands));
-        }
-
         // The octave map is built from the bands' own edges - half an octave
-        // either side of the centre - rather than by rounding a bin into the
-        // nearest display band. A bin belongs to the octave it falls in, and an
-        // octave that holds bins can never read as silence.
+        // either side of the centre. A bin belongs to the octave it falls in,
+        // and an octave that holds bins can never read as silence.
         std::vector<int> binToOctave (static_cast<size_t> (numBins), -1);
 
         for (int bin = 1; bin < numBins; ++bin)
@@ -446,14 +417,9 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
 
         std::vector<float> fftData (static_cast<size_t> (fftSize) * 2, 0.0f);
 
-        std::array<double, WindowAnalysis::numBands> bandPower {};
-        std::array<float,  WindowAnalysis::numBands> bandPeak  {};
-
         std::array<double, WindowAnalysis::numOctaveBands> octavePower {};
         std::array<double, WindowAnalysis::numOctaveBands> octavePeak  {};
 
-        bandPower.fill (0.0);
-        bandPeak .fill (0.0f);
         octavePower.fill (0.0);
         octavePeak .fill (0.0);
 
@@ -470,22 +436,15 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
             window.multiplyWithWindowingTable (fftData.data(), static_cast<size_t> (fftSize));
             fft.performFrequencyOnlyForwardTransform (fftData.data());
 
-            std::array<float,  WindowAnalysis::numBands>       peakMagnitude {};
-            std::array<double, WindowAnalysis::numOctaveBands> framePower    {};
+            std::array<double, WindowAnalysis::numOctaveBands> framePower {};
 
             for (int bin = 1; bin < numBins; ++bin)
             {
                 const auto magnitude = fftData[static_cast<size_t> (bin)];
 
-                if (const auto band = binToBand[static_cast<size_t> (bin)]; band >= 0)
-                    peakMagnitude[static_cast<size_t> (band)] =
-                        std::max (peakMagnitude[static_cast<size_t> (band)], magnitude);
-
-                // The display band takes the loudest bin in it; the octave takes
-                // all of them. A peak says how tall the tallest thing in the band
-                // is, which is what a curve should draw, but an octave the model
-                // is asked to reason about is a quantity of energy, and one bin
-                // out of a hundred is not it.
+                // The octave takes every bin in it, not the loudest: an octave
+                // the model is asked to reason about is a quantity of energy,
+                // and one bin out of a hundred is not it.
                 if (const auto octave = binToOctave[static_cast<size_t> (bin)]; octave >= 0)
                     framePower[static_cast<size_t> (octave)] +=
                         static_cast<double> (magnitude) * magnitude;
@@ -508,31 +467,11 @@ WindowAnalysis analyseWindow (const juce::AudioBuffer<float>& buffer, double sam
                 }
             }
 
-            for (int band = 0; band < WindowAnalysis::numBands; ++band)
-            {
-                const auto magnitude = peakMagnitude[static_cast<size_t> (band)]
-                                         * magnitudeScale / static_cast<float> (fftSize);
-
-                bandPower[static_cast<size_t> (band)] += static_cast<double> (magnitude) * magnitude;
-                bandPeak [static_cast<size_t> (band)] = std::max (bandPeak[static_cast<size_t> (band)], magnitude);
-            }
-
             ++frames;
         }
 
         if (frames == 0)
             return analysis;
-
-        for (int band = 0; band < WindowAnalysis::numBands; ++band)
-        {
-            analysis.averageDb[static_cast<size_t> (band)] =
-                toDecibels (bandPower[static_cast<size_t> (band)] / frames, SpectrumAnalyser::floorDb);
-
-            analysis.peakDb[static_cast<size_t> (band)] =
-                toDecibels (static_cast<double> (bandPeak[static_cast<size_t> (band)])
-                                * bandPeak[static_cast<size_t> (band)],
-                            SpectrumAnalyser::floorDb);
-        }
 
         for (int octave = 0; octave < WindowAnalysis::numOctaveBands; ++octave)
         {

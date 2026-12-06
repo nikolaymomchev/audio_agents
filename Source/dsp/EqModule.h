@@ -15,7 +15,7 @@ struct BandSettings
     BandType type        = BandType::bell;
     float    frequencyHz = 1000.0f;
     float    gainDb      = 0.0f;
-    float    q           = 0.707f;
+    float    q           = defaultQ;
 };
 
 //==============================================================================
@@ -55,7 +55,20 @@ public:
     /** The default eight-slot layout: everything disabled, so the plugin is
         inaudible until the user (or the agent) touches something.
     */
-    static std::array<BandSettings, numBands> defaultLayout();
+    /** In the header so the agent layer, which links no DSP, can read the slots'
+        home frequencies from the one table rather than a mirror of it.
+    */
+    static std::array<BandSettings, numBands> defaultLayout()
+    {
+        return { BandSettings { false, BandType::highPass,     30.0f, 0.0f, defaultQ },
+                 BandSettings { false, BandType::lowShelf,    100.0f, 0.0f, defaultQ },
+                 BandSettings { false, BandType::bell,        250.0f, 0.0f, 1.0f   },
+                 BandSettings { false, BandType::bell,        800.0f, 0.0f, 1.0f   },
+                 BandSettings { false, BandType::bell,       2500.0f, 0.0f, 1.0f   },
+                 BandSettings { false, BandType::bell,       6000.0f, 0.0f, 1.0f   },
+                 BandSettings { false, BandType::highShelf, 10000.0f, 0.0f, defaultQ },
+                 BandSettings { false, BandType::lowPass,   18000.0f, 0.0f, defaultQ } };
+    }
 
 private:
     struct BandState

@@ -13,16 +13,7 @@ AudioAgentsProcessor::AudioAgentsProcessor()
     for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
         bandParameters[static_cast<size_t> (band)].cache (apvts, band);
 
-    compressorParameters.enabled     = apvts.getRawParameterValue (aa::params::compEnabledId);
-    compressorParameters.threshold   = apvts.getRawParameterValue (aa::params::compThresholdId);
-    compressorParameters.ratio       = apvts.getRawParameterValue (aa::params::compRatioId);
-    compressorParameters.attack      = apvts.getRawParameterValue (aa::params::compAttackId);
-    compressorParameters.release     = apvts.getRawParameterValue (aa::params::compReleaseId);
-    compressorParameters.knee        = apvts.getRawParameterValue (aa::params::compKneeId);
-    compressorParameters.makeup      = apvts.getRawParameterValue (aa::params::compMakeupId);
-    compressorParameters.sidechainHp = apvts.getRawParameterValue (aa::params::compSidechainHpId);
-    compressorParameters.actsOn      = apvts.getRawParameterValue (aa::params::compActsOnId);
-    compressorParameters.range       = apvts.getRawParameterValue (aa::params::compRangeId);
+    compressorParameters.cache (apvts);
 
     outputTrimParameter = apvts.getRawParameterValue (aa::params::outputTrimId);
     bypassParameter     = apvts.getRawParameterValue (aa::params::bypassId);
@@ -163,18 +154,7 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             dryBuffer.copyFrom (channel, 0, buffer, channel, 0, numSamples);
 
     for (int band = 0; band < aa::dsp::EqModule::numBands; ++band)
-    {
-        const auto& cached = bandParameters[static_cast<size_t> (band)];
-
-        aa::dsp::BandSettings settings;
-        settings.enabled     = cached.enabled->load() > 0.5f;
-        settings.type        = aa::params::bandTypeFromValue (cached.type->load());
-        settings.frequencyHz = cached.frequency->load();
-        settings.gainDb      = cached.gain->load();
-        settings.q           = cached.q->load();
-
-        eq.setBand (band, settings);
-    }
+        eq.setBand (band, bandParameters[static_cast<size_t> (band)].read());
 
     eq.process (buffer);
 
@@ -187,25 +167,8 @@ void AudioAgentsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         two things in a known sequence. The sidechain high-pass covers the usual
         reason anyone reaches for the other order.
     */
-    {
-        aa::dsp::CompressorSettings settings;
-        settings.enabled       = compressorParameters.enabled->load() > 0.5f;
-        settings.thresholdDb   = compressorParameters.threshold->load();
-        settings.ratio         = compressorParameters.ratio->load();
-        settings.attackMs      = compressorParameters.attack->load();
-        settings.releaseMs     = compressorParameters.release->load();
-        settings.kneeDb        = compressorParameters.knee->load();
-        settings.makeupDb      = compressorParameters.makeup->load();
-        settings.sidechainHpHz = compressorParameters.sidechainHp->load();
-        settings.rangeDb       = compressorParameters.range->load();
-
-        // A choice parameter reads back as its index.
-        settings.actsOn        = compressorParameters.actsOn->load() > 0.5f ? aa::dsp::DynamicsTarget::quiet
-                                                                            : aa::dsp::DynamicsTarget::loud;
-
-        compressor.setSettings (settings);
-        compressor.process (buffer);
-    }
+    compressor.setSettings (compressorParameters.read());
+    compressor.process (buffer);
 
     const auto startGain  = currentOutputGain;
     const auto targetGain = juce::Decibels::decibelsToGain (outputTrimParameter->load());

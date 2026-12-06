@@ -7,11 +7,6 @@ namespace aa::agent
 
 namespace
 {
-    /** The lowest report band. Every other one is an octave above the last, which
-        lands the top of the range on 16 kHz.
-    */
-    constexpr float lowestBandHz = 31.25f;
-
     float decibelsToPower (float decibels)
     {
         return std::pow (10.0f, decibels * 0.1f);
@@ -55,11 +50,6 @@ namespace
 }
 
 //==============================================================================
-float AnalysisSnapshot::bandCentreHz (int index)
-{
-    return lowestBandHz * std::pow (2.0f, static_cast<float> (index));
-}
-
 juce::String AnalysisSnapshot::bandLabel (int index)
 {
     /*

@@ -71,11 +71,6 @@ public:
 
     void prepare (double sampleRate, double seconds = maximumSeconds);
 
-    /** Throws away what is held. Used when capture restarts after a gap, so two
-        different takes never end up spliced together in one window.
-    */
-    void clear();
-
     //--- audio thread ---------------------------------------------------------
     /** Appends a block. Stores nothing while capture is off - which is what keeps
         a stopped transport from overwriting the take with silence - but always
@@ -117,6 +112,9 @@ public:
     double getSampleRate() const noexcept { return sampleRate; }
 
 private:
+    /** Throws away what is held, from prepare(). */
+    void clear();
+
     juce::AudioBuffer<float> ring;
 
     /** Held by prepare() and by read(), and by nothing on the audio thread.

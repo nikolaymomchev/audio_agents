@@ -1,50 +1,100 @@
 # audio_agents
 
-A JUCE audio plugin (VST3 + Standalone): a parametric EQ you can talk to. The user says
-"a bit more room at the top" and the EQ moves. Windows/MSVC is the working platform.
+A JUCE audio plugin (VST3 + Standalone): an EQ and compressor you talk to. The user says
+"cut the mud" and the EQ moves. A language model reads a measurement of the audio and
+changes the parameters through tool calls; it cannot hear.
 
-Read `DESIGN.md` for the product shape, `STAGE1.md` / `STAGE2.md` / `STAGE3.md` / `STAGE4.md` for the
-staged plan, and `EQ_FILTER_RESEARCH.md` for the filter maths.
+Read `DESIGN.md` for the product shape, `EQ_FILTER_RESEARCH.md` for the filter maths, and
+`EVAL_PROPOSAL.md` for how the agent is measured. README.md carries the current numbers.
+The staged plan the code grew through is in the git log.
 
-## Build and test
+## Build and deploy
+
+Windows/MSVC is the developed platform; macOS builds with the Command Line Tools.
 
 ```
-cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake -B build -G "Visual Studio 17 2022" -A x64        # Windows
 cmake --build build --config Debug --target AudioAgents_All
 ctest --test-dir build -C Debug
+
+cmake -B build -DCMAKE_BUILD_TYPE=Release                # macOS
+cmake --build build -j8
+ctest --test-dir build
 ```
 
-Targets: `AudioAgents_All` (VST3 + Standalone), `BiquadTests`, `EqTests`, `SpectrumTests`,
-`CompressorTests`, `AgentTests`, `RestoreTests`, `ChatProbe`, `CalibrationProbe`,
-`ClipDescribe`, `RestoreProbe`. The VST3 auto-installs to
-`%LOCALAPPDATA%\Programs\Common\VST3` on build — the JUCE default is `Program Files` and
-needs elevation, so `CMakeLists.txt` overrides it.
+The VST3 is copied on build to `%LOCALAPPDATA%\Programs\Common\VST3` on Windows (the
+JUCE default is `Program Files`, which needs elevation) and to `~/Library/Audio/Plug-Ins/VST3`
+on macOS; `-DAUDIO_AGENTS_VST3_COPY_DIR=...` points it elsewhere. The standalone is at
+`build/AudioAgents_artefacts/<config>/Standalone/`. Installing a built artifact means
+copying it, not rebuilding it. The API key lives in the settings panel, stored in
+`%APPDATA%\audio_agents\audio_agents.settings`, never in plugin state.
 
 **Debug builds are fine.** Do not suggest Release, do not caveat that Debug is slow, do not
-rebuild in another configuration unless asked. It is a handful of biquads on two channels;
-the difference is a fraction of one core. This has been raised and settled.
+rebuild in another configuration unless asked. It is a handful of biquads on two channels.
+This has been raised and settled.
 
-### ChatProbe — a chat turn without a DAW
+## Test
 
-`build/ChatProbe_artefacts/Debug/ChatProbe.exe` runs the whole agent loop against an
-in-memory fake EQ. Real prompt, real tools, real HTTP, real parsing — only the parameter
-tree is fake. It is the fastest way to test anything agent-related.
+Six offline suites under ctest, no key, no network: `BiquadTests`, `EqTests`,
+`SpectrumTests`, `CompressorTests`, `AgentTests` (tools, allocator and the whole chat loop
+against a scripted model through `ChatAgent::setTransport`), `RestoreTests` (the
+evaluation's scorer, oracles and the committed `eval/items.json`). Run them after every
+change; they take under a minute. `Tests/Checks.h` is the check harness, `Tests/FakeEq.h`
+the in-memory stand-in for the parameter tree, `Tests/ProbeSupport.h` what the probes share.
 
-```
-ChatProbe --list-providers
-ChatProbe --dry-run --prompt "a bit more air"          # no key, no network; prints the bytes
-ChatProbe --provider ollama --prompt "cut the mud"     # free, local
-ChatProbe --provider anthropic --prompt "..." --track "male vocal"
-```
+Three probes cost inference and are not in ctest:
 
-`--dry-run` is the quickest way to see exactly what a provider is sent.
+- `ChatProbe` runs one real turn: real prompt, tools, HTTP and parsing over the fake tree.
+  `--dry-run` prints the exact bytes a provider would get, no key needed; `--provider
+  ollama` is free and local.
+- `CalibrationProbe` runs the original seven synthetic cases (direction and
+  repeatability) and prints its own pass/miss.
+- `RestoreProbe` runs the evaluation (below).
+
+## How we develop: measure, then keep or revert
+
+Every change to the prompt, the tool descriptions or the vocabulary is judged by the
+restore battery, not by reading. The loop that produced every prompt line in the repo:
+
+1. **Know the noise.** Two identical runs of the battery agree on about 87 % of item
+   verdicts and move a 150-run group by about six fulls; a group under twenty items cannot
+   resolve a change on one run. Run the current prompt once (or twice when the baseline is
+   stale) before changing anything.
+2. **Change one thing.** A paragraph, a tool description, a word in the vocabulary file.
+   The prompt hash is recorded on every run, so a run file says which prompt made it.
+3. **Run the battery.** `RestoreProbe --battery extended --runs 3 --shard i/8` in eight
+   parallel processes, on a Claude Code subscription (no key: the probe serves the
+   plugin's tools over MCP to a headless `claude -p`). About 25 minutes with the reply
+   judge. `--battery smoke` is the quick version; `--family`, `--mode`, `--item` narrow it.
+4. **Compare.** `eval/summarise.py <files>` prints the table; a change has to move a group
+   by more than the noise in step 1 to count. Watch the groups the change was not aimed
+   at: a sizing rule that fixed nothing on clean clips cost the named-frequency row 13
+   fulls, and was reverted.
+5. **Keep or revert.** Nothing stays on the strength of reasoning alone. The README's
+   table is rewritten only from a full three-run battery under one prompt hash.
+
+The scorer is kept honest the same way: every run file carries the oracle (exact inverse),
+no-move and random baselines on the same scale, so a threshold the oracle fails is
+unreachable and gets moved, a threshold the agent fails and the oracle clears is a
+finding and stays. `--baselines --runs 0` recomputes them with no inference. A second
+model (Sonnet by default, `--judge-model` to change, `RestoreProbe rejudge <file>` to
+re-grade an existing run) reads the replies on the control, open-ended and left-on-preset
+items and labels them; the labels are listed in priority order and the judge takes the
+first that fits, which is what made three judge models agree.
+
+Run files go to `eval/runs/` (gitignored); the job directories beside each hold every
+prompt, call and reply for debugging. The clips come from `eval/fetch_clips.py` and are
+never committed. `eval/make_items.py` regenerates `eval/items.json`; `RestoreTests` checks
+the committed file.
 
 ## Layout
 
 ```
 Source/
   PluginProcessor/Editor      the shell; owns apvts, ApvtsEqAccess and ChatAgent
-  ApvtsEqAccess.{h,cpp}       implements all three agent access seams over the tree
+  ApvtsEqAccess.{h,cpp}       implements agent::PluginAccess over the tree
+  OfflineSnapshot.h           a window's analysis as the agent is told it; the bridge and the fake both fill it here
+  Format.h                    how Hz, dB and a ratio are written everywhere the user or model reads them
   Parameters.cpp              APVTS layout: 8 bands x (enabled,type,freq,gain,q), 8 comp
                               params, trim, bypass
   dsp/Biquad.h                hand-written matched-magnitude biquads (not juce::dsp::IIR)
@@ -56,6 +106,8 @@ Source/
                               audio is flowing
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
                               transients - everything the agent is told
+  dsp/OfflineChain            the EQ-then-dynamics chain run offline over a buffer; the
+                              plugin, the probes and the battery all render through it
   ui/Theme.h                  the palette (warm graphite and amber), the look and feel
                               every default widget inherits, and the shared
                               furniture: captions, bar sliders, parameter helpers
@@ -72,8 +124,8 @@ Source/
     OpenAiWire.{h,cpp}        OpenAI /v1/chat/completions format
     LlmClient.{h,cpp}         one thread, retries, dispatches to a wire by provider
     ChatAgent.{h,cpp}         the loop: send -> tool_use -> execute -> tool_result -> repeat
-    Tools.{h,cpp}             tool schemas, validation, executors; the EqAccess /
-                              DynamicsAccess / PluginAccess seams and ToolContext
+    Tools.{h,cpp}             tool schemas, validation, executors; the PluginAccess
+                              seam the agent layer is written against
     BandAllocator.{h,cpp}     region -> band slot; folds repeats into one band
     SystemPrompt.{h,cpp}      fixed prompt + volatile per-turn context
     Vocabulary.{h,cpp}        the word table: defaults, the user's file, the prompt table generated from it
@@ -81,7 +133,7 @@ Source/
 Tests/                        BiquadTests, EqTests, SpectrumTests, AgentTests, CompressorTests,
                               RestoreTests, ChatProbe, CalibrationProbe, ClipDescribe,
                               RestoreProbe. Checks.h is the shared check harness and
-                              FakeEq.h the shared three-seam fake - both were copied
+                              FakeEq.h the shared fake - both were copied
                               per file before
 ```
 
@@ -260,6 +312,75 @@ Do not grow the table to look thorough; a word with no source is a guess the mod
 follow. A malformed file keeps the defaults and logs why; it never throws, because hosts
 instantiate plugins while scanning.
 
+**The loudness range is the test for evening out, and for nothing else.** Compressing a
+percussive part hard *raises* it, because lifting the floor between the hits makes the quiet
+moments louder relative to nothing - every `squash` run measures +0.2 to +0.5 LU. A prompt
+rule that said "a range that has not come down means it did not work" therefore sent one run
+chasing an impossible number for nine rounds until the cap stopped it. The rule is now
+explicitly scoped to evening-out requests, and says outright that density and punch requests
+should expect the range to rise.
+
+**PSR rises under extreme compression, which is arithmetically right and a poor "did I
+squash it" signal.** A fast limiter still passes the first millisecond of a transient, so it
+takes far more off the average than off the peak, and peak-minus-loudness grows: one run at
+10:1 above a -42 dB threshold read PSR +13.1. So the published "5 or 6 and below is squashed"
+threshold does not transfer to heavily limited transient material. Judge those moves by gain
+reduction and window coverage instead.
+
+**The tab is a view, not a mode.** If the agent moves the module you are not looking at,
+its tab lights up; looking at it clears the light. Which module moved is read off the
+transcript - the `tool_use` block already carries `adjust_eq` or `adjust_dynamics` - rather
+than inferred by diffing the parameter tree, because a diff cannot tell the agent apart from
+host automation or a hand edit made while the model was thinking, and lit the wrong tab for
+both.
+
+**The dynamics telemetry says what the signal became, not how hard the processor pushed.**
+An output measurement carries PSR, loudness and loudness range measured *either side* of
+the dynamics pass, plus the deepest gain change and how much of the window the processor
+was working over. Gain reduction on its own describes the processor and never whether the
+result got more even, which is the question compression exists to answer - and on
+percussive material a correct setting shows a tiny one, because catching the peak tips is
+exactly what "punchier" asks for. The working-percentage is what still catches a threshold
+set above everything that played.
+
+**Crest, PLR and PSR are one scale, and the scale is not the textbook one.** All three come
+from `measureLoudness`, off the same max-across-channels peak and the same unit-weight
+channel sum; crest differs from PLR only in not being K-weighted. BS.1770's channel sum
+adds 3 dB to the level of a correlated pair while the sample peak stays put, so **a sine
+reads 0 dB of crest here, not 3.01** - and `SpectrumTests` asserts exactly that so nobody
+"corrects" it back.
+
+**Auto-gain is measured, not estimated.** `applyAutoGain` sets the trim to the loudness
+difference between the input and the output of the chain, both K-weighted, over the newest
+three seconds. The old version averaged the EQ curve's magnitude over a log grid, treating
+30 Hz as seriously as 3 kHz on material that may have nothing at 30 Hz - and it could say
+nothing at all about a compressor, whose effect on loudness depends entirely on what is
+playing. It is still absolute, because the offline chain does not include the trim itself,
+so applying it twice lands in the same place. The curve-mean estimate survives as the
+fallback for when nothing has been captured. **A dynamics move now calls it**, which it
+deliberately did not before: makeup gain otherwise wins every A/B by being louder.
+
+**Chips switch tabs.** Clicking one brings up the module that move touched. Which module
+that is comes from the `tool_use` half of the same call, matched by id the way the chip's
+rationale already was - the transcript already carries the tool name and already saves it,
+so this cost no field on `ContentBlock` and no state-format change, which is what it was
+previously assumed to need. A chip that belongs to neither module - a bypass, or a reset
+that cleared both - is not clickable rather than picking one arbitrarily.
+
+**A loudness range is withheld below six short-term blocks** - about eight seconds -
+because percentiles over fewer describe the sample rather than the material, and a number
+the model cannot trust is worse than a gap. Before and after are both reported or neither.
+`measureLoudness` is the one place any loudness descriptor is computed; `analyseWindow`
+takes its integrated loudness from that call rather than K-weighting the window again.
+
+**The agent's half of session state is JSON in an `AGENT` child of the parameter tree**:
+transcript, chips, track description, provider, model and usage, never the key. Undo
+snapshots are dropped on load, since they describe whatever session was open before.
+
+**A/B is a swap, not a restore.** `Hold` anchors the current curve as the "before", the
+agent anchors one itself before every move, and `A/B` swaps the live tree with the held
+one, so flipping is lossless and either side can be kept.
+
 **The shelf node sits at the full gain, off the curve.** This is intentional and has been
 decided: the node's height is the shelf's plateau level. Moving it to gain/2 would put it
 on the curve but gear shelf drags 2:1 against bells and waste half the vertical travel. The
@@ -279,191 +400,33 @@ user asked for this to be dropped — do not raise it again.
 
 ## State of play
 
-Stage 1 (the EQ) is complete; all suites pass. It has not been through pluginval, and
-automation recording / session reload / bus negotiation are unverified in a host — the user
-deferred that deliberately.
-
-Stage 2 (chat + tools) is all but done. Working end to end: a live turn against Sonnet 5
-makes a correctly sized move, the chip and rationale render in the transcript, prompt
-caching is confirmed live (~2.4k cached tokens per turn).
-
-Step 10, state, is done: `getStateInformation` writes the agent's half - transcript, chips,
-track description, provider, model and usage - as JSON in an `AGENT` child of the parameter
-tree, so a reloaded project reopens the conversation. Still no key in there, deliberately.
-Undo snapshots are dropped on load, since they describe whatever session was open before.
-
-A/B is in: `Hold` in the header anchors the current curve as the "before", the agent anchors
-one itself before every move it makes, and `A/B` swaps the live tree with the held one - a
-swap rather than a restore, so flipping is lossless and either side can be kept. The button
-reads A or B to say which side is playing, and is disabled until something is held.
+The EQ, the chat loop, the capture-buffer analysis and the dynamics processor are in and
+every suite passes. The restore battery's results, and what they do and do not establish,
+are in README.md; the method is in EVAL_PROPOSAL.md. Not done, deliberately: pluginval and
+host verification of automation, session reload and bus negotiation.
 
 **Per-chip revert beyond the most recent move is not happening.** Only the newest chip can
 be reverted, because undo is a LIFO stack of whole-tree snapshots. The user was told what
 it would take and said to move on - do not raise it again.
 
-Stage 3 (analysis) is through step 5 of six, and now works off a **capture buffer** rather
-than a meter: ten seconds of pre-EQ audio, stereo, written whenever audio is actually
-flowing. Everything the agent is told is measured from that window on demand
-(`dsp/OfflineAnalysis`), so the plugin can be asked about a part that stopped playing a
-minute ago. What is leaving the plugin is derived by running the current curve over the same
-audio, which is why there is no second live analyser and why "did that move help?" is
-answerable without replaying anything.
-
-Each band carries an average and a peak across the window; the measurement carries its own
-age, and the chat panel shows a `hearing:` line so the user can see what the agent can see.
-The line describes only what the numbers support - bandwidth, tilt, level, texture - and
-never guesses at instruments.
-
-Capture is gated on signal above -60 dBFS with a one second hold-off **or** the transport
-rolling. Neither test alone is enough: hosts report a parked transport while audio really is
-flowing (monitored input, previewed clip, audition paths, and JUCE's own standalone player,
-which never sets `isPlaying` at all), and a level gate on its own would miss a fade-in too
-quiet to trip the threshold.
-
-Step 6 is calibration, and the measurable two thirds of it now has an answer. `CalibrationProbe --runs 5`
-scores 34/35, and the EQ vocabulary is dead steady: "cut the mud" lands on -3.0 dB at 300 Hz
-on five runs out of five, "bring 3k down a bit" on -2.0 dB at 3500 Hz on five out of five -
-inside the vocabulary table's 1.5-to-2.5 dB reading of "a bit". Whether those moves *sound*
-right is the third that still needs a mixer.
-
-**The loudness range is the test for evening out, and for nothing else.** Compressing a
-percussive part hard *raises* it, because lifting the floor between the hits makes the quiet
-moments louder relative to nothing - every `squash` run measures +0.2 to +0.5 LU. A prompt
-rule that said "a range that has not come down means it did not work" therefore sent one run
-chasing an impossible number for nine rounds until the cap stopped it. The rule is now
-explicitly scoped to evening-out requests, and says outright that density and punch requests
-should expect the range to rise.
-
-**PSR rises under extreme compression, which is arithmetically right and a poor "did I
-squash it" signal.** A fast limiter still passes the first millisecond of a transient, so it
-takes far more off the average than off the peak, and peak-minus-loudness grows: one run at
-10:1 above a -42 dB threshold read PSR +13.1. So the published "5 or 6 and below is squashed"
-threshold does not transfer to heavily limited transient material. Judge those moves by gain
-reduction and window coverage instead.
-
-Stage 4 (the compressor) is through steps 1 to 6 of seven - see `STAGE4.md` - and the
-compressor grew past what that plan describes: it is now a general **dynamics processor**.
-`acts_on` says which side of the threshold is worked on and the ratio is allowed below 1:1,
-so the same module is a compressor, an expander, a gate, an upward compressor or an upward
-expander, and `range_db` is what makes a usable gate out of an expander. Ten parameters sit
-in the tree. The tab, the strip, the tool, the system prompt and the tests all say
-"dynamics" rather than "compressor"; `CompressorModule` keeps its filename.
-
-The agent also has **`reset_settings`** - scope `all`, `eq` or `dynamics` - because "start
-over" was otherwise eight tool calls or a walk down the undo stack. It is driven off each
-parameter's own default rather than a second table of starting values, and it takes an undo
-snapshot and an A/B hold like any other move.
-
-`EqAccess` has been split into `EqAccess` (bands), `DynamicsAccess` (the compressor) and
-`PluginAccess` (undo, A/B, bypass, reset, measurement), bundled as a `ToolContext` that
-`executeTool` and `turnContext` take. `ApvtsEqAccess` implements all three and hands one
-out through `toolContext()`; `Tests/FakeEq.h` is the one fake that does the same.
-
-The furniture the second module needed is now shared rather than copied: `ui/Theme.h` holds
-the palette and the caption / bar-slider / parameter helpers the four UI files each had
-their own copy of, `ui/ValueSlider` is the bar slider that resets on double-click and types
-on right-click, `Tests/Checks.h` is the one check harness and `Tests/FakeEq.h` the one
-three-seam fake that `AgentTests` and `ChatProbe` share.
-
-`dsp/CompressorModule` is feedforward with a soft knee, stereo-linked, and its release
-stretches with how hard it has been working. `computeGainDb` is the one static gain law,
-shared by the tests, the transfer curve and the offline pass, so those cannot drift apart.
-Every parameter sits in the tree, so automation, session state, undo and A/B all came along
-free.
-
-Step 4, the view, is in: tabs in the header switch the left-hand panel between the EQ and
-the compressor, and both modules get the same rectangle so nothing moves when you switch.
-`ui/CompressorDisplay` draws a square transfer curve with a draggable knee point - sideways
-is the threshold, downwards is the ratio - over a shaded knee and a dashed unity line, with
-a gain reduction meter and peak hold beside it. `ui/CompressorStrip` matches `BandStrip`'s
-shape. The curve is drawn from `CompressorModule::computeGainDb`, the same static gain
-law the DSP applies, so the picture cannot drift from the audio.
-
-**The tab is a view, not a mode.** If the agent moves the module you are not looking at,
-its tab lights up; looking at it clears the light. Which module moved is read off the
-transcript - the `tool_use` block already carries `adjust_eq` or `adjust_dynamics` - rather
-than inferred by diffing the parameter tree, because a diff cannot tell the agent apart from
-host automation or a hand edit made while the model was thinking, and lit the wrong tab for
-both.
-
-Step 6, dynamics telemetry, is in. `get_analysis` takes three points rather than two -
-`input`, `pre_dynamics`, `output` - and the per-turn context now carries the **output**,
-the whole chain, rather than a pre-dynamics table the model could not see its own
-compression in.
-
-**The dynamics telemetry says what the signal became, not how hard the processor pushed.**
-An output measurement carries PSR, loudness and loudness range measured *either side* of
-the dynamics pass, plus the deepest gain change and how much of the window the processor
-was working over. Gain reduction on its own describes the processor and never whether the
-result got more even, which is the question compression exists to answer - and on
-percussive material a correct setting shows a tiny one, because catching the peak tips is
-exactly what "punchier" asks for. The working-percentage is what still catches a threshold
-set above everything that played.
-
-The descriptors are the standard ones (`dsp::LoudnessDescriptors`) rather than invented, so
-they carry published thresholds the model can reason against instead of bare decibels: PSR
-above about 8 dB is intact, 5 or 6 and below is squashed; LRA is EBU R128's gated 10th-to-
-95th percentile spread. A range is **withheld below six short-term blocks** - about eight
-seconds - because percentiles over fewer describe the sample rather than the material, and
-a number the model cannot trust is worse than a gap. Before and after are both reported or
-neither, since a range that exists on one side only would read as the processor having
-removed it.
-
-`measureLoudness` is the one place any of this is computed. `analyseWindow` takes its
-integrated loudness from that call rather than K-weighting the window again, because two
-code paths for one number is two numbers that can drift - and it filtered the whole window
-twice to get them.
-
-The pass runs the real `CompressorModule` over the captured audio in five-millisecond
-blocks - the module's meter is per block, so the block length is the resolution of the
-statistics - with the settings applied *before* `prepare`, for the parameter-glide reason
-above.
-
-**Crest, PLR and PSR are one scale, and the scale is not the textbook one.** All three come
-from `measureLoudness`, off the same max-across-channels peak and the same unit-weight
-channel sum; crest differs from PLR only in not being K-weighted. BS.1770's channel sum
-adds 3 dB to the level of a correlated pair while the sample peak stays put, so **a sine
-reads 0 dB of crest here, not 3.01** - and `SpectrumTests` asserts exactly that so nobody
-"corrects" it back.
-
-That is deliberate, and it fixed a real defect. Crest used to be measured off the mono
-mixdown `(L+R)/2` while PLR and PSR were measured off the two-channel sum: two numbers on
-two scales, printed in one table, about 3 dB apart on correlated material and *further*
-apart on decorrelated material, since averaging two channels drops the RMS more than it
-drops the peak. The prompt tells the model a high crest means room to compress and hands it
-PSR with published thresholds, so it was being invited to reason across scales that did not
-line up. They now agree within about 2 dB on every `CalibrationProbe` material, the
-remainder being that PSR uses the loudest three seconds where crest uses the whole window.
-
-The consequence to remember: **crest here is comparative, not checkable against published
-figures.** PSR is the one carrying thresholds. The `hearing:` line's thresholds in
-`Analysis.cpp` came down from 10 and 6 to 7 and 3 when this changed, for the same 3 dB
-reason - if the crest convention ever moves again, those move with it.
-
-**Auto-gain is measured, not estimated.** `applyAutoGain` sets the trim to the loudness
-difference between the input and the output of the chain, both K-weighted, over the newest
-three seconds. The old version averaged the EQ curve's magnitude over a log grid, treating
-30 Hz as seriously as 3 kHz on material that may have nothing at 30 Hz - and it could say
-nothing at all about a compressor, whose effect on loudness depends entirely on what is
-playing. It is still absolute, because the offline chain does not include the trim itself,
-so applying it twice lands in the same place. The curve-mean estimate survives as the
-fallback for when nothing has been captured. **A dynamics move now calls it**, which it
-deliberately did not before: makeup gain otherwise wins every A/B by being louder.
-
-**Chips switch tabs.** Clicking one brings up the module that move touched. Which module
-that is comes from the `tool_use` half of the same call, matched by id the way the chip's
-rationale already was - the transcript already carries the tool name and already saves it,
-so this cost no field on `ContentBlock` and no state-format change, which is what it was
-previously assumed to need. A chip that belongs to neither module - a bypass, or a reset
-that cleared both - is not clickable rather than picking one arbitrarily.
-
-**Stage 4 step 7 and stage 3 step 6 - calibration - are done as far as tests can take
-them.** `CalibrationProbe --runs 5` scores 34/35 across seven cases. The EQ vocabulary is
-steady to the decibel on repeated runs; the dynamics vocabulary lands in the right quadrant
-every time with a threshold spread of a few dB. What is *not* answered is whether the moves
-sound right, which needs a mixer and is the third of the job no probe can do.
-
 **Still open, in priority order:**
+
+- **The agent sizes from the word, not the table, when the table shows nothing.** All six
+  instructed controls ("cut the mud" on a clean guitar) get a 4 to 5 dB cut and a reply
+  claiming the bump was there. A prompt paragraph aimed at this did nothing for it and
+  cost the named-frequency row, so it was reverted. Likely needs finer spectral
+  resolution before it needs more prompt.
+- **Open-ended dynamics diagnosis is a third.** With "something is off" on an uneven or
+  over-compressed take the reply names the real defect on 9 of 27 runs; the model reads
+  the spectrum first. The measurement it gets (PSR, range over a 10 s window) does not
+  separate uneven from normal (EBU Tech 3342 says so for short windows); a level measured
+  in the rests and a per-section loudness are the telemetry change before any prompt work.
+- **Over-compression cannot be made to read as squashed** by the plugin's own compressor:
+  no lookahead, so the first peak of every hit gets through and PSR stays above 8 dB. A
+  limiter stage in the recipe would change that; declining is scored partial meanwhile.
+- **`--transport api`**, the plugin's own loop with a key, has never been run on the
+  battery. Everything measured so far went through the Claude Code CLI's loop.
+- **A listening test.** Nothing here listens; F measures distance from the original.
 
 - **`range_db` is not landing on gates.** One `gate` run pulled -49.7 dB and swallowed the
   tails. The prompt advises `range 20` for a gate so reverb and room survive; the model
@@ -477,9 +440,5 @@ sound right, which needs a mixer and is the third of the job no probe can do.
   sidechain. Either needs the other signal: a host sidechain bus for one masker, or
   cross-instance communication for a whole mix. VST3 sanctions neither between instances -
   `IConnectionPoint` is processor-to-controller within one instance only.
-- **The vocabulary table is intuition.** QMUL's SAFE project published 1679 EQ transforms
-  from 263 engineers, with *warm / bass / boom / box* clustering as a boost near 500 Hz
-  plus HF rolloff. The probe puts "mud" at 300 Hz. Worth reconciling, though the dataset
-  host is currently dead and only the plugin source survives on GitHub.
 - pluginval, and host verification of automation, session reload and bus negotiation -
   deferred deliberately since stage 1.

@@ -26,7 +26,7 @@ Debug is the configuration. Do not switch to Release or caveat it.
 
 - **Two copies of one law.** The same gain formula, frequency table, dB conversion, clamp
   range or default written twice. One definition, called from both places -
-  `CompressorModule::computeReductionDb` is the shape to copy.
+  `CompressorModule::computeGainDb` is the shape to copy.
 - **Parallel structures that must be edited together.** Parameter IDs, tool schemas,
   validation and state serialisation each list the same fields; where a new band or
   parameter means editing four lists, say so and propose the single list.

@@ -13,9 +13,9 @@ namespace aa::dsp
 /*
     Turns the signal into numbers.
 
-    Right now those numbers are drawn behind the EQ curve. In stage 3 the same
-    numbers get serialised into the agent's prompt — this class is the whole of
-    the plugin's "hearing", so it is built to be described as well as displayed.
+    These numbers are drawn behind the EQ curve. What the agent is told comes
+    from OfflineAnalysis over the capture buffer, not from here; the two share
+    their scaling so a level drawn and a level reported mean the same thing.
 
     Threading: pushBuffer() is called from the audio thread and only writes into
     a lock-free FIFO. All the arithmetic — windowing, FFT, band folding — happens
@@ -66,8 +66,6 @@ public:
     /** Ballistic meters, for drawing: fast attack, slow release. Everything the
         agent is told comes from OfflineAnalysis instead - see the note there.
     */
-    float getRmsDb()  const noexcept { return smoothedRmsDb; }
-    float getPeakDb() const noexcept { return smoothedPeakDb; }
 
     /** False when the host is not passing audio — the plugin is deaf, and the
         UI (and later the agent) must say so rather than invent an answer.

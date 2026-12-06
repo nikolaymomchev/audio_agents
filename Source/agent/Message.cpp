@@ -42,6 +42,15 @@ Turn Turn::userText (const juce::String& text)
     return turn;
 }
 
+bool Turn::hasToolResult() const
+{
+    for (const auto& block : content)
+        if (block.type == ContentBlock::Type::toolResult)
+            return true;
+
+    return false;
+}
+
 bool Turn::hasToolUse() const
 {
     for (const auto& block : content)
@@ -214,11 +223,6 @@ juce::String joinTextBlocks (const std::vector<ContentBlock>& blocks)
             parts.add (block.text);
 
     return parts.joinIntoString ("\n\n");
-}
-
-juce::String Response::plainText() const
-{
-    return joinTextBlocks (content);
 }
 
 } // namespace aa::agent

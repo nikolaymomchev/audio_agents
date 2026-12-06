@@ -57,6 +57,9 @@ struct ProviderInfo
     */
     const char*  keyPrefix;
 
+    /** Where the user can get a key. Empty for providers that need none. */
+    const char*  consoleUrl;
+
     /** Ollama on localhost needs no key. A custom endpoint might or might not, so
         it does not demand one either.
     */
@@ -96,7 +99,6 @@ struct LlmRequest
     Transcript   transcript;
 
     /** Anthropic only; ignored elsewhere. */
-    juce::String effort   = "low";
     bool         fastMode = false;
 };
 

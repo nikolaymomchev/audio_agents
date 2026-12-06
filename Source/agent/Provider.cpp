@@ -15,34 +15,34 @@ const std::vector<ProviderInfo>& allProviders()
         { Provider::anthropic, Wire::anthropic,
           "anthropic", "Anthropic",
           "https://api.anthropic.com/v1/messages",
-          "claude-sonnet-5", "sk-ant-", true, true },
+          "claude-sonnet-5", "sk-ant-", "https://console.anthropic.com/settings/keys", true, true },
 
         { Provider::openAi, Wire::openAiCompatible,
           "openai", "OpenAI",
           "https://api.openai.com/v1/chat/completions",
-          "gpt-4o-mini", "sk-", true, false },
+          "gpt-4o-mini", "sk-", "https://platform.openai.com/api-keys", true, false },
 
         { Provider::deepSeek, Wire::openAiCompatible,
           "deepseek", "DeepSeek",
           "https://api.deepseek.com/v1/chat/completions",
-          "deepseek-chat", "sk-", true, false },
+          "deepseek-chat", "sk-", "https://platform.deepseek.com/api_keys", true, false },
 
         { Provider::qwen, Wire::openAiCompatible,
           "qwen", "Qwen (DashScope)",
           "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
-          "qwen-plus", "sk-", true, false },
+          "qwen-plus", "sk-", "https://dashscope.console.aliyun.com/apiKey", true, false },
 
         // Local, so no key and no cost. Whether a given local model can hold up its
         // end of a tool call is a different question, and a real one.
         { Provider::ollama, Wire::openAiCompatible,
           "ollama", "Ollama (local)",
           "http://localhost:11434/v1/chat/completions",
-          "qwen2.5:7b", "", false, false },
+          "qwen2.5:7b", "", "", false, false },
 
         { Provider::custom, Wire::openAiCompatible,
           "custom", "Custom (OpenAI-compatible)",
           "",
-          "", "", false, false }
+          "", "", "", false, false }
     };
 
     return providers;

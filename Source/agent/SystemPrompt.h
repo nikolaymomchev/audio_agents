@@ -23,6 +23,6 @@ namespace aa::agent
 juce::String systemPrompt();
 
 /** Volatile per-turn context, prepended to the user's message. */
-juce::String turnContext (const ToolContext&, const juce::String& trackDescription);
+juce::String turnContext (PluginAccess&, const juce::String& trackDescription);
 
 } // namespace aa::agent

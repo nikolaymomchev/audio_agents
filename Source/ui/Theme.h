@@ -13,6 +13,8 @@
     line of code.
 */
 
+#include "../Parameters.h"
+
 namespace aa::ui::theme
 {
 
@@ -194,40 +196,11 @@ inline void styleTitle (juce::Label& target)
 }
 
 //--- Parameters ---------------------------------------------------------------
-/** Reads a raw parameter value. An id that does not exist is a programming
-    error, not a runtime condition, so it asserts rather than returning quietly.
-*/
-inline float readParameter (juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
-{
-    // Named for what it is rather than "value": theme::value is a colour in this
-    // same namespace, and shadowing it warns nine times over in a Release build.
-    if (auto* parameter = apvts.getRawParameterValue (id))
-        return parameter->load();
-
-    jassertfalse;
-    return 0.0f;
-}
-
-/** Writes through the parameter object rather than the tree, so the host sees a
-    normal parameter change and automation records it.
-*/
-inline void setParameter (juce::AudioProcessorValueTreeState& apvts,
-                          const juce::String& id, float newValue)
-{
-    if (auto* parameter = apvts.getParameter (id))
-        parameter->setValueNotifyingHost (parameter->convertTo0to1 (newValue));
-}
-
-inline void beginGesture (juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
-{
-    if (auto* parameter = apvts.getParameter (id))
-        parameter->beginChangeGesture();
-}
-
-inline void endGesture (juce::AudioProcessorValueTreeState& apvts, const juce::String& id)
-{
-    if (auto* parameter = apvts.getParameter (id))
-        parameter->endChangeGesture();
-}
+// The one read and the one gesture-wrapped write live in Parameters.h; the
+// displays reach them through this namespace because that is where they look.
+using aa::params::readParameter;
+using aa::params::setParameter;
+using aa::params::beginGesture;
+using aa::params::endGesture;
 
 } // namespace aa::ui::theme

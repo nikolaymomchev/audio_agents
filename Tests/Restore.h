@@ -30,6 +30,25 @@
 namespace aa::eval
 {
 
+/** A JSON object from a list of pairs, for the many places here and in the
+    probe that build one and never touch it again.
+*/
+inline juce::var object (std::initializer_list<std::pair<const char*, juce::var>> properties)
+{
+    auto* o = new juce::DynamicObject();
+
+    for (const auto& [name, value] : properties)
+        o->setProperty (name, value);
+
+    return juce::var (o);
+}
+
+/** A number read back as float: juce::var hands numbers out as double. */
+inline float floatProperty (const juce::var& v, const char* name, float fallback)
+{
+    return static_cast<float> (static_cast<double> (v.getProperty (name, static_cast<double> (fallback))));
+}
+
 //==============================================================================
 /** One biquad of an EQ degradation. Two of them make a two-point recipe. */
 struct EqStage

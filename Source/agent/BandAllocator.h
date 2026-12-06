@@ -1,7 +1,7 @@
 #pragma once
 
 #include <array>
-#include <string>
+#include <juce_core/juce_core.h>
 
 #include "../dsp/Biquad.h"
 #include "../dsp/EqModule.h"
@@ -23,14 +23,10 @@ namespace aa::agent
     table of cases.
 */
 
-struct BandState
-{
-    bool          enabled     = false;
-    dsp::BandType type        = dsp::BandType::bell;
-    float         frequencyHz = 1000.0f;
-    float         gainDb      = 0.0f;
-    float         q           = 0.707f;
-};
+/** The agent's view of a band is the DSP's: the same fields, the same
+    defaults, and nothing the parameter tree would add.
+*/
+using BandState = dsp::BandSettings;
 
 using BandStates = std::array<BandState, dsp::EqModule::numBands>;
 
@@ -40,7 +36,7 @@ struct MoveRequest
     float         frequencyHz = 1000.0f;
     dsp::BandType shape       = dsp::BandType::bell;
     float         gainDb      = 0.0f;
-    float         q           = 0.707f;
+    float         q           = dsp::defaultQ;
 };
 
 struct Allocation
@@ -87,15 +83,17 @@ public:
     /** Decide where a move should land. Never writes anything. */
     static Allocation allocate (const BandStates& bands, const MoveRequest& request);
 
-    /** The layout a fresh instance starts in, used to choose which empty slot is
-        the natural home for a given frequency.
+    /** The free slot whose home frequency (EqModule::defaultLayout) is nearest,
+        measured in octaves so "nearest" means nearest by ear rather than by
+        hertz. -1 when every slot is taken. Step 2 of allocate, on its own because
+        the curve display claims a slot for a double-click by the same rule.
     */
-    static const std::array<float, dsp::EqModule::numBands>& defaultFrequencies();
+    static int nearestFreeBand (const BandStates& bands, float frequencyHz);
 
     /** Human-readable summary of an allocation, for the tool result the model
         reads back and for the transcript chip the user sees.
     */
-    static std::string describe (const Allocation&);
+    static juce::String describe (const Allocation&);
 
 private:
     static float octaveDistance (float a, float b);

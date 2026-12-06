@@ -227,7 +227,7 @@ namespace
                                                  { "knee_db",         dynamics.kneeDb },
                                                  { "makeup_db",       dynamics.makeupDb },
                                                  { "sidechain_hp_hz", dynamics.sidechainHpHz },
-                                                 { "acts_on",         dynamics.actsOnQuiet ? "quiet" : "loud" },
+                                                 { "acts_on",         dynamics.actsOn == dsp::DynamicsTarget::quiet ? "quiet" : "loud" },
                                                  { "range_db",        dynamics.rangeDb } }) } });
     }
 
@@ -274,7 +274,7 @@ namespace
         dynamics.kneeDb        = floatProperty (d, "knee_db", 6.0f);
         dynamics.makeupDb      = floatProperty (d, "makeup_db", 0.0f);
         dynamics.sidechainHpHz = floatProperty (d, "sidechain_hp_hz", 0.0f);
-        dynamics.actsOnQuiet   = d.getProperty ("acts_on", "loud").toString() == "quiet";
+        dynamics.actsOn = (d.getProperty ("acts_on", "loud").toString() == "quiet") ? dsp::DynamicsTarget::quiet : dsp::DynamicsTarget::loud;
         dynamics.rangeDb       = floatProperty (d, "range_db", 60.0f);
 
         return true;
@@ -710,7 +710,7 @@ namespace
         ChatAgent::buildMessages inserts ahead of the user's words, in one string
         because the CLI takes one. The sentence is last, as it is on the wire.
     */
-    juce::String composeUserText (const ToolContext& tools, const Item& item)
+    juce::String composeUserText (PluginAccess& tools, const Item& item)
     {
         return turnContext (tools, item.track) + "\n\n" + item.sentence;
     }
@@ -735,8 +735,7 @@ namespace
         if (! agent.isReady())
         {
             outcome.failed = true;
-            outcome.error  = juce::String ("No key for ") + providerInfo (options.provider).displayName
-                           + ". Pass --key, or set one in the plugin's settings.";
+            outcome.error  = aa::tests::noKeyMessage (options.provider);
             return outcome;
         }
 
@@ -1513,10 +1512,7 @@ namespace
 //==============================================================================
 int main (int argc, char* argv[])
 {
-    juce::StringArray args;
-
-    for (int i = 1; i < argc; ++i)
-        args.add (juce::String::fromUTF8 (argv[i]));
+    const auto args = aa::tests::arguments (argc, argv);
 
     //--- serve: stdout is the protocol, so nothing else may print ---------------
     if (args.size() >= 2 && args[0] == "serve")
@@ -1560,12 +1556,7 @@ int main (int argc, char* argv[])
         return 2;
     }
 
-    if (const auto key = argumentValue (args, "--key"); key.isNotEmpty())
-    {
-        ApiKeyStore store;
-        store.set (options.provider, key);
-        std::printf ("Saved a key for %s to the shared key store.\n", providerInfo (options.provider).displayName);
-    }
+    aa::tests::saveKeyIfGiven (args, options.provider);
 
     Selection selection;
     selection.battery  = argumentValue (args, "--battery", "smoke");

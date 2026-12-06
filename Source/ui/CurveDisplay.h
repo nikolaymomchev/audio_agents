@@ -46,14 +46,7 @@ public:
 
 private:
     //==========================================================================
-    struct BandSnapshot
-    {
-        bool             enabled = false;
-        aa::dsp::BandType type    = aa::dsp::BandType::bell;
-        float            frequency = 1000.0f;
-        float            gainDb    = 0.0f;
-        float            q         = 0.707f;
-    };
+    using BandSnapshot = aa::dsp::BandSettings;
 
     void timerCallback() override;
     void parameterChanged (const juce::String&, float) override;

@@ -1,5 +1,7 @@
 #include "Tools.h"
 
+#include "../Format.h"
+
 #include "Vocabulary.h"
 
 #include "Message.h"
@@ -23,8 +25,6 @@ namespace
         the model reads them anyway — and are enforced in C++ by the clamps in
         BandAllocator and again at the DSP boundary.
     */
-    constexpr bool useStrictSchemas = true;
-
     juce::var makeSchemaObject (const juce::var& properties, const juce::StringArray& required)
     {
         juce::var schema;
@@ -55,8 +55,7 @@ namespace
         object->setProperty ("description", description);
         object->setProperty ("input_schema", inputSchema);
 
-        if (useStrictSchemas)
-            object->setProperty ("strict", true);
+        object->setProperty ("strict", true);
 
         return tool;
     }
@@ -95,18 +94,6 @@ namespace
 
         return property;
     }
-
-    juce::String formatHz (float hz)
-    {
-        return hz >= 1000.0f ? juce::String (hz / 1000.0f, 1) + " kHz"
-                             : juce::String (juce::roundToInt (hz)) + " Hz";
-    }
-
-    juce::String formatDb (float db)
-    {
-        return (db >= 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
-    }
-
 }
 
 //==============================================================================
@@ -408,7 +395,7 @@ juce::var toolDefinitions()
 */
 static juce::String dynamicsProcessorName (const DynamicsState& dynamics)
 {
-    if (dynamics.actsOnQuiet)
+    if (dynamics.actsOn == dsp::DynamicsTarget::quiet)
     {
         if (dynamics.ratio < 1.0f)
             return "upward compressor";
@@ -426,12 +413,10 @@ static juce::String describeDynamics (const DynamicsState& dynamics)
     if (! dynamics.enabled)
         return "Dynamics: off.";
 
-    const auto ratioText = dynamics.ratio < 1.0f
-                             ? "1:" + juce::String (1.0f / dynamics.ratio, 1)
-                             : juce::String (dynamics.ratio, 1) + ":1";
+    const auto ratioText = formatRatio (dynamics.ratio);
 
     juce::String line = "Dynamics: " + dynamicsProcessorName (dynamics) + ", " + ratioText
-                      + (dynamics.actsOnQuiet ? " below " : " above ")
+                      + (dynamics.actsOn == dsp::DynamicsTarget::quiet ? " below " : " above ")
                       + juce::String (dynamics.thresholdDb, 1) + " dB, attack "
                       + juce::String (dynamics.attackMs, 1) + " ms, release "
                       + juce::String (juce::roundToInt (dynamics.releaseMs)) + " ms, knee "
@@ -450,9 +435,9 @@ static juce::String describeDynamics (const DynamicsState& dynamics)
     return line + ".";
 }
 
-juce::String describeCurrentSettings (const ToolContext& tools)
+juce::String describeCurrentSettings (PluginAccess& tools)
 {
-    const auto bands = tools.eq.readBands();
+    const auto bands = tools.readBands();
 
     juce::StringArray lines;
 
@@ -479,9 +464,9 @@ juce::String describeCurrentSettings (const ToolContext& tools)
     if (lines.isEmpty())
         lines.add ("The EQ is flat - no bands are active.");
 
-    lines.add (describeDynamics (tools.dynamics.readDynamics()));
+    lines.add (describeDynamics (tools.readDynamics()));
 
-    if (tools.plugin.isBypassed())
+    if (tools.isBypassed())
         lines.add ("The plugin is currently bypassed.");
 
     return lines.joinIntoString ("\n");
@@ -635,12 +620,12 @@ namespace
             return false;
         }
 
-        request.q = requestedQ > 0.0f ? std::clamp (requestedQ, 0.1f, 10.0f) : 0.707f;
+        request.q = requestedQ > 0.0f ? std::clamp (requestedQ, 0.1f, 10.0f) : dsp::defaultQ;
 
         return true;
     }
 
-    ToolResult executeAdjustEq (const juce::var& input, const ToolContext& tools)
+    ToolResult executeAdjustEq (const juce::var& input, PluginAccess& tools)
     {
         const auto* moves = input.getProperty ("moves", {}).getArray();
 
@@ -650,7 +635,7 @@ namespace
         // Work against a local copy that is updated as we go. Without this, two
         // moves in the same call would each see the same free slots and both claim
         // the same band — the second silently overwriting the first.
-        auto bands = tools.eq.readBands();
+        auto bands = tools.readBands();
 
         juce::StringArray applied;
         juce::StringArray chips;
@@ -692,17 +677,17 @@ namespace
 
             if (! snapshotTaken)
             {
-                tools.plugin.snapshotForUndo();
+                tools.snapshotForUndo();
 
                 // Same instant, different purpose: undo discards the move, the A/B
                 // hold keeps it and lets the user flip back to how it sounded before.
-                tools.plugin.holdComparisonState();
+                tools.holdComparisonState();
 
                 snapshotTaken = true;
             }
 
             bands[static_cast<size_t> (allocation.band)] = allocation.result;
-            tools.eq.writeBand (allocation.band, allocation.result);
+            tools.writeBand (allocation.band, allocation.result);
             changed = true;
 
             applied.add (BandAllocator::describe (allocation));
@@ -716,12 +701,11 @@ namespace
         }
 
         if (changed)
-            tools.plugin.applyAutoGain();
+            tools.applyAutoGain();
 
         ToolResult result;
         result.content           = applied.joinIntoString ("\n");
         result.chipLabel         = chips.joinIntoString (", ");
-        result.changedParameters = changed;
 
         /*
             is_error is set only when nothing landed at all.
@@ -798,9 +782,9 @@ namespace
         return true;
     }
 
-    ToolResult executeAdjustDynamics (const juce::var& input, const ToolContext& tools)
+    ToolResult executeAdjustDynamics (const juce::var& input, PluginAccess& tools)
     {
-        auto state = tools.dynamics.readDynamics();
+        auto state = tools.readDynamics();
 
         juce::StringArray notes;
         juce::String      error;
@@ -818,13 +802,15 @@ namespace
                 changedAnything = anythingGiven = true;
         };
 
-        read ("threshold_db",    -60.0f,    0.0f, " dB", state.thresholdDb);
-        read ("ratio",             0.1f,   20.0f, ":1",  state.ratio);
-        read ("attack_ms",         0.1f,  200.0f, " ms", state.attackMs);
-        read ("release_ms",        5.0f, 2000.0f, " ms", state.releaseMs);
-        read ("knee_db",           0.0f,   24.0f, " dB", state.kneeDb);
-        read ("makeup_db",       -12.0f,   24.0f, " dB", state.makeupDb);
-        read ("range_db",          0.0f,   60.0f, " dB", state.rangeDb);
+        using namespace dsp::dynamicsLimits;
+
+        read ("threshold_db", thresholdDb[0], thresholdDb[1], " dB", state.thresholdDb);
+        read ("ratio",        ratio[0],       ratio[1],       ":1",  state.ratio);
+        read ("attack_ms",    attackMs[0],    attackMs[1],    " ms", state.attackMs);
+        read ("release_ms",   releaseMs[0],   releaseMs[1],   " ms", state.releaseMs);
+        read ("knee_db",      kneeDb[0],      kneeDb[1],      " dB", state.kneeDb);
+        read ("makeup_db",    makeupDb[0],    makeupDb[1],    " dB", state.makeupDb);
+        read ("range_db",     rangeDb[0],     rangeDb[1],     " dB", state.rangeDb);
 
         //--- which side of the threshold it works on --------------------------
         const auto actsOnVar = input.getProperty ("acts_on", {});
@@ -838,8 +824,8 @@ namespace
                 const auto quiet = requested == "quiet";
 
                 anythingGiven     = true;
-                changedAnything   = changedAnything || quiet != state.actsOnQuiet;
-                state.actsOnQuiet = quiet;
+                changedAnything   = changedAnything || quiet != (state.actsOn == dsp::DynamicsTarget::quiet);
+                state.actsOn = (quiet) ? dsp::DynamicsTarget::quiet : dsp::DynamicsTarget::loud;
             }
             else
             {
@@ -863,7 +849,8 @@ namespace
             }
             else
             {
-                read ("sidechain_hp_hz", 20.0f, 500.0f, " Hz", state.sidechainHpHz);
+                read ("sidechain_hp_hz", dsp::dynamicsLimits::sidechainHpHz[0], dsp::dynamicsLimits::sidechainHpHz[1],
+                      " Hz", state.sidechainHpHz);
             }
         }
 
@@ -903,17 +890,17 @@ namespace
             // "nothing was given" here sent the model looking for a missing field.
             return errorResult (juce::String ("Nothing changed: the dynamics processor is already ")
                                 + (state.enabled ? "on" : "off") + " and acting on the "
-                                + (state.actsOnQuiet ? "quiet" : "loud")
+                                + (state.actsOn == dsp::DynamicsTarget::quiet ? "quiet" : "loud")
                                 + " side. Send a different value, or another parameter.");
         }
 
         //--- commit -----------------------------------------------------------
         // Same pairing as an EQ move: undo throws the change away, the A/B hold
         // keeps it and lets the user flip back to how it sounded before.
-        tools.plugin.snapshotForUndo();
-        tools.plugin.holdComparisonState();
+        tools.snapshotForUndo();
+        tools.holdComparisonState();
 
-        tools.dynamics.writeDynamics (state);
+        tools.writeDynamics (state);
 
         /*
             Auto-gain, the same as an EQ move, and only possible since step 6: the
@@ -923,7 +910,7 @@ namespace
             wins every A/B by being louder, which is exactly the dishonesty the
             trim exists to remove.
         */
-        tools.plugin.applyAutoGain();
+        tools.applyAutoGain();
 
         ToolResult result;
         result.content = describeDynamics (state);
@@ -954,7 +941,7 @@ namespace
             drift apart and the model cannot tell which it is reading.
         */
         if (state.enabled)
-            result.content += "\n\n" + describeAnalysis (tools.plugin.measureAnalysis (MeasurePoint::output),
+            result.content += "\n\n" + describeAnalysis (tools.measureAnalysis (MeasurePoint::output),
                                                          measurementLabel (MeasurePoint::output, true));
 
         // Short enough for a transcript chip: what it is, and where it is working.
@@ -963,13 +950,12 @@ namespace
                                  + juce::String (state.thresholdDb, 1) + " dB"
                              : "dynamics off";
 
-        result.changedParameters = true;
 
         return result;
     }
 }
 
-ToolResult executeTool (const juce::String& name, const juce::var& input, const ToolContext& tools)
+ToolResult executeTool (const juce::String& name, const juce::var& input, PluginAccess& tools)
 {
     if (name == "adjust_eq")
         return executeAdjustEq (input, tools);
@@ -996,8 +982,8 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
 
         // Read-only: no chip, no undo snapshot, nothing to revert. Measuring is
         // not a move, and a chip for one would be noise in the transcript.
-        result.content = describeAnalysis (tools.plugin.measureAnalysis (point),
-                                           measurementLabel (point, tools.dynamics.readDynamics().enabled));
+        result.content = describeAnalysis (tools.measureAnalysis (point),
+                                           measurementLabel (point, tools.readDynamics().enabled));
         return result;
     }
 
@@ -1005,11 +991,10 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
     {
         ToolResult result;
 
-        if (tools.plugin.undoLastMove())
+        if (tools.undoLastMove())
         {
             result.content           = "Undone. Current settings:\n" + describeCurrentSettings (tools);
             result.chipLabel         = "undo";
-            result.changedParameters = true;
         }
         else
         {
@@ -1036,10 +1021,10 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
 
         // The same pairing as any other move: undo throws the reset away, the A/B
         // hold keeps it, so "clear it" is not a one-way door.
-        tools.plugin.snapshotForUndo();
-        tools.plugin.holdComparisonState();
+        tools.snapshotForUndo();
+        tools.holdComparisonState();
 
-        tools.plugin.resetToDefaults (scope);
+        tools.resetToDefaults (scope);
 
         ToolResult result;
         result.content = (scope == Scope::eq       ? juce::String ("The EQ is back to flat.")
@@ -1050,7 +1035,6 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
         result.chipLabel         = scope == Scope::eq       ? "reset eq"
                                  : scope == Scope::dynamics ? "reset dynamics"
                                                             : "reset all";
-        result.changedParameters = true;
         return result;
     }
 
@@ -1058,13 +1042,12 @@ ToolResult executeTool (const juce::String& name, const juce::var& input, const 
     {
         const auto bypassed = static_cast<bool> (input.getProperty ("bypassed", false));
 
-        tools.plugin.setBypassed (bypassed);
+        tools.setBypassed (bypassed);
 
         ToolResult result;
         result.content           = bypassed ? "The plugin is now bypassed."
                                             : "The plugin is now active.";
         result.chipLabel         = bypassed ? "bypass on" : "bypass off";
-        result.changedParameters = true;
         return result;
     }
 

@@ -3,14 +3,16 @@
 /*
     The fake parameter tree the agent layer is tested against.
 
-    One fake implements all three seams - EqAccess, DynamicsAccess, PluginAccess -
-    the same way ApvtsEqAccess does on the plugin side, so a tool call can be run
-    without an AudioProcessor anywhere near it. AgentTests and ChatProbe both need
+    One fake implements PluginAccess the same way ApvtsEqAccess does on the
+    plugin side, so a tool call can be run without an AudioProcessor anywhere
+    near it. AgentTests and ChatProbe both need
     exactly this, and each used to carry its own copy: every new PluginAccess
     method had to be added to both by hand, and a divergence would show up as one
     of them simply failing to compile.
 
-    ChatProbe leaves `live` and `ageSeconds` alone; they cost nothing to carry.
+    The capture it stands in for is always live and freshly taken; what a stale
+    window is told is AnalysisSnapshot's business, exercised in AgentTests on a
+    snapshot built by hand.
 */
 
 #include "agent/Tools.h"
@@ -22,14 +24,12 @@ using namespace aa::agent;
 
 // Not final: CalibrationProbe subclasses it to put real audio behind the
 // measurement seam while keeping the other two.
-struct FakeEq : EqAccess,
-                      DynamicsAccess,
-                      PluginAccess
+struct FakeEq : PluginAccess
 {
-    /** What a tool call is run against. One fake implements all three seams,
-        the same way the parameter tree does on the plugin side.
+    /** What a tool call is run against: the same seam the parameter tree
+        implements on the plugin side.
     */
-    ToolContext context() noexcept { return { *this, *this, *this }; }
+    PluginAccess& context() noexcept { return *this; }
 
     DynamicsState dynamics {};
 
@@ -88,8 +88,6 @@ struct FakeEq : EqAccess,
         age can be moved to check what gets said about it.
     */
     bool  audioCaptured   = true;
-    bool  live            = true;
-    float ageSeconds      = 0.0f;
     float outputLevelDb   = -20.0f;
     float preDynamicsDb   = -18.0f;
     float preLevelDb      = -14.0f;
@@ -119,8 +117,8 @@ struct FakeEq : EqAccess,
         snapshot.loudnessLufs        = -14.0f;
         snapshot.transientsPerSecond = 4.0f;
         snapshot.capturedSeconds     = 10.0f;
-        snapshot.isLive              = live;
-        snapshot.secondsSinceCapture = ageSeconds;
+        snapshot.isLive              = true;
+        snapshot.secondsSinceCapture = 0.0f;
 
         if (point == MeasurePoint::output && dynamics.enabled)
         {
