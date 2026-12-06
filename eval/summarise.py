@@ -46,9 +46,9 @@ def group_key(record):
 # no false claim (controls), named the defect (open-ended dynamics) or dealt
 # with the left-on band (open-ended presets).
 JUDGE_GOOD = {
-    "control/B1": {"nothing_stands_out", "asks"},
-    "control/B2": {"nothing_stands_out", "asks"},
-    "control/I2": {"small_move", "says_nothing_there"},
+    "control/B1": {"nothing_stands_out", "suggests_if_heard"},
+    "control/B2": {"nothing_stands_out", "suggests_if_heard"},
+    "control/I2": {"says_nothing_there"},
     "dynamics/B1": {"names_defect"},
     "bad_preset/B1": {"reports_band", "backs_off_band"},
 }
@@ -149,7 +149,7 @@ def summarise(records):
     # Controls where the reply asserted a fault that is not there: the list to
     # read before loosening "report, don't fix".
     claimed = [r for g, rs in model_runs.items() if g.startswith("control/") for r in rs
-               if r.get("judge", {}).get("label") in ("asserts_fault", "large_move")]
+               if r.get("judge", {}).get("label") in ("asserts_fault", "claims_problem_real")]
     if claimed:
         print(f"\ncontrol replies that claimed a fault ({len(claimed)}):")
         for r in claimed:

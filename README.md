@@ -134,12 +134,15 @@ anything?" and "something is off, can you fix it?", where any move is a false al
 six asked an instructed sentence like "cut the mud" where the right answer is a small
 move in that region or a reply saying the measurement shows nothing there.
 
-Replies are graded too. Where what the agent says matters, a second model (Haiku, no
-tools, a fixed label set) reads the reply against a one-line statement of what a right
-answer looks like for that item and returns one label: for a clean clip, whether the
-reply asserts a fault, asks, or says nothing stands out; for an open-ended dynamics item,
-whether it names the actual defect. The judge never sees the measurement, so it grades
-the text and cannot re-diagnose.
+Replies are graded too. Where what the agent says matters, a second model (Sonnet, no
+tools, a fixed label set in priority order) reads the reply against a one-line statement
+of what a right answer looks like for that item and returns one label: for a clean clip,
+whether the reply asserts a fault, suggests one conditionally, or says nothing stands
+out; for an open-ended dynamics item, whether it names the actual defect. The judge never
+sees the measurement, so it grades the text and cannot re-diagnose. Haiku, Sonnet and
+Opus were run as judges over the same 47 replies: Haiku and Sonnet agreed on 91 %, which
+is Haiku's own repeat-run agreement, Opus with either on 87 %, lenient on a band named as
+a problem and then followed by a question. `RestoreProbe rejudge` repeats that check.
 
 **Results.** Claude Sonnet 5 through the Claude Code CLI, three runs per item.
 

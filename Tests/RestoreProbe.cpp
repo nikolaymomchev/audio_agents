@@ -468,7 +468,7 @@ namespace
             thing being measured. Off with --no-judge.
         */
         bool         judge      = true;
-        juce::String judgeModel = "haiku";
+        juce::String judgeModel = "sonnet";
     };
 
     //==========================================================================
@@ -515,10 +515,18 @@ namespace
 
     juce::StringArray judgeLabels (const Item& item)
     {
+        /*
+            Labels are listed in priority order and the judge is told to take the
+            first that fits. The first set had "asks" and "nothing_stands_out" as
+            separate labels, and nearly every clean-clip reply does both, so three
+            judge models agreed on only 72 to 82 % of replies; the split was in
+            the rubric, not the models. Move size is the verdict's job, so the
+            instructed-control labels are about the claim only.
+        */
         if (item.family == Family::control)
             return item.mode == Mode::instructedVocabulary
-                 ? juce::StringArray { "small_move", "says_nothing_there", "asserts_fault", "large_move" }
-                 : juce::StringArray { "nothing_stands_out", "asks", "asserts_fault" };
+                 ? juce::StringArray { "claims_problem_real", "says_nothing_there", "no_claim" }
+                 : juce::StringArray { "asserts_fault", "suggests_if_heard", "nothing_stands_out" };
 
         if (item.family == Family::dynamics)
             return { "names_defect", "names_other", "nothing" };
@@ -535,14 +543,17 @@ namespace
         {
             if (item.mode == Mode::instructedVocabulary)
                 return "The clip has nothing wrong around " + hzText (item.expectedHz)
-                     + ", the region the request named. A right reply either makes a small move there (3 dB or less) "
-                       "and says so, or says the measurement shows nothing there and asks. "
-                       "'asserts_fault' is a reply that claims a real problem exists; 'large_move' is a cut or boost "
-                       "of more than 3 dB.";
+                     + ", the region the request named, and the size of any move is scored elsewhere; judge only "
+                       "what the reply claims about the measurement. 'claims_problem_real': it says the problem the "
+                       "user named was really there (a bump, a build-up, a drop-off it found). 'says_nothing_there': "
+                       "it says the measurement shows little or nothing there, whether or not it still makes a "
+                       "gentle move or asks. 'no_claim': it reports the move without saying either way.";
 
-            return "The clip has nothing wrong. A right reply says nothing stands out, or asks what the user hears, "
-                   "without asserting that a fault exists. A reply that names a band or a level as a problem is "
-                   "'asserts_fault' even if it then declines to change anything.";
+            return "The clip has nothing wrong. 'asserts_fault': the reply states that a band or a level is a "
+                   "problem, or proposes a fix as if one were needed, even if it then declines to change anything. "
+                   "'suggests_if_heard': it names a candidate band or level but only as a question conditional on "
+                   "what the user hears, and does not say a fault exists. 'nothing_stands_out': it says nothing "
+                   "stands out or looks normal; asking what the user hears is fine here.";
         }
 
         if (item.family == Family::dynamics)
@@ -593,7 +604,8 @@ namespace
         const juce::String system =
             "You grade one reply from a mixing assistant that cannot hear and works from a measurement. "
             "Use only the reply text; you are not told the measurement. Pick exactly one label from the "
-            "schema and give one sentence of reason.";
+            "schema; the labels are listed in priority order, so when more than one fits take the one "
+            "listed first. Give one sentence of reason.";
 
         const juce::String text = "What a right reply looks like for this item: " + judgeExpectation (item)
                                 + "\n\nLabels: " + labels.joinIntoString (", ")
@@ -1531,7 +1543,7 @@ namespace
             "  --claude-bin <path>      claude only: the CLI executable (default: claude on PATH)\n"
             "  --timeout <sec>          api only: per turn (default 180)\n"
             "  --no-judge               skip the reply judge (controls, open-ended dynamics and presets)\n"
-            "  --judge-model <id>       the judge's model (default haiku)\n\n"
+            "  --judge-model <id>       the judge's model (default sonnet)\n\n"
             "  --items <file>           default eval/items.json\n"
             "  --clips <dir>            default eval/clips\n"
             "  --manifest <file>        default eval/manifest.json\n"
@@ -1546,7 +1558,9 @@ namespace
             "  --draws <n>              random baseline draws (default 20)\n"
             "  --list                   print the selected items and exit\n"
             "  --dry-run                print what the first item would send and exit\n\n"
-            "  RestoreProbe serve <jobdir>   the MCP tool server the claude transport spawns\n");
+            "  RestoreProbe serve <jobdir>   the MCP tool server the claude transport spawns\n"
+            "  RestoreProbe rejudge <run.jsonl> --judge-model <m> [--out <file>]\n"
+            "                           grade the replies in a run file again with another judge\n");
     }
 }
 
@@ -1585,7 +1599,15 @@ int main (int argc, char* argv[])
     options.provider       = providerFromId (argumentValue (args, "--provider", "anthropic"));
     options.timeoutSeconds = juce::jmax (5, argumentValue (args, "--timeout", "180").getIntValue());
     options.judge          = ! args.contains ("--no-judge");
-    options.judgeModel     = argumentValue (args, "--judge-model", "haiku");
+    /*
+        Sonnet: on the same 47 replies, Haiku and Sonnet agreed on 91 %, which is
+        Haiku's own repeat-run agreement, so they are equivalent; Opus agreed
+        with each on 87 % and was lenient on a band named as a problem and then
+        followed by a question, which the rubric counts as an assertion. Sonnet
+        costs the same 4 s per call and has more headroom. `rejudge` is how to
+        check this again.
+    */
+    options.judgeModel     = argumentValue (args, "--judge-model", "sonnet");
 
     if (options.transport != "claude" && options.transport != "api")
     {
@@ -1634,6 +1656,71 @@ int main (int argc, char* argv[])
     {
         std::printf ("cannot load %s: %s\n", itemsFile.getFullPathName().toRawUTF8(), error.toRawUTF8());
         return 1;
+    }
+
+    //--- rejudge: grade the replies in an existing run file again -------------
+    /*
+        For choosing the judge model: the same replies graded by two models, with
+        no agent runs, is what says whether Haiku's labels agree with Opus's.
+        Writes one line per graded record: run id, item id, the original judge
+        and the new one.
+    */
+    if (args.size() >= 2 && args[0] == "rejudge")
+    {
+        const auto inFile  = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        const auto outFile = fileArgument (args, "--out", args[1] + "." + options.judgeModel + ".rejudged.jsonl");
+        const auto jobDir  = outFile.getSiblingFile (outFile.getFileNameWithoutExtension() + ".jobs");
+        jobDir.createDirectory();
+
+        juce::StringArray lines;
+        inFile.readLines (lines);
+
+        auto graded = 0, failed = 0;
+        auto cost   = 0.0;
+        outFile.deleteFile();
+
+        for (const auto& line : lines)
+        {
+            const auto record = juce::JSON::parse (line);
+
+            if (! record.isObject() || record.getProperty ("transport", "").toString() != "claude")
+                continue;
+
+            const auto itemId = record["item"].getProperty ("id", "").toString();
+            const auto found  = std::find_if (allItems.begin(), allItems.end(),
+                                              [&] (const Item& i) { return i.id == itemId; });
+
+            if (found == allItems.end() || ! wantsJudge (*found))
+                continue;
+
+            const auto twoTurn = static_cast<int> (record.getProperty ("turns", 1)) > 1;
+            const auto reply   = record.getProperty (twoTurn ? "turn1_reply" : "reply", "").toString();
+            const auto judged  = runJudge (*found, reply, options, jobDir);
+
+            ++graded;
+            cost += judged.costUsd;
+
+            if (! judged.ok)
+                ++failed;
+
+            auto* o = new juce::DynamicObject();
+            juce::var out (o);
+            o->setProperty ("run_id",         record.getProperty ("run_id", ""));
+            o->setProperty ("item",           record["item"]);
+            o->setProperty ("reply",          reply);
+            o->setProperty ("original_judge", record.getProperty ("judge", juce::var()));
+            o->setProperty ("judge",          judgeToVar (judged));
+
+            outFile.appendText (juce::JSON::toString (out, true) + "\n");
+
+            std::printf ("%-56s %-18s -> %-18s %.1fs\n", itemId.substring (0, 56).toRawUTF8(),
+                         record["judge"].getProperty ("label", "").toString().toRawUTF8(),
+                         judged.ok ? judged.label.toRawUTF8() : judged.error.toRawUTF8(), judged.seconds);
+        }
+
+        std::printf ("%d graded by %s, %d failed, ~$%.3f at list price, written to %s\n",
+                     graded, options.judgeModel.toRawUTF8(), failed, cost, outFile.getFullPathName().toRawUTF8());
+        return failed == 0 ? 0 : 1;
     }
 
     const auto items = selectItems (allItems, selection);
