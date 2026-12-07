@@ -337,6 +337,26 @@ def main() -> int:
                               dict(kind="none", recipe="none"), mode, sentence,
                               "acoustic guitar" if name == "pink" else "drum loop", "standard"))
 
+    # --- relations ----------------------------------------------------------------
+    # Pairs of requests on one clean clip whose moves must relate without anyone
+    # knowing the right move: opposite words move the same region opposite ways,
+    # a stronger word moves it at least as far, polite filler changes nothing,
+    # more compression is a lower threshold or a higher ratio. eval/summarise.py
+    # checks each pair from the two final states; the items have no verdict.
+    relation_clip = control_clips[0]
+    relations = [
+        ("bright",     "opposite",     "make it brighter",       "make it darker"),
+        ("warm",       "opposite",     "a bit warmer",           "a bit less warm"),
+        ("air_size",   "monotone",     "a touch more air",       "a lot more air"),
+        ("mud_polite", "same",         "cut the mud",            "hey, could you please cut the mud? thanks!"),
+        ("comp_size",  "monotone_dyn", "a bit more compression", "a lot more compression"),
+    ]
+    for group, kind, a, b in relations:
+        for role, sentence in (("a", a), ("b", b)):
+            items.append(item(f"relation_{group}_{role}__{relation_clip['id']}__I2", relation_clip["id"], "relation",
+                              dict(kind="none", recipe="none"), "I2", sentence, relation_clip["track"], "smoke",
+                              relation=dict(group=group, role=role, kind=kind)))
+
     ids = [i["id"] for i in items]
     duplicates = {i for i in ids if ids.count(i) > 1}
     if duplicates:

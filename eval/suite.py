@@ -323,6 +323,17 @@ def restore(probe: str, baselines: bool, draws: int) -> Scorer:
                          explanation="unscorable: " + state.metadata["unscorable"])
 
         args = ["score", state.metadata["job_dir"]]
+        item = state.metadata["item"]
+        if item["family"] == "relation":
+            # No right move of its own: summarise.py grades the pair from the
+            # two final states. The value is None so no rate counts it.
+            out = await probe_json(probe, *args)
+            return Score(value={"full": None, "partial": None, "wrong": None, "primary": None},
+                         answer="relation",
+                         explanation=f"relation {item['relation']['group']}/{item['relation']['role']}, "
+                                     f"{len(out['tool_calls'])} tool calls",
+                         metadata={"final_state": out["final_state"], "tool_calls": out["tool_calls"],
+                                   "relation": item["relation"], "prompt_hash": state.metadata.get("prompt_hash")})
         if baselines and state.epoch == 1:
             args += ["--baselines", "--draws", str(draws)]
         out = await probe_json(probe, *args)

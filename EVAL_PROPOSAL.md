@@ -325,7 +325,15 @@ ratio), tool rounds, run-outs, and cost. Aggregate per family and per mode. The 
 numbers are: mean restoration fraction (section 5) by mode, pass^5 by family, and the blind
 false-positive rate on clean controls.
 
-Before the battery is used for any decision, run it twice with an identical prompt and model
+Relations (added 2026-12-07, after llm-fx's key-free checks): five pairs of requests on one
+clean clip, graded against each other rather than against a right move. Opposite words
+("brighter" / "darker", "warmer" / "less warm") must move the same region opposite ways; a
+stronger word ("a lot more air" against "a touch more air") at least as far; polite filler
+around "cut the mud" must leave the move unchanged; "a lot more compression" must set a lower
+threshold or a higher ratio than "a bit more". `eval/summarise.py` checks the pairs from the
+final states; the items have no verdict of their own.
+
+Before the suite is used for any decision, run it twice with an identical prompt and model
 and record the difference between the two aggregates. That is the noise floor; section 9
 sets the gate above it. Atil et al. (section 2) is the reason this cannot be skipped.
 

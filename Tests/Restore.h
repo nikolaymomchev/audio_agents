@@ -108,7 +108,8 @@ enum class Family
     eq = 0,
     dynamics,
     badPreset,      ///< the defect is loaded into the bands rather than the audio
-    control         ///< clean clip; any move is a false positive
+    control,        ///< clean clip; any move is a false positive
+    relation        ///< clean clip; graded against a partner item by eval/summarise.py, not here
 };
 
 const char* familyName (Family);

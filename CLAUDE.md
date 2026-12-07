@@ -96,7 +96,11 @@ finding and stays. The baselines are computed on the first epoch (`RestoreProbe 
 another CLI alias, `--model-role judge=anthropic/...` for an API model, `-T judge=` for
 none) reads the replies on the control, open-ended and left-on-preset items and labels
 them; the labels are listed in priority order and the judge takes the first that fits,
-which is what made three judge models agree. A rubric change is checked without agent
+which is what made three judge models agree. The `relation` family is five pairs of
+requests on one clean clip whose moves must relate without a right answer: opposite words
+move the same region opposite ways, a stronger word moves it at least as far, polite filler
+changes nothing, "a lot more compression" is a lower threshold or a higher ratio than "a bit
+more". They carry no verdict; summarise.py checks each pair from the two final states. A rubric change is checked without agent
 runs: `inspect score eval/logs/<log>.eval --overwrite --action overwrite` re-runs both scorers on the
 log's replies (the job directories must still be on disk).
 

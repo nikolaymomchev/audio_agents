@@ -18,6 +18,7 @@ Several logs are read as one run: the same suite run twice for the noise
 floor, or a suite split over several invocations.
 """
 
+import math
 import sys
 from collections import defaultdict
 from statistics import mean
@@ -48,7 +49,7 @@ def load(paths):
             labels.append(run_label(log))
         # The whole-run standard errors Inspect computed: the noise band.
         for sc in log.results.scores if log.results else []:
-            if "stderr" in sc.metrics:
+            if "stderr" in sc.metrics and sc.metrics["mean"].value == sc.metrics["mean"].value:   # not NaN
                 key = sc.name if sc.reducer in (None, "mean") else f"{sc.name}[{sc.reducer}]"
                 errors[key] = (sc.metrics["mean"].value, sc.metrics["stderr"].value)
         for s in log.samples or []:
@@ -70,7 +71,7 @@ def pct(values):
 def summarise(samples, hashes, transports, labels, errors):
     runs = defaultdict(list)        # group -> [sample]
     baselines = defaultdict(lambda: defaultdict(list))   # group -> nomove/oracle/random -> [primary]
-    failed, unscorable = [], []
+    failed, unscorable, relations = [], [], []
 
     for s in samples:
         if s.error:
@@ -78,6 +79,9 @@ def summarise(samples, hashes, transports, labels, errors):
             continue
         if "unscorable" in s.metadata:
             unscorable.append(s)
+            continue
+        if s.metadata["item"]["family"] == "relation":
+            relations.append(s)
             continue
         runs[group_key(s)].append(s)
         b = (s.scores["restore"].metadata or {}).get("baselines") or {}
@@ -94,29 +98,8 @@ def summarise(samples, hashes, transports, labels, errors):
               + ", ".join(f"{k} {m:.2f}+/-{e:.2f}" for k, (m, e) in errors.items()))
     print()
 
-    has_baselines = any(baselines.values())
-    header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary", "named", "judge"]
-    if has_baselines:
-        header += ["nomove", "oracle", "random"]
-    print("| " + " | ".join(header) + " |")
-    print("|" + "|".join("---" for _ in header) + "|")
-
-    for group in sorted(runs):
-        rs = runs[group]
-        by_item = _by_item(rs)
-        verdicts = [s.scores["restore"].answer for s in rs]
-        judged = [s.scores["reply_judge"] for s in rs if s.scores["reply_judge"].answer]
-        named = [j.metadata["named"] for j in judged if j.metadata and "named" in j.metadata]
-        row = [group, str(len(by_item)), str(len(rs)),
-               pct([v == "full" for v in verdicts]), pct([v == "partial" for v in verdicts]),
-               pct([v == "wrong" for v in verdicts]),
-               pct([all(s.scores["restore"].answer == "full" for s in ss) for ss in by_item.values()]),
-               f"{mean(s.scores['restore'].value['primary'] for s in rs):+.2f}",
-               pct(named), pct([j.value["good"] == 1.0 for j in judged])]
-        if has_baselines:
-            b = baselines.get(group, {})
-            row += [f"{mean(b[t]):+.2f}" if b.get(t) else "-" for t in ("nomove", "oracle", "random")]
-        print("| " + " | ".join(row) + " |")
+    if runs:
+        print_table(runs, baselines)
 
     # Items that were wrong on every run: the list a prompt change is aimed at.
     # Partial misses are a sizing problem and are listed apart.
@@ -143,6 +126,9 @@ def summarise(samples, hashes, transports, labels, errors):
         for s in claimed:
             print(f"  {s.id}  [{s.scores['reply_judge'].answer}] {(s.scores['reply_judge'].explanation or '')[:140]}")
 
+    if relations:
+        report_relations(relations)
+
     if unscorable:
         print(f"\nunscorable, skipped ({len(unscorable)}):")
         for s in unscorable:
@@ -153,10 +139,96 @@ def summarise(samples, hashes, transports, labels, errors):
         for s in failed:
             print(f"  {s.id}  {str(s.error.message)[:120]}")
 
-    scored = [s for ss in runs.values() for s in ss]
+    scored = [s for ss in runs.values() for s in ss] + relations
     cost = sum((s.metadata.get("usage") or {}).get("cost_usd", 0.0) for s in scored)
     cost += sum((s.scores["reply_judge"].metadata or {}).get("cost_usd", 0.0) for s in scored)
     print(f"\n{len(scored)} scored runs, ~${cost:.2f} at list price")
+
+
+# --- relations: pairs graded against each other ---------------------------------
+def eq_move(final_state):
+    """The largest enabled band, or None when nothing moved."""
+    bands = [b for b in final_state["bands"] if b["enabled"] and abs(b["gain_db"]) >= 0.5]
+    if not bands:
+        return None
+    b = max(bands, key=lambda x: abs(x["gain_db"]))
+    return {"hz": b["hz"], "gain": b["gain_db"], "type": b["type"]}
+
+
+def move_text(m):
+    return "no move" if m is None else f"{m['type']} {m['gain']:+.1f} dB @ {m['hz']:.0f} Hz"
+
+
+def relation_holds(kind, a, b):
+    """Whether final states a and b stand in the relation; and the moves as text."""
+    if kind == "monotone_dyn":
+        da, db = a["dynamics"], b["dynamics"]
+        text = (f"a thr {da['threshold_db']:.0f} ratio {da['ratio']:.1f} on={da['enabled']}; "
+                f"b thr {db['threshold_db']:.0f} ratio {db['ratio']:.1f} on={db['enabled']}")
+        if not (da["enabled"] and db["enabled"]):
+            return False, text
+        more = db["threshold_db"] <= da["threshold_db"] and db["ratio"] >= da["ratio"]
+        return more and (db["threshold_db"], db["ratio"]) != (da["threshold_db"], da["ratio"]), text
+    ma, mb = eq_move(a), eq_move(b)
+    text = f"a {move_text(ma)}; b {move_text(mb)}"
+    if ma is None or mb is None:
+        return False, text
+    octaves = abs(math.log2(mb["hz"] / ma["hz"]))
+    if kind == "opposite":
+        return octaves <= 1.0 and ma["gain"] * mb["gain"] < 0, text
+    if kind == "monotone":
+        return octaves <= 1.0 and ma["gain"] * mb["gain"] > 0 and abs(mb["gain"]) >= abs(ma["gain"]), text
+    if kind == "same":
+        return octaves <= 1 / 3 and ma["type"] == mb["type"] and abs(mb["gain"] - ma["gain"]) <= 1.0, text
+    raise ValueError(f"unknown relation kind {kind}")
+
+
+def report_relations(samples):
+    """Each pair, per epoch: does the relation hold between the two final states?"""
+    by_pair = defaultdict(dict)       # (group, epoch) -> role -> sample
+    for s in samples:
+        r = s.scores["restore"].metadata["relation"]
+        by_pair[(r["group"], s.epoch)][r["role"]] = s
+    held, failed = 0, []
+    for (group, epoch), roles in sorted(by_pair.items()):
+        if "a" not in roles or "b" not in roles:
+            continue
+        kind = roles["a"].scores["restore"].metadata["relation"]["kind"]
+        ok, text = relation_holds(kind, roles["a"].scores["restore"].metadata["final_state"],
+                                  roles["b"].scores["restore"].metadata["final_state"])
+        held += ok
+        if not ok:
+            failed.append(f"  {group} e{epoch} [{kind}]  {text}")
+    total = held + len(failed)
+    print(f"\nrelations: {held}/{total} pairs hold")
+    for line in failed:
+        print(line)
+
+
+def print_table(runs, baselines):
+    has_baselines = any(baselines.values())
+    header = ["family/mode", "items", "runs", "full", "partial", "wrong", "pass^k", "primary", "named", "judge"]
+    if has_baselines:
+        header += ["nomove", "oracle", "random"]
+    print("| " + " | ".join(header) + " |")
+    print("|" + "|".join("---" for _ in header) + "|")
+
+    for group in sorted(runs):
+        rs = runs[group]
+        by_item = _by_item(rs)
+        verdicts = [s.scores["restore"].answer for s in rs]
+        judged = [s.scores["reply_judge"] for s in rs if s.scores["reply_judge"].answer]
+        named = [j.metadata["named"] for j in judged if j.metadata and "named" in j.metadata]
+        row = [group, str(len(by_item)), str(len(rs)),
+               pct([v == "full" for v in verdicts]), pct([v == "partial" for v in verdicts]),
+               pct([v == "wrong" for v in verdicts]),
+               pct([all(s.scores["restore"].answer == "full" for s in ss) for ss in by_item.values()]),
+               f"{mean(s.scores['restore'].value['primary'] for s in rs):+.2f}",
+               pct(named), pct([j.value["good"] == 1.0 for j in judged])]
+        if has_baselines:
+            b = baselines.get(group, {})
+            row += [f"{mean(b[t]):+.2f}" if b.get(t) else "-" for t in ("nomove", "oracle", "random")]
+        print("| " + " | ".join(row) + " |")
 
 
 def _by_item(samples):

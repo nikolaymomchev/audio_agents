@@ -613,6 +613,7 @@ const char* familyName (Family family)
         case Family::dynamics:  return "dynamics";
         case Family::badPreset: return "bad_preset";
         case Family::control:   return "control";
+        case Family::relation:  return "relation";
     }
 
     return "eq";
@@ -620,7 +621,7 @@ const char* familyName (Family family)
 
 bool familyFromName (const juce::String& name, Family& family)
 {
-    for (const auto candidate : { Family::eq, Family::dynamics, Family::badPreset, Family::control })
+    for (const auto candidate : { Family::eq, Family::dynamics, Family::badPreset, Family::control, Family::relation })
         if (name == familyName (candidate))
         {
             family = candidate;
@@ -830,9 +831,9 @@ bool Item::fromVar (const juce::var& v, Item& item, juce::String& error)
         return false;
     }
 
-    if (item.family == Family::control && item.deg.kind != Degradation::Kind::none)
+    if ((item.family == Family::control || item.family == Family::relation) && item.deg.kind != Degradation::Kind::none)
     {
-        error = item.id + ": a control carries no degradation";
+        error = item.id + ": a " + familyName (item.family) + " item carries no degradation";
         return false;
     }
 
@@ -1323,6 +1324,11 @@ Verdict verdict (const Item& item, const Material& material, const Scores& s,
                  const agent::BandStates& bands, const agent::DynamicsState& dynamics)
 {
     using Kind = Degradation::Kind;
+
+    // A relation item has no right move of its own: eval/summarise.py grades the
+    // pair (opposite words, opposite moves) from the two final states.
+    if (item.family == Family::relation)
+        return Verdict::full;
 
     if (item.family == Family::control)
     {

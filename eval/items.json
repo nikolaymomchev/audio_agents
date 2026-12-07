@@ -11,7 +11,8 @@
   "dynamics/B1": 9,
   "dynamics/I2": 18,
   "eq/I1": 45,
-  "eq/I2": 66
+  "eq/I2": 66,
+  "relation/I2": 10
  },
  "items": [
   {
@@ -3591,6 +3592,186 @@
    "degradation": {
     "kind": "none",
     "recipe": "none"
+   }
+  },
+  {
+   "id": "relation_bright_a__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "make it brighter",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "bright",
+    "role": "a",
+    "kind": "opposite"
+   }
+  },
+  {
+   "id": "relation_bright_b__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "make it darker",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "bright",
+    "role": "b",
+    "kind": "opposite"
+   }
+  },
+  {
+   "id": "relation_warm_a__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "a bit warmer",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "warm",
+    "role": "a",
+    "kind": "opposite"
+   }
+  },
+  {
+   "id": "relation_warm_b__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "a bit less warm",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "warm",
+    "role": "b",
+    "kind": "opposite"
+   }
+  },
+  {
+   "id": "relation_air_size_a__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "a touch more air",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "air_size",
+    "role": "a",
+    "kind": "monotone"
+   }
+  },
+  {
+   "id": "relation_air_size_b__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "a lot more air",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "air_size",
+    "role": "b",
+    "kind": "monotone"
+   }
+  },
+  {
+   "id": "relation_mud_polite_a__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "cut the mud",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "mud_polite",
+    "role": "a",
+    "kind": "same"
+   }
+  },
+  {
+   "id": "relation_mud_polite_b__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "hey, could you please cut the mud? thanks!",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "mud_polite",
+    "role": "b",
+    "kind": "same"
+   }
+  },
+  {
+   "id": "relation_comp_size_a__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "a bit more compression",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "comp_size",
+    "role": "a",
+    "kind": "monotone_dyn"
+   }
+  },
+  {
+   "id": "relation_comp_size_b__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "relation",
+   "mode": "I2",
+   "sentence": "a lot more compression",
+   "track": "bass guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "relation": {
+    "group": "comp_size",
+    "role": "b",
+    "kind": "monotone_dyn"
    }
   }
  ]
