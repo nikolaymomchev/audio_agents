@@ -30,8 +30,11 @@ Two transports, one scorer:
                             and a key in the environment. Needs the `mcp` package.
 
 Task arguments (-T name=value):
-    suite      smoke (default) | standard | extended | vocab; family and mode
+    suite        smoke (default) | standard | extended | vocab; family and mode
                  narrow it (comma-separated)
+    split        all (default) | dev (60 %) | heldout (40 %), by a hash of the item's
+                 recipe and clip so a clip's variants and a relation pair stay on one
+                 side. Tune on dev; run heldout once per finished change.
     judge        the judge's CLI alias (sonnet, default), run through `claude -p`
                  on the subscription; empty turns it off. `--model-role
                  judge=anthropic/claude-haiku-5-5` puts an API model in its place.
@@ -49,6 +52,7 @@ from __future__ import annotations
 
 import asyncio
 import glob
+import hashlib
 import json
 import os
 import time
@@ -99,11 +103,23 @@ def as_set(value: str | list[str]) -> set[str]:
     return {x for x in value if x}
 
 
-def select_items(suite: str, family: str | list[str], mode: str | list[str]) -> list[dict[str, Any]]:
+def split_of(item: dict[str, Any]) -> str:
+    """dev or heldout, from a hash of what the item shares with its siblings:
+    the recipe and clip for a degraded item, the pair's group for a relation
+    item. Stable as items are added; 40 % held out."""
+    key = item["relation"]["group"] if "relation" in item else "__".join(item["id"].split("__")[:2])
+    return "heldout" if int(hashlib.sha1(key.encode()).hexdigest(), 16) % 5 < 2 else "dev"
+
+
+def select_items(suite: str, family: str | list[str], mode: str | list[str], split: str = "all") -> list[dict[str, Any]]:
     """smoke < standard < extended, and vocab is its own list. An item is tagged
     with the narrowest suite it belongs to, so "standard" takes everything
     tagged smoke or standard. Single items are `--sample-id`."""
     items = json.loads((EVAL / "items.json").read_text(encoding="utf-8"))["items"]
+    if split not in ("all", "dev", "heldout"):
+        raise ValueError("split must be all, dev or heldout")
+    if split != "all":
+        items = [i for i in items if split_of(i) == split]
     families = as_set(family)
     modes = as_set(mode)
     out = []
@@ -459,14 +475,14 @@ def reply_judge(judge: str, claude_bin: str) -> Scorer:
 # the task
 # ---------------------------------------------------------------------------
 @task
-def suite(suite: str = "smoke", family: str | list[str] = "", mode: str | list[str] = "",
+def suite(suite: str = "smoke", family: str | list[str] = "", mode: str | list[str] = "", split: str = "all",
             transport: str = "claude", cli_model: str = CLI_MODEL, claude_bin: str = "claude",
             judge: str = "sonnet", baselines: bool = True, draws: int = 20,
             probe: str = "", clips: str = "", jobs: str = "") -> Task:
     probe = probe or find_probe()
     clips = str(Path(clips).resolve()) if clips else str(EVAL / "clips")
     jobs = jobs or str(EVAL / "runs" / time.strftime("%Y%m%d-%H%M%S"))
-    items = select_items(suite, family, mode)
+    items = select_items(suite, family, mode, split)
     if not items:
         raise ValueError("no items selected")
     if transport not in ("claude", "api"):
@@ -480,7 +496,7 @@ def suite(suite: str = "smoke", family: str | list[str] = "", mode: str | list[s
     return Task(dataset=dataset,
                 solver=solve,
                 scorer=[restore(probe, baselines, draws), reply_judge(judge, claude_bin)],
-                metadata={"transport": transport, "jobs": jobs, "cli_model": cli_model, "judge": judge},
+                metadata={"transport": transport, "jobs": jobs, "cli_model": cli_model, "judge": judge, "split": split},
                 fail_on_error=False,
                 max_samples=8,
                 name="suite")

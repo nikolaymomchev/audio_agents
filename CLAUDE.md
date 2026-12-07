@@ -75,7 +75,9 @@ restore suite, not by reading. The loop that produced every prompt line in the r
    subscription, no key, with the probe serving the plugin's tools to it over MCP; eight
    samples run at once. About 25 minutes with the reply judge. `-T suite=smoke` is the
    quick version; `-T family=`, `-T mode=` (comma-separated) and `--sample-id a,b` narrow
-   it. `--tags` and `--metadata prompt=v7` label the run; summarise and compare print the
+   it. `-T split=dev` (60 %) and `-T split=heldout` (40 %, by a hash of recipe and clip, so a
+   clip's variants stay on one side) split a suite: tune on dev, run heldout once per
+   finished change, never tune against it. `--tags` and `--metadata prompt=v7` label the run; summarise and compare print the
    label. `--epochs-reducer mean,pass_k_3` adds pass^k to the log header. `-T transport=api
    --model anthropic/...` runs Inspect's own tool loop over the same server with a key.
    `inspect view --log-dir eval/logs` opens every prompt, call and reply.

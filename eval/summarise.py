@@ -25,7 +25,7 @@ from statistics import mean
 from inspect_ai.log import read_eval_log
 
 
-TASK_KEYS = ("transport", "jobs", "cli_model", "judge")
+TASK_KEYS = ("transport", "jobs", "cli_model", "judge", "split")
 
 
 def run_label(log):
