@@ -1,6 +1,6 @@
 /*
-    The degrade-and-restore battery's C++ side: three subcommands that the
-    Inspect task in eval/battery.py drives, one job directory per run.
+    The degrade-and-restore suite's C++ side: three subcommands that the
+    Inspect task in eval/suite.py drives, one job directory per run.
 
       RestoreProbe prepare <jobdir>   reads job.json ({"item": ..., "clips_dir": ...}),
                                       cuts the degraded material and prints, as JSON,
@@ -646,7 +646,7 @@ namespace
 
     void printUsage()
     {
-        std::printf ("RestoreProbe: the C++ side of the restore battery; eval/battery.py drives it\n\n"
+        std::printf ("RestoreProbe: the C++ side of the restore suite; eval/suite.py drives it\n\n"
                      "  RestoreProbe prepare <jobdir>                 print the user text, system prompt and prompt hash for job.json\n"
                      "  RestoreProbe serve <jobdir>                   the plugin's tools as an MCP server over stdio\n"
                      "  RestoreProbe score <jobdir> [--baselines] [--draws <n>]\n"

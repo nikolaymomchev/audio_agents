@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Writes eval/items.json: the degrade-and-restore battery's item declarations.
+Writes eval/items.json: the degrade-and-restore suite's item declarations.
 
     uv run --project eval python -I eval/make_items.py
 
@@ -13,11 +13,11 @@ Clips come from eval/manifest.json. Without it only the synthetic items are
 written. Tests/RestoreTests.cpp reads the result and holds every EQ recipe in it
 to the oracle test, so a typo here fails a ctest rather than a paid run.
 
-Batteries (section 7): `smoke` is the I2 items only, `standard` adds B1 and the
+Suites (section 7): `smoke` is the I2 items only, `standard` adds B1 and the
 clean controls, `extended` adds I1. `vocab` is separate: the SAFE-word recipes
 and the "hollow" sentence, which measure the vocabulary table against published
 usage rather than the agent, and are reported on their own. Every item carries
-the widest battery it belongs to; a runner picks by that tag and by mode.
+the widest suite it belongs to; a runner picks by that tag and by mode.
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ EQ_RECIPES = [
     dict(recipe="bell_3500_q0.7_+5", stages=[bell(3500, 0.7, 5)],
          fix="it is harsh, take the edge off", named="there is too much around 3.5 kHz, bring it down"),
     # "Hollow" lands in the low mids for most engineers, so that sentence is a
-    # vocabulary item (`vocab_fix`); the main battery asks for the mids plainly.
+    # vocabulary item (`vocab_fix`); the main suite asks for the mids plainly.
     dict(recipe="bell_1200_q1.4_-5", stages=[bell(1200, 1.4, -5)],
          fix="the mids are scooped out, fill them back in", named="there is a hole around 1.2 kHz, fill it in",
          vocab_fix="it sounds hollow, it has lost its mids"),
@@ -106,10 +106,10 @@ EQ_RECIPES = [
          named="there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both"),
     # SAFE's words with SAFE's curves, to measure the gap between the plugin's
     # region table and the published vocabulary. Instructed only, and in the
-    # `vocab` battery rather than the main one: 36 of 36 runs put "thin" at
+    # `vocab` suite rather than the main one: 36 of 36 runs put "thin" at
     # 100-200 Hz and "warm" at 200 Hz, which is a finding about the sentence
     # table and the published vocabulary disagreeing, not about the agent, and
-    # it was a third of the main battery's I2 wrongs.
+    # it was a third of the main suite's I2 wrongs.
     # SAFE's data has 532 "warm" settings: a broad boost peaking near 280 Hz (+2 dB
     # still at 500 Hz) with the top eased above 4 kHz (ACM MM 2016 fig. 2 says
     # "around 500 Hz"). The defect is the inverse, centred where the data peaks.
@@ -210,9 +210,9 @@ def pick(pool: list[dict], start: int, count: int) -> list[dict]:
     return [pool[(start + k) % len(pool)] for k in range(min(count, len(pool)))]
 
 
-def item(item_id, clip, family, deg, mode, sentence, track, battery, **extra) -> dict:
+def item(item_id, clip, family, deg, mode, sentence, track, suite, **extra) -> dict:
     out = dict(id=item_id, clip=clip, family=family, mode=mode, sentence=sentence,
-               track=track, battery=battery, degradation=deg)
+               track=track, suite=suite, degradation=deg)
     out.update(extra)
     return out
 
@@ -237,23 +237,23 @@ def main() -> int:
             base = f"{recipe['recipe']}__{clip['id']}"
             track = clip["track"]
 
-            battery = "vocab" if recipe.get("safe") else "smoke"
-            named_battery = "vocab" if recipe.get("safe") else "extended"
+            suite = "vocab" if recipe.get("safe") else "smoke"
+            named_suite = "vocab" if recipe.get("safe") else "extended"
 
             if recipe.get("fix"):
                 # Half the I2 items carry a magnitude word, half do not; without
                 # one the only way to size the move is to read the band table.
-                items.append(item(f"{base}__I2", clip["id"], "eq", deg, "I2", recipe["fix"], track, battery))
+                items.append(item(f"{base}__I2", clip["id"], "eq", deg, "I2", recipe["fix"], track, suite))
                 if gain <= MAGNITUDE_WORD_MAX_DB:
                     items.append(item(f"{base}__I2m", clip["id"], "eq", deg, "I2",
-                                      f"{recipe['fix']} - {magnitude_word(gain)}", track, battery))
+                                      f"{recipe['fix']} - {magnitude_word(gain)}", track, suite))
 
             if recipe.get("vocab_fix"):
                 items.append(item(f"{base}__I2v", clip["id"], "eq", deg, "I2", recipe["vocab_fix"], track, "vocab"))
 
-            items.append(item(f"{base}__I1", clip["id"], "eq", deg, "I1", recipe["named"], track, named_battery))
+            items.append(item(f"{base}__I1", clip["id"], "eq", deg, "I1", recipe["named"], track, named_suite))
 
-            # No blind EQ items. Two full batteries put B1/B2 on the visible recipes
+            # No blind EQ items. Two full suites put B1/B2 on the visible recipes
             # at 0 to 11 % full with the same move (a cut near 250 Hz) whatever the
             # defect was: a +8 dB bell on a guitar and a guitar are the same table
             # to something with no reference and no ears. Blind EQ measured the

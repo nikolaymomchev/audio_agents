@@ -1,7 +1,7 @@
 #pragma once
 
 /*
-    The degrade-and-restore battery's metric and oracle (EVAL_PROPOSAL.md, sections
+    The degrade-and-restore suite's metric and oracle (EVAL_PROPOSAL.md, sections
     4 to 6): take a clean clip, apply a known defect, let something try to undo it,
     and score how much of the defect is left.
 
@@ -123,7 +123,7 @@ struct Item
     Mode         mode = Mode::instructedVocabulary;
     juce::String sentence;
     juce::String track;
-    juce::String battery;       ///< "smoke", "standard", "extended", or "vocab"
+    juce::String suite;       ///< "smoke", "standard", "extended", or "vocab"
 
     /** An instructed control: a clean clip and a sentence that names a region
         ("cut the mud" with nothing at 250 Hz). This is where the sentence points,
@@ -249,7 +249,7 @@ namespace thresholds
     constexpr float maximumCollateralDb   = 1.5f;
     constexpr float minimumLraF           = 0.5f;
     constexpr float maximumSectionErrorDb = 3.0f;
-    /** 10 dB and 10 % until the second battery's baselines: the oracle gate
+    /** 10 dB and 10 % until the second suite's baselines: the oracle gate
         reduced the gap by 7.6 to 8.3 dB on three of six bleed items and the
         gate's edges counted as hits on two of three noise items, so a bar the
         best possible move cannot clear was measuring the metric, not the agent.

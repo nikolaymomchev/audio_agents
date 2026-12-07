@@ -5,12 +5,12 @@
 
     Deterministic: the same seed every run, so a difference between two runs is
     the thing under test changing rather than the noise changing under it. The
-    generators were CalibrationProbe's own until the restore battery needed the
+    generators were CalibrationProbe's own until the restore suite needed the
     same clips as references; a second copy would have been a second place for
     the seed, the stereo offset or the hit envelope to drift.
 
     Everything is in dB FS of sample peak and takes its sample rate and length as
-    arguments, because the corpus clips the battery also scores arrive at 44.1 kHz
+    arguments, because the corpus clips the suite also scores arrive at 44.1 kHz
     (and 16 kHz for the bass stems) while the probe has always run at 48.
 */
 

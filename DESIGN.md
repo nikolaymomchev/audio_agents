@@ -381,6 +381,6 @@ inference, the plugin shows token usage and a running cost estimate.
   turn by withdrawing the tools and asking for the reply — not by failing it, since the
   moves are already applied by then. So the loop converges because it is made to stop, not
   because it was going to.
-- **Does the calibration actually feel right?** Unanswerable on paper. The restore battery
+- **Does the calibration actually feel right?** Unanswerable on paper. The restore suite
   (EVAL_PROPOSAL.md, results in README.md) measures direction, size and repeatability; it
   does not listen, and nothing here has.

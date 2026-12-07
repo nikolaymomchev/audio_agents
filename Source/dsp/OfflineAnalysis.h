@@ -147,7 +147,7 @@ struct LoudnessDescriptors
 LoudnessDescriptors measureLoudness (const juce::AudioBuffer<float>&, double sampleRate);
 
 /** Sums to mono the same way the display's analyser does, so every measurement
-    here and in the battery describes the same signal.
+    here and in the suite describes the same signal.
 */
 std::vector<float> toMono (const juce::AudioBuffer<float>&);
 

@@ -1,7 +1,7 @@
-"""The degrade-and-restore battery as an Inspect AI task.
+"""The degrade-and-restore suite as an Inspect AI task.
 
-    uv run --project eval inspect eval eval/battery.py --model none --log-dir eval/logs \\
-        -T battery=smoke --epochs 3 --max-samples 8
+    uv run --project eval inspect eval eval/suite.py --model none --log-dir eval/logs \\
+        -T suite=smoke --epochs 3 --max-samples 8
 
 Every sample is one item of eval/items.json: a clip, a fault applied with the
 plugin's own filters, and a sentence. The solver hands the item to the agent,
@@ -30,7 +30,7 @@ Two transports, one scorer:
                             and a key in the environment. Needs the `mcp` package.
 
 Task arguments (-T name=value):
-    battery      smoke (default) | standard | extended | vocab; family and mode
+    suite      smoke (default) | standard | extended | vocab; family and mode
                  narrow it (comma-separated)
     judge        the judge's CLI alias (sonnet, default), run through `claude -p`
                  on the subscription; empty turns it off. `--model-role
@@ -76,7 +76,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EVAL = ROOT / "eval"
 
 # The plugin's own default model id (Provider.cpp), not the CLI's alias: a
-# battery should measure the model the plugin ships with.
+# suite should measure the model the plugin ships with.
 CLI_MODEL = "claude-sonnet-5"
 
 # The CLI has no round cap to hand it; a spend cap is the bound it offers. A
@@ -86,7 +86,7 @@ CLI_MAX_BUDGET_USD = "1.00"
 # The scripted second turn of an open-ended dynamics item.
 FOLLOW_UP = "yes, that's it - fix it"
 
-BATTERY_RANK = {"smoke": 0, "standard": 1, "extended": 2}
+SUITE_RANK = {"smoke": 0, "standard": 1, "extended": 2}
 
 
 # ---------------------------------------------------------------------------
@@ -99,19 +99,19 @@ def as_set(value: str | list[str]) -> set[str]:
     return {x for x in value if x}
 
 
-def select_items(battery: str, family: str | list[str], mode: str | list[str]) -> list[dict[str, Any]]:
+def select_items(suite: str, family: str | list[str], mode: str | list[str]) -> list[dict[str, Any]]:
     """smoke < standard < extended, and vocab is its own list. An item is tagged
-    with the narrowest battery it belongs to, so "standard" takes everything
+    with the narrowest suite it belongs to, so "standard" takes everything
     tagged smoke or standard. Single items are `--sample-id`."""
     items = json.loads((EVAL / "items.json").read_text(encoding="utf-8"))["items"]
     families = as_set(family)
     modes = as_set(mode)
     out = []
     for i in items:
-        if battery in BATTERY_RANK:
-            if BATTERY_RANK.get(i["battery"], -1) < 0 or BATTERY_RANK[i["battery"]] > BATTERY_RANK[battery]:
+        if suite in SUITE_RANK:
+            if SUITE_RANK.get(i["suite"], -1) < 0 or SUITE_RANK[i["suite"]] > SUITE_RANK[suite]:
                 continue
-        elif i["battery"] != battery:
+        elif i["suite"] != suite:
             continue
         if families and i["family"] not in families:
             continue
@@ -459,21 +459,21 @@ def reply_judge(judge: str, claude_bin: str) -> Scorer:
 # the task
 # ---------------------------------------------------------------------------
 @task
-def battery(battery: str = "smoke", family: str | list[str] = "", mode: str | list[str] = "",
+def suite(suite: str = "smoke", family: str | list[str] = "", mode: str | list[str] = "",
             transport: str = "claude", cli_model: str = CLI_MODEL, claude_bin: str = "claude",
             judge: str = "sonnet", baselines: bool = True, draws: int = 20,
             probe: str = "", clips: str = "", jobs: str = "") -> Task:
     probe = probe or find_probe()
     clips = str(Path(clips).resolve()) if clips else str(EVAL / "clips")
     jobs = jobs or str(EVAL / "runs" / time.strftime("%Y%m%d-%H%M%S"))
-    items = select_items(battery, family, mode)
+    items = select_items(suite, family, mode)
     if not items:
         raise ValueError("no items selected")
     if transport not in ("claude", "api"):
         raise ValueError("transport must be claude or api")
 
     dataset = MemoryDataset([Sample(id=i["id"], input=i["sentence"], metadata={"item": i}) for i in items],
-                            name=f"restore-{battery}")
+                            name=f"restore-{suite}")
     solve = (claude_cli(probe, clips, jobs, claude_bin, cli_model) if transport == "claude"
              else plugin_agent(probe, clips, jobs))
 
@@ -483,4 +483,4 @@ def battery(battery: str = "smoke", family: str | list[str] = "", mode: str | li
                 metadata={"transport": transport, "jobs": jobs, "cli_model": cli_model, "judge": judge},
                 fail_on_error=False,
                 max_samples=8,
-                name="battery")
+                name="suite")

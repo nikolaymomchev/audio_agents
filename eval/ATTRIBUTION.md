@@ -7,7 +7,7 @@ loudness-normalised to -18 LUFS, or as close to it as a -1 dBFS peak ceiling all
 (the manifest records each clip's measured loudness). They are not in the repository;
 the script cuts them from the original archives. All sources are Creative Commons Attribution 4.0
 (https://creativecommons.org/licenses/by/4.0/), which is separate from and does not
-change the MIT licence on the code. The battery further degrades each clip with EQ
+change the MIT licence on the code. The suite further degrades each clip with EQ
 and dynamics changes so the agent can be scored on undoing them; those derivatives are
 generated on the fly and never redistributed.
 

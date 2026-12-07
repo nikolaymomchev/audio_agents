@@ -1,7 +1,7 @@
 [project]
 name = "audio-agents-eval"
 version = "0.1.0"
-description = "The degrade-and-restore battery (EVAL_PROPOSAL.md): corpus tooling, the item list, and the Inspect AI task that runs it. The measurement lives in C++."
+description = "The degrade-and-restore suite (EVAL_PROPOSAL.md): corpus tooling, the item list, and the Inspect AI task that runs it. The measurement lives in C++."
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=1.26",
@@ -20,5 +20,5 @@ dependencies = [
 #   uv run --project eval python -I eval/fetch_clips.py --raw /path/to/raw
 #   uv run --project eval python -I eval/fetch_clips.py --raw /path/to/raw --describe
 #   uv run --project eval python -I eval/make_items.py
-#   uv run --project eval inspect eval eval/battery.py --model none --log-dir eval/logs -T battery=smoke
+#   uv run --project eval inspect eval eval/suite.py --model none --log-dir eval/logs -T suite=smoke
 #   uv run --project eval python -I eval/summarise.py eval/logs/<log>.eval

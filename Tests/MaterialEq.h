@@ -7,7 +7,7 @@
     with the real thing, so the model is told what OfflineAnalysis makes of
     actual samples, and so a move it makes changes what it is told next. The
     chain is dsp::OfflineChain, the same code ApvtsEqAccess runs, so what the
-    agent is told, what the plugin would do and what the battery scores are one
+    agent is told, what the plugin would do and what the suite scores are one
     path.
 */
 

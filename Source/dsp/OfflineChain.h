@@ -6,7 +6,7 @@
     in the chain is computed from the captured audio rather than stored.
 
     One implementation, used by the plugin's own measurement and by the probes
-    and the restore battery. "What the agent is told", "what the plugin would do"
+    and the restore suite. "What the agent is told", "what the plugin would do"
     and "what is scored" have to be one code path, or a pass can be a
     disagreement between two renderers.
 */

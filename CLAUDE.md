@@ -50,29 +50,29 @@ Three probes cost inference and are not in ctest:
 - `CalibrationProbe` runs the original seven synthetic cases (direction and
   repeatability) and prints its own pass/miss.
 - `RestoreProbe` is the C++ side of the evaluation (below): `prepare`, `serve`, `score`
-  over a job directory. The loop that drives it is `eval/battery.py`.
+  over a job directory. The loop that drives it is `eval/suite.py`.
 
 ## How we develop: measure, then keep or revert
 
 Every change to the prompt, the tool descriptions or the vocabulary is judged by the
-restore battery, not by reading. The loop that produced every prompt line in the repo:
+restore suite, not by reading. The loop that produced every prompt line in the repo:
 
-1. **Know the noise.** Two identical runs of the battery agree on about 87 % of item
+1. **Know the noise.** Two identical runs of the suite agree on about 87 % of item
    verdicts and move a 150-run group by about six fulls; a group under twenty items cannot
    resolve a change on one run. Run the current prompt once (or twice when the baseline is
    stale) before changing anything.
 2. **Change one thing.** A paragraph, a tool description, a word in the vocabulary file.
    The prompt hash is recorded on every sample, so a log says which prompt made it.
-3. **Run the battery.** The runner is an Inspect AI task:
+3. **Run the suite.** The runner is an Inspect AI task:
 
    ```
-   uv run --project eval inspect eval eval/battery.py --model none --log-dir eval/logs \
-       -T battery=extended --epochs 3 --max-samples 8
+   uv run --project eval inspect eval eval/suite.py --model none --log-dir eval/logs \
+       -T suite=extended --epochs 3 --max-samples 8
    ```
 
    `--model none` because the agent is the headless `claude -p` on a Claude Code
    subscription, no key, with the probe serving the plugin's tools to it over MCP; eight
-   samples run at once. About 25 minutes with the reply judge. `-T battery=smoke` is the
+   samples run at once. About 25 minutes with the reply judge. `-T suite=smoke` is the
    quick version; `-T family=`, `-T mode=` (comma-separated) and `--sample-id a,b` narrow
    it. `--tags` and `--metadata prompt=v7` label the run; summarise and compare print the
    label. `--epochs-reducer mean,pass_k_3` adds pass^k to the log header. `-T transport=api
@@ -83,7 +83,7 @@ restore battery, not by reading. The loop that produced every prompt line in the
    1 to count. Every log header also carries the standard error of each rate over items. Watch the groups the change was not aimed at: a sizing rule that fixed
    nothing on clean clips cost the named-frequency row 13 fulls, and was reverted.
 5. **Keep or revert.** Nothing stays on the strength of reasoning alone. The README's
-   table is rewritten only from a full three-run battery under one prompt hash.
+   table is rewritten only from a full three-run suite under one prompt hash.
 
 The scorer is kept honest the same way: every log carries the oracle (exact inverse),
 no-move and random baselines on the same scale, so a threshold the oracle fails is
@@ -122,7 +122,7 @@ Source/
   dsp/OfflineAnalysis         measures a captured window: bands avg/peak, crest, LUFS,
                               transients - everything the agent is told
   dsp/OfflineChain            the EQ-then-dynamics chain run offline over a buffer; the
-                              plugin, the probes and the battery all render through it
+                              plugin, the probes and the suite all render through it
   ui/Theme.h                  the palette (warm graphite and amber), the look and feel
                               every default widget inherits, and the shared
                               furniture: captions, bar sliders, parameter helpers
@@ -150,7 +150,7 @@ Tests/                        BiquadTests, EqTests, SpectrumTests, AgentTests, C
                               RestoreProbe. Checks.h is the shared check harness and
                               FakeEq.h the shared fake - both were copied
                               per file before
-eval/                         battery.py is the Inspect task (solvers, scorers, judge);
+eval/                         suite.py is the Inspect task (solvers, scorers, judge);
                               summarise.py and compare.py read its logs; make_items.py
                               writes items.json; fetch_clips.py cuts the corpus
 ```
@@ -419,7 +419,7 @@ user asked for this to be dropped — do not raise it again.
 ## State of play
 
 The EQ, the chat loop, the capture-buffer analysis and the dynamics processor are in and
-every suite passes. The restore battery's results, and what they do and do not establish,
+every suite passes. The restore suite's results, and what they do and do not establish,
 are in README.md; the method is in EVAL_PROPOSAL.md. Not done, deliberately: pluginval and
 host verification of automation, session reload and bus negotiation.
 
@@ -443,7 +443,7 @@ it would take and said to move on - do not raise it again.
   no lookahead, so the first peak of every hit gets through and PSR stays above 8 dB. A
   limiter stage in the recipe would change that; declining is scored partial meanwhile.
 - **`-T transport=api`**, Inspect's tool loop over the plugin's tools with a key, has
-  never been run on the battery; nor has `ChatAgent`'s own loop end to end over HTTP
+  never been run on the suite; nor has `ChatAgent`'s own loop end to end over HTTP
   except by hand through `ChatProbe`. Everything measured went through the Claude Code
   CLI's loop.
 - **A listening test.** Nothing here listens; F measures distance from the original.

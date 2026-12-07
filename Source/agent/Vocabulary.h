@@ -12,7 +12,7 @@ namespace aa::agent
 
     The system prompt carries a short table of timbre words - warm, bright, boxy -
     and where each one points. That table is this plugin's promise about its
-    vocabulary, and the first restore battery showed why it has to be explicit:
+    vocabulary, and the first restore suite showed why it has to be explicit:
     left to its own reading the model put "boxy" an octave low and gave "warm" no
     top roll-off, and every one of those was consistent, so it was a definition
     that differed, not a mistake.

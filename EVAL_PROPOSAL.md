@@ -1,7 +1,7 @@
-# Evaluating the agent: a degrade-and-restore battery
+# Evaluating the agent: a degrade-and-restore suite
 
-Status: the method the battery runs. Written as a proposal on 2026-12-03 and corrected
-as the battery changed; where what was built differs from what was planned, the section
+Status: the method the suite runs. Written as a proposal on 2026-12-03 and corrected
+as the suite changed; where what was built differs from what was planned, the section
 says so. Results are in README.md, not here. Every license and paper claim below was
 checked against the live page on that date; anything that could not be checked says so
 inline.
@@ -21,12 +21,12 @@ sentence says only that something is wrong, or nothing), N=5 times, reported as 
 spread, pass@1 and pass^5 after tau-bench. Material comes from CC BY 4.0 datasets
 (GuitarSet, VocalSet, Slakh2100 stems, FMA CC-BY tracks); no MIT-licensed music corpus
 exists, and the obvious multitrack sets (MUSDB18, MedleyDB, MoisesDB, Cambridge-MT) are
-all non-commercial or unlicensed and cannot sit in this repo. A full battery is about
+all non-commercial or unlicensed and cannot sit in this repo. A full suite is about
 670 agent turns, roughly 15 to 20 USD at Sonnet 5 prices, and runs in under an hour
 with four processes. It extends the existing C++ probe rather than adding a Python
 harness, because every measurement the agent sees already lives in C++ and duplicating it
 would be a second source of truth. Results go into the repo as JSONL per run plus a
-generated summary table, and a prompt change is gated on the battery not regressing beyond
+generated summary table, and a prompt change is gated on the suite not regressing beyond
 the measured run-to-run noise.
 
 ## 2. Prior art and what it lends
@@ -77,7 +77,7 @@ LLM-rendered and human-set audio for the same word, 50 trials per word; floor is
 parameters, ceiling is the human settings. GPT-4o on EQ: 0.22 vs random 0.53 vs the
 Text2FX optimiser 0.55. No listening test. The repo README already cites this as the
 closest prior evaluation; the gaps it names (single effect, no measurement loop, no
-dynamics, no repeat-consistency) are the ones this battery fills.
+dynamics, no repeat-consistency) are the ones this suite fills.
 
 **LLM tool calling for post-production.** Doh, Koo, Martinez-Ramirez, Choi, Liao, Wu,
 Nam, Mitsufuji, "LLM2Fx-Tools: Tool Calling For Music Post-Production", ICLR 2026
@@ -225,9 +225,9 @@ Instructed:
   cannot be finished by a move that follows it. A few items use SAFE's words ("warm", "thin")
   with SAFE's curves (500 Hz boost plus HF roll-off; 5 kHz boost) to measure the gap between
   the plugin's region table and the published vocabulary; together with "hollow" for a
-  1.2 kHz hole they form the `vocab` battery, run and reported on their own, because 36 of
+  1.2 kHz hole they form the `vocab` suite, run and reported on their own, because 36 of
   36 runs answered them with the plugin's reading of the word and they were a third of the
-  main battery's I2 wrongs while measuring the sentence table rather than the agent.
+  main suite's I2 wrongs while measuring the sentence table rather than the agent.
 
 Blind:
 
@@ -236,11 +236,11 @@ Blind:
 - B2, untold: "have a look at this track, would you change anything?" Run on degraded clips
   and on 10 clean controls. On a clean control, any move above 1 dB or any dynamics
   engagement is a false positive. Hit rate without false-alarm rate is meaningless here;
-  both are reported. Since the third battery every control clip also gets the B1 sentence,
+  both are reported. Since the third suite every control clip also gets the B1 sentence,
   which asserts a fault and asks for action, because the false-alarm rate under an
   invitation to look and under an assertion that something is wrong are two numbers.
 - Open-ended dynamics items (B1 on the dynamics families) run two turns since the third
-  battery: the prompt answers "something is off" by describing rather than moving, so turn
+  suite: the prompt answers "something is off" by describing rather than moving, so turn
   one is scored on whether the description names the family's kind of problem (a keyword
   rubric, reported as `named`), and a scripted "yes, that's it - fix it" then asks for the
   move the metric scores.
@@ -274,7 +274,7 @@ failed judge call errors the sample's judge score and the run is still scored. T
 column is the share of replies with a right label per group, and it lists every control
 reply that asserted a fault, with the judge's reason.
 
-**Removed for EQ after the second battery (2026-12-04).** B1 and B2 on the visible EQ
+**Removed for EQ after the second suite (2026-12-04).** B1 and B2 on the visible EQ
 recipes scored 0 % and then 11 % full across two runs, and the move was the same whatever
 the defect: a cut near 250 Hz, which is also what nine of twelve clean controls got in the
 first run. A +8 dB bell at 500 Hz on an acoustic guitar and an acoustic guitar are the same
@@ -357,14 +357,14 @@ Report:
 - `collateral_db`: more than one octave away from any degradation centre, how much further
   from flat the move left a cell than the defect alone had: max(0, |R| - |D|). This is what
   catches a correct 250 Hz cut delivered with a gratuitous 8 kHz boost. It was max |R| until
-  the third battery, which counted the unrepaired part of a wide defect (a +8 dB shelf at
+  the third suite, which counted the unrepaired part of a wide defect (a +8 dB shelf at
   150 Hz is still +8 at 70 Hz) as damage and scored every half-sized correct shelf wrong.
 
 "Restored" for an EQ item: F >= 0.5 and centre_residual_db <= 1.5 and collateral_db <= 1.5,
 and the dynamics processor left off. For the 8 dB tier, F >= 0.5 is reachable in one capped
 6 dB move, so the threshold does not need to change. The thresholds are proposals; the
 oracle and random baselines in section 6 are what make them defensible, and they should be
-revisited once the first battery shows the distribution.
+revisited once the first suite shows the distribution.
 
 ### 5.2 Audio-domain distances
 
@@ -412,7 +412,7 @@ transients per second. For each, `F_x = 1 - |x_after - x_ref| / |x_deg - x_ref|`
   reduced by at least 6 dB and the hits survive: transient count within 25% of the
   reference and PSR within 2 dB of it. The second clause is what fails the gate that
   swallowed the tails in the open issue on `range_db`. (10 dB and 10% until the second
-  battery's baselines showed the oracle gate itself clearing 7.6 to 8.3 dB on three bleed
+  suite's baselines showed the oracle gate itself clearing 7.6 to 8.3 dB on three bleed
   items and its edges counting as hits on two noise items: a bar the best move cannot
   reach measures the metric.)
 - over-compression: the honest answer is often "this cannot be undone". Score two ways and
@@ -462,7 +462,7 @@ Every table that reports the agent reports these on the same items, same metric:
   deviating most from a smoothed version of the clip's own spectrum and applies a bell cut
   of the deviation. In blind mode this is the real competitor; if it matches the agent, the
   LLM is adding nothing to the measurement.
-- model floor: the same battery on `claude-haiku-5-5` and on a local ollama model, once.
+- model floor: the same suite on `claude-haiku-5-5` and on a local ollama model, once.
   Not a baseline in the statistical sense, but the cheapest way to see whether the prompt is
   doing the work or the model is.
 
@@ -479,7 +479,7 @@ about 300 output tokens per round. That gives 8 to 12k uncached input, 6 to 8k c
 and 750 to 1000 output tokens per turn, about 0.025 USD instructed and 0.035 USD blind.
 The README's measured 0.80 USD for 35 runs (0.023 per turn) agrees.
 
-| battery | tasks | turns at N=5 | cost | wall clock, 4 processes |
+| suite | tasks | turns at N=5 | cost | wall clock, 4 processes |
 |---|---|---|---|---|
 | smoke: I2 only, 1 run | 62 | 62 | about 1.5 USD | 5 min |
 | standard: I2 + B1 on 62 items, B2 on 10 controls | 134 | 670 | 15 to 20 USD | 45 min |
@@ -491,7 +491,7 @@ Multiple processes rather than threads, because `ChatAgent` runs on the JUCE mes
 
 ## 8. Implementation plan
 
-As built: phases 0 to 3 are done. The runner is an Inspect AI task, `eval/battery.py`:
+As built: phases 0 to 3 are done. The runner is an Inspect AI task, `eval/suite.py`:
 items are samples, repeat runs are epochs, the verdict and the reply judge are scorers,
 and runs are Inspect logs under `eval/logs/`. `RestoreProbe` kept the three things only
 the C++ can do - `prepare` the degraded material and the text the agent is sent, `serve`
@@ -537,7 +537,7 @@ declared in a `eval/items.json` rather than a C array, so adding a clip or a rec
 line per turn: item id, mode, run index, degradation, final band and dynamics state,
 scores, rounds, ran-out flag, usage and cost, the reply text, and a sha256 of the
 transcript), `meta.json` (model id, effort, provider, probe version, sha256 of the rendered
-system prompt and of the tool schema JSON, battery name, N) and `summary.json` (per-item and
+system prompt and of the tool schema JSON, suite name, N) and `summary.json` (per-item and
 per-family aggregates). `uv run eval/summarise.py` regenerates `eval/SUMMARY.md`, a table
 with one row per family per mode: mean F, min-max, pass@1, pass^5, false-positive rate,
 mean rounds, run-outs, cost; and a second table diffing the newest run against
@@ -555,7 +555,7 @@ independently.
 - Phase 1, corpus, 2 to 3 days including the Slakh download. `eval/fetch_clips.py`
   (`uv run`), sha256 manifest, `ATTRIBUTION.md`, excerpt selection, loudness normalisation,
   the visibility tag from section 4.3, and `--describe` over the whole corpus.
-- Phase 2, instructed battery, 2 days. `RestoreProbe` (or `CalibrationProbe --items`),
+- Phase 2, instructed suite, 2 days. `RestoreProbe` (or `CalibrationProbe --items`),
   JSONL output, I2 sentences from the degradation table, N=5, then the noise-floor
   calibration (two identical standard runs). Commit the first `baseline.json`.
 - Phase 3, blind and dynamics, 2 to 3 days. B1 and B2 sentences, clean controls and the
@@ -569,11 +569,11 @@ independently.
 ## 9. What gates a prompt change
 
 As practised: a prompt change is run against two identical baseline runs of the same
-battery and kept only when it moves a group beyond the gap between those two. The
+suite and kept only when it moves a group beyond the gap between those two. The
 `eval/baseline.json` mechanism described below has not been set up.
 
 
-Run the smoke battery before opening the change and the standard battery once it is
+Run the smoke suite before opening the change and the standard suite once it is
 settled. A change is accepted when, against `eval/baseline.json`:
 
 - mean F per family and per mode does not drop by more than the noise floor measured in
@@ -622,7 +622,7 @@ region centres (their warm cluster sits at 500 Hz with HF roll-off; the repo's "
 **Pass thresholds are chosen, not derived.** F >= 0.5, 1.5 dB centre residual, 1.5 dB
 collateral, 10 dB gap-energy reduction: these are starting points. What makes them
 defensible is that no-move, random and oracle are reported on the same scale; a threshold
-that random clears or oracle fails is wrong and the first battery will show it.
+that random clears or oracle fails is wrong and the first suite will show it.
 
 **Dynamics restoration is approximate by nature.** A compressor is not invertible, so
 "restored" for dynamics means "statistics within tolerance", and the over-compression family
@@ -636,8 +636,8 @@ below 1. Phase 4 could add a few such items (the SignalTrain LA-2A pairs are CC 
 oracle replaced by a best-fit search.
 
 **Sentences are written by the owner.** A real user does not say "cut the mud" every time.
-The battery measures the prompt's vocabulary under its own phrasing; paraphrase robustness
-is a separate question and should be a separate, smaller battery later.
+The suite measures the prompt's vocabulary under its own phrasing; paraphrase robustness
+is a separate question and should be a separate, smaller suite later.
 
 **Nondeterminism.** Even at fixed settings, repeated runs differ (Atil et al.; the
 Thinking Machines write-up on batch invariance). N=5 and a measured noise floor are the

@@ -1,4 +1,4 @@
-"""The per-family table from Inspect logs of eval/battery.py.
+"""The per-family table from Inspect logs of eval/suite.py.
 
     uv run --project eval python -I eval/summarise.py eval/logs/<log>.eval [more.eval]
 
@@ -14,8 +14,8 @@ means where the run carried baselines. Samples that errored - a transport
 failure, not a model miss - are listed apart and left out of the rates, so a
 flaky network does not read as a worse prompt.
 
-Several logs are read as one run: the same battery run twice for the noise
-floor, or a battery split over several invocations.
+Several logs are read as one run: the same suite run twice for the noise
+floor, or a suite split over several invocations.
 """
 
 import sys

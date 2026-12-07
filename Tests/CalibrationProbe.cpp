@@ -74,7 +74,7 @@ namespace
     //--- Material -------------------------------------------------------------
     /*
         The generators live in Material.h and the measuring fake in MaterialEq.h,
-        shared with RestoreTests: the restore battery cuts its references from the
+        shared with RestoreTests: the restore suite cuts its references from the
         same clips, and a second copy would have been a second seed to drift.
     */
     namespace material = aa::tests::material;

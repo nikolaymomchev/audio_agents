@@ -647,7 +647,7 @@ int main()
         check (schema.contains ("\"notch\""), "the schema lists notch as a shape");
 
         /*
-            The first restore battery put a notch on every +6 dB resonance it was
+            The first restore suite put a notch on every +6 dB resonance it was
             asked to tame - nine of nine, F around -1.8 - because the shape's
             description offered it for "a ringing resonance". The wording now says
             what a notch is, and the prompt says what a resonance gets instead.

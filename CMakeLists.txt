@@ -163,11 +163,11 @@ aa_console_app(ChatProbe
     LIBS    juce::juce_core juce::juce_data_structures juce::juce_events
     DEFINES JUCE_MODAL_LOOPS_PERMITTED=1)
 
-# The restore battery's metric and oracle (EVAL_PROPOSAL.md): degrade a synthetic
+# The restore suite's metric and oracle (EVAL_PROPOSAL.md): degrade a synthetic
 # clip with the plugin's own filters, undo it through the real tool surface, and
 # check the score can tell the exact inverse from no move and from a random one.
 # Offline, seeded, no key. Links the agent layer because the oracle goes through
-# executeTool like a model's call would, and juce_dsp for the FFTs. The battery's
+# executeTool like a model's call would, and juce_dsp for the FFTs. The suite's
 # item declarations are checked as data by the suite.
 aa_console_app(RestoreTests
     SOURCES Tests/RestoreTests.cpp Tests/Restore.cpp ${AA_DSP_SOURCES} ${AA_AGENT_SOURCES}
@@ -200,8 +200,8 @@ aa_console_app(CalibrationProbe
     LIBS    juce::juce_dsp juce::juce_data_structures juce::juce_events
     DEFINES JUCE_MODAL_LOOPS_PERMITTED=1)
 
-# The C++ side of the restore battery against a live model, driven by the
-# Inspect task in eval/battery.py: `prepare` cuts an item's degraded material
+# The C++ side of the restore suite against a live model, driven by the
+# Inspect task in eval/suite.py: `prepare` cuts an item's degraded material
 # and prints what the agent is to be sent, `serve` is the plugin's tools as an
 # MCP server over stdio, `score` grades what the agent left with eval::score.
 # No inference happens here; the task spawns it, so it is not registered with

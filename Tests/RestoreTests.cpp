@@ -1,5 +1,5 @@
 /*
-    Checks that the restore battery's metric can tell a right answer from a wrong
+    Checks that the restore suite's metric can tell a right answer from a wrong
     one before any model is asked.
 
     EVAL_PROPOSAL.md section 6 puts it as three baselines on the same metric: an
@@ -690,7 +690,7 @@ namespace
     }
 
     //==========================================================================
-    /** eval/items.json is data the battery runs on; a malformed entry should
+    /** eval/items.json is data the suite runs on; a malformed entry should
         fail here rather than after the inference has been paid for. The file
         itself is loaded by itemsFile(), which the recipe sections also read.
     */
@@ -719,7 +719,7 @@ namespace
             // instructed modes a specific one, but none may be empty.
             check (item.sentence.isNotEmpty(), item.id.toStdString() + ": has a sentence");
 
-            // An EQ defect in the audio is never run blind. Two batteries showed
+            // An EQ defect in the audio is never run blind. Two suites showed
             // the blind modes scoring the model's prior about instruments rather
             // than a diagnosis - the same cut near 250 Hz for every defect - which
             // is what a 10-band table with no reference and no ears can support.

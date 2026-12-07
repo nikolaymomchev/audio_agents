@@ -802,7 +802,7 @@ bool Item::fromVar (const juce::var& v, Item& item, juce::String& error)
 
     item.sentence   = v.getProperty ("sentence", "").toString();
     item.track      = v.getProperty ("track", "").toString();
-    item.battery    = v.getProperty ("battery", "standard").toString();
+    item.suite    = v.getProperty ("suite", "standard").toString();
     item.expectedHz = floatProperty (v, "expected_hz", 0.0f);
 
     if (v.hasProperty ("degradation"))
@@ -848,7 +848,7 @@ juce::var Item::toVar() const
     o->setProperty ("mode", modeName (mode));
     o->setProperty ("sentence", sentence);
     o->setProperty ("track", track);
-    o->setProperty ("battery", battery);
+    o->setProperty ("suite", suite);
 
     if (expectedHz > 0.0f)
         o->setProperty ("expected_hz", expectedHz);

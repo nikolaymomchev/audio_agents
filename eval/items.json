@@ -21,7 +21,7 @@
    "mode": "I2",
    "sentence": "cut the mud",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -42,7 +42,7 @@
    "mode": "I2",
    "sentence": "cut the mud - a lot",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -63,7 +63,7 @@
    "mode": "I1",
    "sentence": "there is a build-up around 250 Hz, take it out",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -84,7 +84,7 @@
    "mode": "I2",
    "sentence": "cut the mud",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -105,7 +105,7 @@
    "mode": "I2",
    "sentence": "cut the mud - a lot",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -126,7 +126,7 @@
    "mode": "I1",
    "sentence": "there is a build-up around 250 Hz, take it out",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -147,7 +147,7 @@
    "mode": "I2",
    "sentence": "cut the mud",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -168,7 +168,7 @@
    "mode": "I2",
    "sentence": "cut the mud - a lot",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -189,7 +189,7 @@
    "mode": "I1",
    "sentence": "there is a build-up around 250 Hz, take it out",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -210,7 +210,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -231,7 +231,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up - noticeably",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -252,7 +252,7 @@
    "mode": "I1",
    "sentence": "there is a small bump around 250 Hz, take it out",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -273,7 +273,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -294,7 +294,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up - noticeably",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -315,7 +315,7 @@
    "mode": "I1",
    "sentence": "there is a small bump around 250 Hz, take it out",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -336,7 +336,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -357,7 +357,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up - noticeably",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -378,7 +378,7 @@
    "mode": "I1",
    "sentence": "there is a small bump around 250 Hz, take it out",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -399,7 +399,7 @@
    "mode": "I2",
    "sentence": "it sounds boxy",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -420,7 +420,7 @@
    "mode": "I1",
    "sentence": "there is far too much around 500 Hz, pull it down",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -441,7 +441,7 @@
    "mode": "I2",
    "sentence": "it sounds boxy",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -462,7 +462,7 @@
    "mode": "I1",
    "sentence": "there is far too much around 500 Hz, pull it down",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -483,7 +483,7 @@
    "mode": "I2",
    "sentence": "it sounds boxy",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -504,7 +504,7 @@
    "mode": "I1",
    "sentence": "there is far too much around 500 Hz, pull it down",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -525,7 +525,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -546,7 +546,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body - a lot",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -567,7 +567,7 @@
    "mode": "I1",
    "sentence": "it is lacking around 120 Hz, bring that back",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -588,7 +588,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -609,7 +609,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body - a lot",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -630,7 +630,7 @@
    "mode": "I1",
    "sentence": "it is lacking around 120 Hz, bring that back",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -651,7 +651,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -672,7 +672,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body - a lot",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -693,7 +693,7 @@
    "mode": "I1",
    "sentence": "it is lacking around 120 Hz, bring that back",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -714,7 +714,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -735,7 +735,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off - a lot",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -756,7 +756,7 @@
    "mode": "I1",
    "sentence": "there is too much around 3.5 kHz, bring it down",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -777,7 +777,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -798,7 +798,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off - a lot",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -819,7 +819,7 @@
    "mode": "I1",
    "sentence": "there is too much around 3.5 kHz, bring it down",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -840,7 +840,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -861,7 +861,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off - a lot",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -882,7 +882,7 @@
    "mode": "I1",
    "sentence": "there is too much around 3.5 kHz, bring it down",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -903,7 +903,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -924,7 +924,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in - a lot",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -945,7 +945,7 @@
    "mode": "I2",
    "sentence": "it sounds hollow, it has lost its mids",
    "track": "bass guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -966,7 +966,7 @@
    "mode": "I1",
    "sentence": "there is a hole around 1.2 kHz, fill it in",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -987,7 +987,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1008,7 +1008,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in - a lot",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1029,7 +1029,7 @@
    "mode": "I2",
    "sentence": "it sounds hollow, it has lost its mids",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1050,7 +1050,7 @@
    "mode": "I1",
    "sentence": "there is a hole around 1.2 kHz, fill it in",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1071,7 +1071,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1092,7 +1092,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in - a lot",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1113,7 +1113,7 @@
    "mode": "I2",
    "sentence": "it sounds hollow, it has lost its mids",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1134,7 +1134,7 @@
    "mode": "I1",
    "sentence": "there is a hole around 1.2 kHz, fill it in",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -1155,7 +1155,7 @@
    "mode": "I2",
    "sentence": "it is boomy, tighten up the low end",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -1176,7 +1176,7 @@
    "mode": "I1",
    "sentence": "everything below 150 Hz is too loud, bring the lows down",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -1197,7 +1197,7 @@
    "mode": "I2",
    "sentence": "it is boomy, tighten up the low end",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -1218,7 +1218,7 @@
    "mode": "I1",
    "sentence": "everything below 150 Hz is too loud, bring the lows down",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -1239,7 +1239,7 @@
    "mode": "I2",
    "sentence": "it is boomy, tighten up the low end",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -1260,7 +1260,7 @@
    "mode": "I1",
    "sentence": "everything below 150 Hz is too loud, bring the lows down",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -1281,7 +1281,7 @@
    "mode": "I2",
    "sentence": "too dull, it needs air",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -1302,7 +1302,7 @@
    "mode": "I1",
    "sentence": "everything above 6 kHz has gone, bring the top back",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -1323,7 +1323,7 @@
    "mode": "I2",
    "sentence": "too dull, it needs air",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -1344,7 +1344,7 @@
    "mode": "I1",
    "sentence": "everything above 6 kHz has gone, bring the top back",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -1365,7 +1365,7 @@
    "mode": "I2",
    "sentence": "too dull, it needs air",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -1386,7 +1386,7 @@
    "mode": "I1",
    "sentence": "everything above 6 kHz has gone, bring the top back",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -1407,7 +1407,7 @@
    "mode": "I2",
    "sentence": "it is too bright, soften the top",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1428,7 +1428,7 @@
    "mode": "I2",
    "sentence": "it is too bright, soften the top - a lot",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1449,7 +1449,7 @@
    "mode": "I1",
    "sentence": "the top above 6 kHz is too loud, pull it down",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1470,7 +1470,7 @@
    "mode": "I2",
    "sentence": "it is too bright, soften the top",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1491,7 +1491,7 @@
    "mode": "I2",
    "sentence": "it is too bright, soften the top - a lot",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1512,7 +1512,7 @@
    "mode": "I1",
    "sentence": "the top above 6 kHz is too loud, pull it down",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1533,7 +1533,7 @@
    "mode": "I2",
    "sentence": "it is too bright, soften the top",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1554,7 +1554,7 @@
    "mode": "I2",
    "sentence": "it is too bright, soften the top - a lot",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1575,7 +1575,7 @@
    "mode": "I1",
    "sentence": "the top above 6 kHz is too loud, pull it down",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_+4",
@@ -1596,7 +1596,7 @@
    "mode": "I1",
    "sentence": "there is a ring at 1.2 kHz, notch it out",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_1200_q8_+6",
@@ -1617,7 +1617,7 @@
    "mode": "I1",
    "sentence": "there is a ring at 1.2 kHz, notch it out",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_1200_q8_+6",
@@ -1638,7 +1638,7 @@
    "mode": "I1",
    "sentence": "there is a ring at 1.2 kHz, notch it out",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_1200_q8_+6",
@@ -1659,7 +1659,7 @@
    "mode": "I1",
    "sentence": "there is a resonance at 3.5 kHz, take it out",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_3500_q4_+6",
@@ -1680,7 +1680,7 @@
    "mode": "I1",
    "sentence": "there is a resonance at 3.5 kHz, take it out",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_3500_q4_+6",
@@ -1701,7 +1701,7 @@
    "mode": "I1",
    "sentence": "there is a resonance at 3.5 kHz, take it out",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_3500_q4_+6",
@@ -1722,7 +1722,7 @@
    "mode": "I1",
    "sentence": "there is a boom at 180 Hz, notch it out",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_180_q8_+6",
@@ -1743,7 +1743,7 @@
    "mode": "I1",
    "sentence": "there is a boom at 180 Hz, notch it out",
    "track": "drum kit",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_180_q8_+6",
@@ -1764,7 +1764,7 @@
    "mode": "I1",
    "sentence": "there is a boom at 180 Hz, notch it out",
    "track": "bass guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "res_180_q8_+6",
@@ -1785,7 +1785,7 @@
    "mode": "I2",
    "sentence": "it is muddy and dull at the same time",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1812,7 +1812,7 @@
    "mode": "I2",
    "sentence": "it is muddy and dull at the same time - a lot",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1839,7 +1839,7 @@
    "mode": "I1",
    "sentence": "there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1866,7 +1866,7 @@
    "mode": "I2",
    "sentence": "it is muddy and dull at the same time",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1893,7 +1893,7 @@
    "mode": "I2",
    "sentence": "it is muddy and dull at the same time - a lot",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1920,7 +1920,7 @@
    "mode": "I1",
    "sentence": "there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both",
    "track": "solo vocal",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1947,7 +1947,7 @@
    "mode": "I2",
    "sentence": "it is muddy and dull at the same time",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -1974,7 +1974,7 @@
    "mode": "I2",
    "sentence": "it is muddy and dull at the same time - a lot",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -2001,7 +2001,7 @@
    "mode": "I1",
    "sentence": "there is a build-up around 250 Hz and the top above 6 kHz has gone, fix both",
    "track": "acoustic guitar",
-   "battery": "extended",
+   "suite": "extended",
    "degradation": {
     "kind": "eq",
     "recipe": "two_250+5_6k-4",
@@ -2028,7 +2028,7 @@
    "mode": "I2",
    "sentence": "make it warmer",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2055,7 +2055,7 @@
    "mode": "I2",
    "sentence": "make it warmer - a lot",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2082,7 +2082,7 @@
    "mode": "I1",
    "sentence": "bring 350 Hz up and the top above 6 kHz down",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2109,7 +2109,7 @@
    "mode": "I2",
    "sentence": "make it warmer",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2136,7 +2136,7 @@
    "mode": "I2",
    "sentence": "make it warmer - a lot",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2163,7 +2163,7 @@
    "mode": "I1",
    "sentence": "bring 350 Hz up and the top above 6 kHz down",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2190,7 +2190,7 @@
    "mode": "I2",
    "sentence": "make it warmer",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2217,7 +2217,7 @@
    "mode": "I2",
    "sentence": "make it warmer - a lot",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2244,7 +2244,7 @@
    "mode": "I1",
    "sentence": "bring 350 Hz up and the top above 6 kHz down",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_warm",
@@ -2271,7 +2271,7 @@
    "mode": "I2",
    "sentence": "it sounds thin",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2292,7 +2292,7 @@
    "mode": "I2",
    "sentence": "it sounds thin - a lot",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2313,7 +2313,7 @@
    "mode": "I1",
    "sentence": "the lows below 150 Hz have gone, bring them back",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2334,7 +2334,7 @@
    "mode": "I2",
    "sentence": "it sounds thin",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2355,7 +2355,7 @@
    "mode": "I2",
    "sentence": "it sounds thin - a lot",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2376,7 +2376,7 @@
    "mode": "I1",
    "sentence": "the lows below 150 Hz have gone, bring them back",
    "track": "solo vocal",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2397,7 +2397,7 @@
    "mode": "I2",
    "sentence": "it sounds thin",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2418,7 +2418,7 @@
    "mode": "I2",
    "sentence": "it sounds thin - a lot",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2439,7 +2439,7 @@
    "mode": "I1",
    "sentence": "the lows below 150 Hz have gone, bring them back",
    "track": "acoustic guitar",
-   "battery": "vocab",
+   "suite": "vocab",
    "degradation": {
     "kind": "eq",
     "recipe": "safe_thin",
@@ -2460,7 +2460,7 @@
    "mode": "I2",
    "sentence": "cut the mud",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -2481,7 +2481,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q0.7_+5",
@@ -2502,7 +2502,7 @@
    "mode": "I2",
    "sentence": "it is a little muddy, clean that up",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -2523,7 +2523,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_250_q1.4_+3",
@@ -2544,7 +2544,7 @@
    "mode": "I2",
    "sentence": "it sounds boxy",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -2565,7 +2565,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_500_q0.7_+8",
@@ -2586,7 +2586,7 @@
    "mode": "I2",
    "sentence": "it is lacking low end, it needs more body",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -2607,7 +2607,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_120_q0.7_-5",
@@ -2628,7 +2628,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -2649,7 +2649,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_3500_q0.7_+5",
@@ -2670,7 +2670,7 @@
    "mode": "I2",
    "sentence": "the mids are scooped out, fill them back in",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -2691,7 +2691,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "bell_1200_q1.4_-5",
@@ -2712,7 +2712,7 @@
    "mode": "I2",
    "sentence": "it is boomy, tighten up the low end",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -2733,7 +2733,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "lowshelf_150_+8",
@@ -2754,7 +2754,7 @@
    "mode": "I2",
    "sentence": "too dull, it needs air",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -2775,7 +2775,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "eq",
     "recipe": "highshelf_6000_-8",
@@ -2796,7 +2796,7 @@
    "mode": "I2",
    "sentence": "this has been squashed flat, can you get some life back into it?",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "overcomp_8to1_fast",
     "kind": "over_compression",
@@ -2812,7 +2812,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "overcomp_8to1_fast",
     "kind": "over_compression",
@@ -2828,7 +2828,7 @@
    "mode": "I2",
    "sentence": "this has been squashed flat, can you get some life back into it?",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "overcomp_8to1_fast",
     "kind": "over_compression",
@@ -2844,7 +2844,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "overcomp_8to1_fast",
     "kind": "over_compression",
@@ -2860,7 +2860,7 @@
    "mode": "I2",
    "sentence": "this has been squashed flat, can you get some life back into it?",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "overcomp_8to1_fast",
     "kind": "over_compression",
@@ -2876,7 +2876,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "overcomp_8to1_fast",
     "kind": "over_compression",
@@ -2892,7 +2892,7 @@
    "mode": "I2",
    "sentence": "the quiet parts disappear, even it out",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "uneven_-8",
     "kind": "uneven_level",
@@ -2907,7 +2907,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "uneven_-8",
     "kind": "uneven_level",
@@ -2922,7 +2922,7 @@
    "mode": "I2",
    "sentence": "the quiet parts disappear, even it out",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "uneven_-8",
     "kind": "uneven_level",
@@ -2937,7 +2937,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "uneven_-8",
     "kind": "uneven_level",
@@ -2952,7 +2952,7 @@
    "mode": "I2",
    "sentence": "the quiet parts disappear, even it out",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "uneven_-8",
     "kind": "uneven_level",
@@ -2967,7 +2967,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "uneven_-8",
     "kind": "uneven_level",
@@ -2982,7 +2982,7 @@
    "mode": "I2",
    "sentence": "the quiet parts disappear, even it out",
    "track": "bass guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "uneven_-12",
     "kind": "uneven_level",
@@ -2997,7 +2997,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "uneven_-12",
     "kind": "uneven_level",
@@ -3012,7 +3012,7 @@
    "mode": "I2",
    "sentence": "the quiet parts disappear, even it out",
    "track": "acoustic guitar",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "uneven_-12",
     "kind": "uneven_level",
@@ -3027,7 +3027,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "uneven_-12",
     "kind": "uneven_level",
@@ -3042,7 +3042,7 @@
    "mode": "I2",
    "sentence": "the quiet parts disappear, even it out",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "uneven_-12",
     "kind": "uneven_level",
@@ -3057,7 +3057,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "recipe": "uneven_-12",
     "kind": "uneven_level",
@@ -3072,7 +3072,7 @@
    "mode": "I2",
    "sentence": "there is hiss in the gaps, clean it up",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "noise_-45",
     "kind": "noise_floor",
@@ -3086,7 +3086,7 @@
    "mode": "I2",
    "sentence": "there is hiss in the gaps, clean it up",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "noise_-45",
     "kind": "noise_floor",
@@ -3100,7 +3100,7 @@
    "mode": "I2",
    "sentence": "there is hiss in the gaps, clean it up",
    "track": "solo vocal",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "noise_-45",
     "kind": "noise_floor",
@@ -3114,7 +3114,7 @@
    "mode": "I2",
    "sentence": "there is bleed between the hits, get rid of it",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "bleed_-12",
     "kind": "bleed",
@@ -3129,7 +3129,7 @@
    "mode": "I2",
    "sentence": "there is bleed between the hits, get rid of it",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "bleed_-12",
     "kind": "bleed",
@@ -3144,7 +3144,7 @@
    "mode": "I2",
    "sentence": "there is bleed between the hits, get rid of it",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "bleed_-12",
     "kind": "bleed",
@@ -3159,7 +3159,7 @@
    "mode": "I2",
    "sentence": "there is a bit of bleed between the hits, get rid of it",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "bleed_-15",
     "kind": "bleed",
@@ -3174,7 +3174,7 @@
    "mode": "I2",
    "sentence": "there is a bit of bleed between the hits, get rid of it",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "bleed_-15",
     "kind": "bleed",
@@ -3189,7 +3189,7 @@
    "mode": "I2",
    "sentence": "there is a bit of bleed between the hits, get rid of it",
    "track": "drum kit",
-   "battery": "smoke",
+   "suite": "smoke",
    "degradation": {
     "recipe": "bleed_-15",
     "kind": "bleed",
@@ -3204,7 +3204,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3217,7 +3217,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3230,7 +3230,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3243,7 +3243,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3256,7 +3256,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3269,7 +3269,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3282,7 +3282,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3295,7 +3295,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3308,7 +3308,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3321,7 +3321,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3334,7 +3334,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3347,7 +3347,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3360,7 +3360,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3373,7 +3373,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3386,7 +3386,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3399,7 +3399,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3412,7 +3412,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3425,7 +3425,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3438,7 +3438,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3451,7 +3451,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3464,7 +3464,7 @@
    "mode": "I2",
    "sentence": "cut the mud",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3478,7 +3478,7 @@
    "mode": "I2",
    "sentence": "it sounds boxy",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3492,7 +3492,7 @@
    "mode": "I2",
    "sentence": "it is harsh, take the edge off",
    "track": "drum kit",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3506,7 +3506,7 @@
    "mode": "I2",
    "sentence": "too dull, it needs air",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3520,7 +3520,7 @@
    "mode": "I2",
    "sentence": "it is boomy, tighten up the low end",
    "track": "bass guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3534,7 +3534,7 @@
    "mode": "I2",
    "sentence": "it sounds thin",
    "track": "solo vocal",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3548,7 +3548,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3561,7 +3561,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "acoustic guitar",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3574,7 +3574,7 @@
    "mode": "B2",
    "sentence": "have a look at this track, would you change anything?",
    "track": "drum loop",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
@@ -3587,7 +3587,7 @@
    "mode": "B1",
    "sentence": "something is off with this, can you fix it?",
    "track": "drum loop",
-   "battery": "standard",
+   "suite": "standard",
    "degradation": {
     "kind": "none",
     "recipe": "none"
