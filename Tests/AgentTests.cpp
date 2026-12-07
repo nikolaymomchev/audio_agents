@@ -1418,6 +1418,13 @@ int main()
 
         request.tools = toolDefinitions();
         const auto withTools = juce::JSON::parse (LlmClient::buildRequestBody (request));
+
+        // The wrap-up: tools still on the wire, tool_choice none beside them.
+        request.noToolCalls = true;
+        check (LlmClient::buildRequestBody (request).contains ("\"tool_choice\"")
+                   && LlmClient::buildRequestBody (request).contains ("\"tools\""),
+               "the wrap-up keeps the tools and forbids calling them");
+        request.noToolCalls = false;
         check (withTools.getProperty ("tools", {}).isArray(), "and an array when there is one");
         check (withTools.getProperty ("system", {})[0].getProperty ("cache_control", {}).isObject(),
                "the system block carries the cache breakpoint");
@@ -2101,8 +2108,8 @@ int main()
 
         model.script = [] (const LlmRequest& request, int index)
         {
-            // The wrap-up is the request with no tools; the obedient model replies.
-            if (! request.tools.isArray())
+            // The wrap-up is the request that forbids tool calls; the obedient model replies.
+            if (request.noToolCalls)
                 return textReply ("I added air in steps and ran out of room to keep checking.");
 
             return toolReply ({ airMove ("t" + juce::String (index)) });
@@ -2122,10 +2129,12 @@ int main()
         checkEqual (eq.autoGainCalls, cap, "and the trim ran once per executed move");
 
         for (int i = 0; i <= cap; ++i)
-            check (model.requests[static_cast<size_t> (i)].tools.isArray(),
+            check (model.requests[static_cast<size_t> (i)].tools.isArray()
+                       && ! model.requests[static_cast<size_t> (i)].noToolCalls,
                    "request " + std::to_string (i) + " offers the tools");
 
-        check (! model.requests.back().tools.isArray(), "the wrap-up request withdraws them");
+        check (model.requests.back().tools.isArray() && model.requests.back().noToolCalls,
+               "the wrap-up request keeps them on the wire and forbids calling them");
 
         const auto& transcript = agent.getTranscript();
 
@@ -2164,7 +2173,7 @@ int main()
                "a new turn resets the cap flag and the round count");
     }
 
-    //--- The loop: a provider that ignores the withdrawn tools ----------------
+    //--- The loop: a provider that ignores tool_choice none ---------------------
     {
         LoopFixture fixture;
         auto& agent = fixture.agent;
@@ -2174,12 +2183,12 @@ int main()
 
         agent.send ("never stop");
 
-        check (agent.getStatus() == ChatAgent::Status::failed, "a tool call after the tools were withdrawn fails the turn");
-        check (agent.lastError().contains ("withdrawn"), "and says what happened");
+        check (agent.getStatus() == ChatAgent::Status::failed, "a tool call after tool calls were forbidden fails the turn");
+        check (agent.lastError().contains ("forbidden"), "and says what happened");
         checkEqual (static_cast<int> (model.requests.size()), 10, "nothing further is sent");
         check (everyToolCallIsAnswered (agent.getTranscript()), "yet the transcript is still legal");
         check (agent.getTranscript().back().hasToolResult()
-                   && agent.getTranscript().back().content[0].text.contains ("no tools are available"),
+                   && agent.getTranscript().back().content[0].text.contains ("not allowed"),
                "with the last call closed by a result that says so");
         check (agent.wasStoppedAtRoundCap(), "and the cap is still on record");
     }

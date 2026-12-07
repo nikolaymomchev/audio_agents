@@ -132,8 +132,19 @@ juce::String anthropicHeaders (const LlmRequest& request)
         betas.add (fastModeBeta);
 
     juce::String headers;
+    {
     headers << "content-type: application/json\r\n"
             << "x-api-key: " << request.apiKey << "\r\n"
+        // The wrap-up: the tools stay in the cached prefix, the model may not
+        // call them.
+        if (request.noToolCalls)
+        {
+            juce::var choice;
+            newObject (choice)->setProperty ("type", "none");
+            object->setProperty ("tool_choice", choice);
+        }
+    }
+
             << "anthropic-version: " << apiVersion;
 
     if (! betas.isEmpty())

@@ -291,7 +291,7 @@ send(messages, tools) -> response contains a tool_use block
 ```
 
 It iterates, with a budget of eight rounds. Running out is not an error: the moves are
-already applied by then, so the loop withdraws the tools and asks for the reply.
+already applied by then, so the loop forbids tool calls on one last request and asks for the reply.
 
 **Streaming:** not in v1. A non-streaming request with a spinner is acceptable at 1-3 s.
 
@@ -378,7 +378,7 @@ inference, the plugin shows token usage and a running cost estimate.
   worth a set → measure → back off pass in a way an EQ move is not, and the telemetry
   exists precisely so the model can check itself. The cost is bounded rather than trusted:
   `ChatAgent::maximumToolRounds` pays for eight rounds of searching, and running out ends the
-  turn by withdrawing the tools and asking for the reply — not by failing it, since the
+  turn by forbidding tool calls and asking for the reply — not by failing it, since the
   moves are already applied by then. So the loop converges because it is made to stop, not
   because it was going to.
 - **Does the calibration actually feel right?** Unanswerable on paper. The restore suite

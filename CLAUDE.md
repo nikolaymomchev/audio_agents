@@ -287,11 +287,12 @@ goes, so by the time the cap is reached the curve has already moved and the user
 an error over it - the plugin did the work and then refused to say what it was. Nothing has
 gone wrong at that point; the model is iterating, which is what it was asked to do, and has
 simply run out of budget for it. `ChatAgent::requestWrapUp` therefore closes the outstanding
-`tool_use` blocks with an instruction to answer, sets `wrappingUp`, and re-sends **with the
-tools omitted** so there is nothing left to do but write the reply. Both wires drop the
-field when it is not an array. It costs one cache write, since tools are the first block of
-the cached prefix. A tool call arriving anyway means the provider ignored the omission, and
-that is the only case that still fails.
+`tool_use` blocks with an instruction to answer, sets `wrappingUp`, and re-sends **with tool
+calls forbidden** (`LlmRequest::noToolCalls`, `tool_choice` none on both wires) so there is
+nothing left to do but write the reply. The tools stay on the wire: they are the first block
+of the cached prefix, and dropping them, as the wrap-up once did, missed the whole cache for
+one sentence. A tool call arriving anyway means the provider ignored `tool_choice`, and that
+is the only case that still fails.
 
 `maximumToolRounds` is therefore how much searching gets paid for, not a correctness bound.
 It is 8, and a turn only spends what it asks for, so headroom costs nothing while a shortage

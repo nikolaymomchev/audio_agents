@@ -188,13 +188,13 @@ void ChatAgent::runTurn()
     request.transcript   = buildMessages();
 
     /*
-        Left empty on the wrap-up request, and both wires omit the field rather
-        than sending an empty array. It costs one cache write - tools are the first
-        block of the cached prefix - which is the price of one request per capped
-        turn, and cheaper than the round it replaces.
+        The wrap-up keeps the tools on the wire and forbids calling them
+        (tool_choice none). It used to drop them, which cost a cache write on
+        every capped turn: tools are the first block of the cached prefix, so the
+        one request that only has to write a sentence paid for the whole prefix.
     */
-    if (! wrappingUp)
-        request.tools = toolDefinitions();
+    request.tools       = toolDefinitions();
+    request.noToolCalls = wrappingUp;
 
     // Fast mode is an Anthropic feature; sending it elsewhere is meaningless at
     // best and a 400 at worst.
@@ -276,11 +276,11 @@ void ChatAgent::handleResponse (Response response)
     if (wrappingUp)
     {
         /*
-            The wrap-up request went out with no tools at all, so a tool_use coming
-            back is the provider ignoring the omission. Nothing further to try.
+            The wrap-up request forbade tool calls, so a tool_use coming back is
+            the provider ignoring tool_choice. Nothing further to try.
         */
-        closeUnansweredToolCalls (response, "Stopped: no tools are available.");
-        fail ("The agent kept calling tools after they were withdrawn.");
+        closeUnansweredToolCalls (response, "Stopped: tool calls are not allowed on this request.");
+        fail ("The agent kept calling tools after they were forbidden.");
         return;
     }
 

@@ -154,7 +154,12 @@ juce::String buildOpenAiBody (const LlmRequest& request)
     const auto tools = toOpenAiTools (request.tools);
 
     if (const auto* array = tools.getArray(); array != nullptr && ! array->isEmpty())
+    {
         object->setProperty ("tools", tools);
+
+        if (request.noToolCalls)
+            object->setProperty ("tool_choice", "none");
+    }
 
     // No cache_control, no output_config, no fallbacks, no speed: those are
     // Anthropic features. Caching on this wire, where it exists at all, is

@@ -96,6 +96,12 @@ struct LlmRequest
     */
     juce::var    tools;
 
+    /** Send the tools but forbid calling them: tool_choice none on both wires.
+        The wrap-up request. Dropping the tools instead would change the first
+        block of the cached prefix and miss the whole cache for one sentence.
+    */
+    bool         noToolCalls = false;
+
     Transcript   transcript;
 
     /** Anthropic only; ignored elsewhere. */
