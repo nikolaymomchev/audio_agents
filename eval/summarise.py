@@ -25,16 +25,37 @@ from statistics import mean
 from inspect_ai.log import read_eval_log
 
 
+TASK_KEYS = ("transport", "jobs", "cli_model", "judge")
+
+
+def run_label(log):
+    """What the run was tagged with: `--tags` and `--metadata` on the eval
+    command, so a log says which prompt variant it is without opening it."""
+    parts = list(log.eval.tags or [])
+    parts += [f"{k}={v}" for k, v in (log.eval.metadata or {}).items() if k not in TASK_KEYS]
+    return " ".join(parts)
+
+
 def load(paths):
-    samples, hashes, transports = [], set(), set()
+    samples, hashes, transports, labels, errors = [], set(), set(), [], {}
     for path in paths:
         log = read_eval_log(path)
-        transports.add(f"{log.eval.metadata.get('transport')}:{log.eval.metadata.get('cli_model') if log.eval.metadata.get('transport') == 'claude' else log.eval.model}")
+        meta = log.eval.metadata or {}
+        judge = log.eval.model_roles.get("judge") if log.eval.model_roles else None
+        transports.add(f"{meta.get('transport')}:{meta.get('cli_model') if meta.get('transport') == 'claude' else log.eval.model}"
+                       + (f" judge={judge.model if hasattr(judge, 'model') else judge}" if judge else ""))
+        if run_label(log):
+            labels.append(run_label(log))
+        # The whole-run standard errors Inspect computed: the noise band.
+        for sc in log.results.scores if log.results else []:
+            if "stderr" in sc.metrics:
+                key = sc.name if sc.reducer in (None, "mean") else f"{sc.name}[{sc.reducer}]"
+                errors[key] = (sc.metrics["mean"].value, sc.metrics["stderr"].value)
         for s in log.samples or []:
             samples.append(s)
             if "prompt_hash" in s.metadata:
                 hashes.add(s.metadata["prompt_hash"][:12])
-    return samples, hashes, transports
+    return samples, hashes, transports, labels, errors
 
 
 def group_key(sample):
@@ -46,7 +67,7 @@ def pct(values):
     return f"{mean(values):.0%}" if values else "-"
 
 
-def summarise(samples, hashes, transports):
+def summarise(samples, hashes, transports, labels, errors):
     runs = defaultdict(list)        # group -> [sample]
     baselines = defaultdict(lambda: defaultdict(list))   # group -> nomove/oracle/random -> [primary]
     failed, unscorable = [], []
@@ -64,8 +85,13 @@ def summarise(samples, hashes, transports):
             baselines[group_key(s)][name].append(record["primary"])
 
     print(f"transports: {', '.join(sorted(transports))}")
+    if labels:
+        print(f"run: {'; '.join(labels)}")
     print(f"prompt hash: {', '.join(sorted(hashes)) or 'none'}"
           + ("  (MORE THAN ONE PROMPT IN THIS DATA)" if len(hashes) > 1 else ""))
+    if errors:
+        print("whole run, mean +/- standard error over items (the last log's): "
+              + ", ".join(f"{k} {m:.2f}+/-{e:.2f}" for k, (m, e) in errors.items()))
     print()
 
     has_baselines = any(baselines.values())

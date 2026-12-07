@@ -7,27 +7,34 @@ each run, then the agreement between the first two runs' verdicts, item by
 item, and the items whose verdict changed. Two identical runs agree on about
 87 % of items, so a change that moves a group by less than that noise did not
 move it. A run here is one log; pass several logs for one run as a
-comma-separated list.
+comma-separated list. A run is headed by its `--tags` / `--metadata` label when
+it has one, else by the log's name.
 """
 
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 from statistics import mean
 
 from inspect_ai.log import read_eval_log
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I drops it
+from summarise import run_label  # noqa: E402
+
 
 def load(spec):
-    """item id -> [verdict per epoch], and the item for each id."""
-    verdicts, items, primary = defaultdict(list), {}, defaultdict(list)
+    """item id -> [verdict per epoch], the item for each id, and the run's label."""
+    verdicts, items, primary, label = defaultdict(list), {}, defaultdict(list), ""
     for path in spec.split(","):
-        for s in read_eval_log(path).samples or []:
+        log = read_eval_log(path)
+        label = label or run_label(log) or path.split("/")[-1][:24]
+        for s in log.samples or []:
             if s.error or "unscorable" in s.metadata or not s.scores:
                 continue
             verdicts[s.id].append(s.scores["restore"].answer)
             primary[s.id].append(s.scores["restore"].value["primary"])
             items[s.id] = s.metadata["item"]
-    return verdicts, primary, items
+    return verdicts, primary, items, label
 
 
 def main(argv):
@@ -42,12 +49,12 @@ def main(argv):
 
     groups = sorted({f"{items[i]['family']}/{items[i]['mode']}" for i in ids})
     width = 26
-    print(f"{'family/mode':16s}" + "".join(f"{n.split('/')[-1][:24]:>{width}s}" for n in names))
+    print(f"{'family/mode':16s}" + "".join(f"{r[3][:24]:>{width}s}" for r in runs))
     print(" " * 16 + "".join(f"{'full/partial/wrong  prim':>{width}s}" for _ in names))
 
     def row(label, selected):
         line = f"{label:16s}"
-        for verdicts, primary, _ in runs:
+        for verdicts, primary, _, _ in runs:
             vs = [v for i in selected for v in verdicts[i]]
             ps = [p for i in selected for p in primary[i]]
             c = Counter(vs)

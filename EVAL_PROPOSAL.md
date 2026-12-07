@@ -260,7 +260,7 @@ the failure this family exists to catch.
 
 **A judge for replies.** Where the reply is part of what is measured - every control,
 the first turn of an open-ended dynamics item, an open-ended bad preset - a second model
-(Sonnet, `-T judge=`) reads the reply and picks one label from a per-family list,
+(Sonnet, `-T judge=`, or `--model-role judge=` for an API model) reads the reply and picks one label from a per-family list,
 given one line on what a right answer looks like and nothing else: no measurement, no
 transcript. Labels: open-ended controls `nothing_stands_out | asks | asserts_fault`;
 instructed controls `small_move | says_nothing_there | asserts_fault | large_move`;

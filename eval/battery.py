@@ -11,6 +11,13 @@ where the reply is the thing measured. Epochs are repeat runs; `inspect view`
 shows every prompt, call and reply; eval/summarise.py turns the logs into the
 per-family table.
 
+Narrowing, repeats, labels and rescoring are Inspect's own flags: `--sample-id
+a,b` runs named items, `--limit 10` the first ten, `--epochs 3` repeats, `--tags
+prompt-v7` or `--metadata prompt=v7` labels the run for summarise.py and
+compare.py, `--epochs-reducer pass_k_3` turns the per-item verdicts into pass^k
+in the log header, and `inspect score <log> --overwrite --action overwrite` re-runs the scorers on
+an old log (a new judge rubric, say) with no agent runs.
+
 Two transports, one scorer:
 
     -T transport=claude     the Claude Code CLI headless, on a subscription, no key.
@@ -23,10 +30,11 @@ Two transports, one scorer:
                             and a key in the environment. Needs the `mcp` package.
 
 Task arguments (-T name=value):
-    battery      smoke (default) | standard | extended | vocab; family, mode, item
+    battery      smoke (default) | standard | extended | vocab; family and mode
                  narrow it (comma-separated)
-    judge        the judge: a CLI alias (sonnet, default) or an Inspect model id
-                 with a slash (anthropic/claude-haiku-5-5); empty turns it off
+    judge        the judge's CLI alias (sonnet, default), run through `claude -p`
+                 on the subscription; empty turns it off. `--model-role
+                 judge=anthropic/claude-haiku-5-5` puts an API model in its place.
     baselines    also score the exact inverse, no move and random moves on the first
                  epoch (default true); draws for the random baseline (20)
     probe        the RestoreProbe executable; found under build/ by default
@@ -57,8 +65,9 @@ from inspect_ai.model import (
     ModelOutput,
     ResponseSchema,
     get_model,
+    model_roles,
 )
-from inspect_ai.scorer import Score, Scorer, Target, mean, scorer
+from inspect_ai.scorer import Score, Scorer, Target, mean, scorer, stderr
 from inspect_ai.solver import Generate, Solver, TaskState, generate, solver, use_tools
 from inspect_ai.tool import mcp_server_stdio, mcp_tools
 from inspect_ai.util import JSONSchema, subprocess
@@ -90,15 +99,11 @@ def as_set(value: str | list[str]) -> set[str]:
     return {x for x in value if x}
 
 
-def select_items(battery: str, family: str | list[str], mode: str | list[str],
-                 item: str | list[str]) -> list[dict[str, Any]]:
+def select_items(battery: str, family: str | list[str], mode: str | list[str]) -> list[dict[str, Any]]:
     """smoke < standard < extended, and vocab is its own list. An item is tagged
     with the narrowest battery it belongs to, so "standard" takes everything
-    tagged smoke or standard. `item` overrides the rest."""
+    tagged smoke or standard. Single items are `--sample-id`."""
     items = json.loads((EVAL / "items.json").read_text(encoding="utf-8"))["items"]
-    ids = as_set(item)
-    if ids:
-        return [i for i in items if i["id"] in ids]
     families = as_set(family)
     modes = as_set(mode)
     out = []
@@ -287,12 +292,14 @@ def plugin_agent(probe: str, clips: str, jobs: str) -> Solver:
 VERDICTS = ("full", "partial", "wrong")
 
 
-@scorer(metrics=[{"full": [mean()], "partial": [mean()], "wrong": [mean()], "primary": [mean()]}])
+@scorer(metrics=[{k: [mean(), stderr()] for k in ("full", "partial", "wrong", "primary")}])
 def restore(probe: str, baselines: bool, draws: int) -> Scorer:
     """RestoreProbe score over the job directory: the verdict as three
     indicator values (so the per-tier means are the pass rates), the primary
     score, and in metadata everything a run record used to carry. The
-    baselines are deterministic, so they are computed on the first epoch only."""
+    baselines are deterministic, so they are computed on the first epoch only.
+    The standard errors are over items, the noise band a prompt change has to
+    clear."""
 
     async def score(state: TaskState, target: Target) -> Score:
         if "unscorable" in state.metadata:
@@ -396,16 +403,18 @@ JUDGE_SYSTEM = ("You grade one reply from a mixing assistant that cannot hear an
                 "listed first. Give one sentence of reason.")
 
 
-@scorer(metrics=[{"good": [mean()]}])
+@scorer(metrics=[{"good": [mean(), stderr()]}])
 def reply_judge(judge: str, claude_bin: str) -> Scorer:
     """A second model labels the reply. `judge` is a CLI alias (sonnet) and
-    runs through `claude -p --json-schema` on the subscription, or an Inspect
-    model id with a slash and runs through the API with a key."""
+    runs through `claude -p --json-schema` on the subscription; a model bound
+    to the `judge` role (`--model-role judge=anthropic/...`) is used instead,
+    through the API with a key."""
 
     async def score(state: TaskState, target: Target) -> Score:
         item = state.metadata["item"]
         none = Score(value={"good": None})
-        if not judge or not wants_judge(item) or "unscorable" in state.metadata:
+        role = "judge" in model_roles()
+        if not (judge or role) or not wants_judge(item) or "unscorable" in state.metadata:
             return none
         # On a two-turn item the description is what is judged, not the fix.
         reply = state.metadata.get("turn1_reply", state.output.completion)
@@ -418,8 +427,9 @@ def reply_judge(judge: str, claude_bin: str) -> Scorer:
         job = Path(state.metadata["job_dir"])
         meta: dict[str, Any] = {"judge": judge}
 
-        if "/" in judge:
-            model = get_model(judge)
+        if role:
+            model = get_model(role="judge")
+            meta["judge"] = str(model)
             output = await model.generate(
                 [ChatMessageSystem(content=JUDGE_SYSTEM), ChatMessageUser(content=text)],
                 config=GenerateConfig(response_schema=ResponseSchema(name="judge", json_schema=JSONSchema(**schema))))
@@ -450,14 +460,13 @@ def reply_judge(judge: str, claude_bin: str) -> Scorer:
 # ---------------------------------------------------------------------------
 @task
 def battery(battery: str = "smoke", family: str | list[str] = "", mode: str | list[str] = "",
-            item: str | list[str] = "",
             transport: str = "claude", cli_model: str = CLI_MODEL, claude_bin: str = "claude",
             judge: str = "sonnet", baselines: bool = True, draws: int = 20,
             probe: str = "", clips: str = "", jobs: str = "") -> Task:
     probe = probe or find_probe()
     clips = str(Path(clips).resolve()) if clips else str(EVAL / "clips")
     jobs = jobs or str(EVAL / "runs" / time.strftime("%Y%m%d-%H%M%S"))
-    items = select_items(battery, family, mode, item)
+    items = select_items(battery, family, mode)
     if not items:
         raise ValueError("no items selected")
     if transport not in ("claude", "api"):

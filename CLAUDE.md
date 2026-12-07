@@ -73,12 +73,14 @@ restore battery, not by reading. The loop that produced every prompt line in the
    `--model none` because the agent is the headless `claude -p` on a Claude Code
    subscription, no key, with the probe serving the plugin's tools to it over MCP; eight
    samples run at once. About 25 minutes with the reply judge. `-T battery=smoke` is the
-   quick version; `-T family=`, `-T mode=`, `-T item=` narrow it (comma-separated).
-   `-T transport=api --model anthropic/...` runs Inspect's own tool loop over the same
-   server with a key. `inspect view --log-dir eval/logs` opens every prompt, call and reply.
+   quick version; `-T family=`, `-T mode=` (comma-separated) and `--sample-id a,b` narrow
+   it. `--tags` and `--metadata prompt=v7` label the run; summarise and compare print the
+   label. `--epochs-reducer mean,pass_k_3` adds pass^k to the log header. `-T transport=api
+   --model anthropic/...` runs Inspect's own tool loop over the same server with a key.
+   `inspect view --log-dir eval/logs` opens every prompt, call and reply.
 4. **Compare.** `eval/summarise.py <logs>` prints the table and `eval/compare.py <before>
    <after>` the per-item diff; a change has to move a group by more than the noise in step
-   1 to count. Watch the groups the change was not aimed at: a sizing rule that fixed
+   1 to count. Every log header also carries the standard error of each rate over items. Watch the groups the change was not aimed at: a sizing rule that fixed
    nothing on clean clips cost the named-frequency row 13 fulls, and was reverted.
 5. **Keep or revert.** Nothing stays on the strength of reasoning alone. The README's
    table is rewritten only from a full three-run battery under one prompt hash.
@@ -88,10 +90,12 @@ no-move and random baselines on the same scale, so a threshold the oracle fails 
 unreachable and gets moved, a threshold the agent fails and the oracle clears is a
 finding and stays. The baselines are computed on the first epoch (`RestoreProbe score
 <jobdir> --baselines` by hand). A second model (Sonnet by default; `-T judge=haiku` for
-another CLI alias, `-T judge=anthropic/...` for an API model, `-T judge=` for none) reads
-the replies on the control, open-ended and left-on-preset items and labels them; the
-labels are listed in priority order and the judge takes the first that fits, which is
-what made three judge models agree.
+another CLI alias, `--model-role judge=anthropic/...` for an API model, `-T judge=` for
+none) reads the replies on the control, open-ended and left-on-preset items and labels
+them; the labels are listed in priority order and the judge takes the first that fits,
+which is what made three judge models agree. A rubric change is checked without agent
+runs: `inspect score eval/logs/<log>.eval --overwrite --action overwrite` re-runs both scorers on the
+log's replies (the job directories must still be on disk).
 
 Logs go to `eval/logs/` and job directories to `eval/runs/<stamp>/` (both gitignored); a
 job directory holds the prompt, the CLI's JSON, the tool calls and the state for one run.

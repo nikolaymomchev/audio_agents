@@ -121,6 +121,7 @@ text the agent is sent, `serve` the plugin's tools over MCP, `score` what it lef
 uv run --project eval inspect eval eval/battery.py --model none --log-dir eval/logs -T battery=smoke --epochs 3
 uv run --project eval python -I eval/summarise.py eval/logs/<log>.eval
 uv run --project eval inspect view --log-dir eval/logs      # every prompt, call and reply
+uv run --project eval inspect score eval/logs/<log>.eval --overwrite --action overwrite   # re-grade old replies, no agent runs
 ```
 
 That runs on a Claude Code subscription with no key: the agent loop is the headless CLI's.
