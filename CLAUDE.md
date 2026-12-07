@@ -60,7 +60,8 @@ restore suite, not by reading. The loop that produced every prompt line in the r
 1. **Know the noise.** Two identical runs of the suite agree on about 87 % of item
    verdicts and move a 150-run group by about six fulls; a group under twenty items cannot
    resolve a change on one run. Run the current prompt once (or twice when the baseline is
-   stale) before changing anything.
+   stale) before changing anything. `eval/compare.py` prints the items a change fixed and
+   broke with an exact McNemar p-value, which is the test of whether it beat that noise.
 2. **Change one thing.** A paragraph, a tool description, a word in the vocabulary file.
    The prompt hash is recorded on every sample, so a log says which prompt made it.
 3. **Run the suite.** The runner is an Inspect AI task:

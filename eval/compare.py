@@ -1,16 +1,17 @@
-"""Two or more battery runs side by side, on the items they share.
+"""Two or more suite runs side by side, on the items they share.
 
     uv run --project eval python -I eval/compare.py eval/logs/<before>.eval eval/logs/<after>.eval
 
 Per family/mode: full / partial / wrong counts and the mean primary score for
 each run, then the agreement between the first two runs' verdicts, item by
-item, and the items whose verdict changed. Two identical runs agree on about
-87 % of items, so a change that moves a group by less than that noise did not
-move it. A run here is one log; pass several logs for one run as a
-comma-separated list. A run is headed by its `--tags` / `--metadata` label when
+item, the items a change fixed and broke with an exact McNemar p-value (the
+test of whether the split beat chance), and the items whose verdict changed.
+A run here is one log; pass several logs for one run as a comma-separated
+list. A run is headed by its `--tags` / `--metadata` label when
 it has one, else by the log's name.
 """
 
+import math
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -31,10 +32,22 @@ def load(spec):
         for s in log.samples or []:
             if s.error or "unscorable" in s.metadata or not s.scores:
                 continue
+            if s.scores["restore"].value["primary"] is None:     # a relation item: no verdict
+                continue
             verdicts[s.id].append(s.scores["restore"].answer)
             primary[s.id].append(s.scores["restore"].value["primary"])
             items[s.id] = s.metadata["item"]
     return verdicts, primary, items, label
+
+
+def mcnemar_exact(b, c):
+    """Two-sided exact McNemar: b and c items flipped each way; p of a split
+    at least this lopsided when every flip is a coin toss."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    k = min(b, c)
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
 
 
 def main(argv):
@@ -70,6 +83,15 @@ def main(argv):
     a, b = runs[0][0], runs[1][0]
     same = sum(a[i][0] == b[i][0] for i in ids)
     print(f"\nverdict agreement, first epoch: {same}/{len(ids)} = {100 * same // len(ids)}%")
+
+    # Fixed and broken, full against not full, with an exact McNemar test: of
+    # the items that flipped, is the split more lopsided than a coin would give?
+    fixed = sum(a[i][0] != "full" and b[i][0] == "full" for i in ids)
+    broken = sum(a[i][0] == "full" and b[i][0] != "full" for i in ids)
+    p = mcnemar_exact(fixed, broken)
+    verdict = ("more than chance" if p < 0.05
+               else "could easily be chance; it takes a split like 6-0, 8-1 or 10-2")
+    print(f"fixed {fixed}, broken {broken}, McNemar p = {p:.3f}: {verdict}")
 
     # Changed when the share of each tier differs, so a two-epoch run and a
     # three-epoch run that were full every time read as the same.
