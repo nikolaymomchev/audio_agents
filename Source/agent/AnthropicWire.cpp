@@ -58,6 +58,41 @@ juce::var toAnthropicMessages (const Transcript& transcript)
     for (const auto& turn : transcript)
         turns.add (toAnthropicMessages (turn));
 
+    /*
+        Breakpoints on the last two assistant turns, so the history is read from
+        cache rather than re-sent.
+
+        The volatile context is injected into the last user turn and gone again
+        from the next request, so a breakpoint there writes a prefix no later
+        request contains. The turn before it, the model's own last reply, is the
+        same bytes in this request and the next: a breakpoint on it writes exactly
+        the prefix the next request (and the next tool round) will ask for. The
+        server looks back twenty blocks from a breakpoint for the longest cached
+        prefix, and a long tool round can push the previous reply past that, so
+        the turn before carries one too. With the system block that is three of
+        the four allowed.
+
+        Thinking blocks are never stored (see parseAnthropicResponse), so the
+        last block is text or tool_use, both of which may carry a breakpoint.
+    */
+    int marked = 0;
+
+    for (int i = turns.size() - 1; i >= 0 && marked < 2; --i)
+    {
+        if (transcript[(size_t) i].role != Role::assistant)
+            continue;
+
+        auto* content = turns.getReference (i).getProperty ("content", {}).getArray();
+
+        if (content == nullptr || content->isEmpty())
+            continue;
+
+        juce::var cacheControl;
+        newObject (cacheControl)->setProperty ("type", "ephemeral");
+        content->getReference (content->size() - 1).getDynamicObject()->setProperty ("cache_control", cacheControl);
+        ++marked;
+    }
+
     return turns;
 }
 
@@ -71,9 +106,10 @@ juce::String buildAnthropicBody (const LlmRequest& request)
     object->setProperty ("max_tokens", maxTokens);
 
     /*
-        The system prompt is a single block carrying the cache breakpoint. Render
+        The system prompt is a single block carrying a cache breakpoint. Render
         order is tools -> system -> messages, so tools and system form the stable
-        cacheable prefix and everything volatile goes into messages after it.
+        cacheable prefix; the history after it is cached by the breakpoints
+        toAnthropicMessages puts on the last assistant turns.
 
         Nothing in here may vary per turn. One timestamp in the system prompt would
         silently invalidate the cache on every request, and the only symptom would
@@ -96,7 +132,18 @@ juce::String buildAnthropicBody (const LlmRequest& request)
     }
 
     if (request.tools.isArray())
+    {
         object->setProperty ("tools", request.tools);
+
+        // The wrap-up: the tools stay in the cached prefix, the model may not
+        // call them.
+        if (request.noToolCalls)
+        {
+            juce::var choice;
+            newObject (choice)->setProperty ("type", "none");
+            object->setProperty ("tool_choice", choice);
+        }
+    }
 
     object->setProperty ("messages", toAnthropicMessages (request.transcript));
 
@@ -132,19 +179,8 @@ juce::String anthropicHeaders (const LlmRequest& request)
         betas.add (fastModeBeta);
 
     juce::String headers;
-    {
     headers << "content-type: application/json\r\n"
             << "x-api-key: " << request.apiKey << "\r\n"
-        // The wrap-up: the tools stay in the cached prefix, the model may not
-        // call them.
-        if (request.noToolCalls)
-        {
-            juce::var choice;
-            newObject (choice)->setProperty ("type", "none");
-            object->setProperty ("tool_choice", choice);
-        }
-    }
-
             << "anthropic-version: " << apiVersion;
 
     if (! betas.isEmpty())

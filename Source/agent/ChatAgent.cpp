@@ -229,8 +229,9 @@ Transcript ChatAgent::buildMessages() const
         and put them on screen; injecting it means the model always sees the curve
         as it is now, including moves the user made with the mouse between turns.
 
-        Nothing below the system block is cached, so rewriting a message costs no
-        cache hits.
+        Rewriting this one message costs no cache hits: the breakpoints below the
+        system block sit on the assistant turns before it (see
+        toAnthropicMessages), and the injected block never joins a cached prefix.
 
         Mid-tool-round the last user turn holds tool results, and those already say
         what changed, so it is left alone.

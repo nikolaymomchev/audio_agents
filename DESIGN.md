@@ -344,6 +344,13 @@ analysis snapshot, current settings, and track description are volatile and must
 `messages`, *after* the breakpoint. A single timestamp in the system prompt silently
 invalidates the cache on every turn. Verify with `usage.cache_read_input_tokens`.
 
+The history is cached too, by breakpoints on the last two assistant turns rather than on
+the last user turn: the injected context makes the last user turn different in every
+request, while the model's previous reply is the same bytes in this request, the next
+tool round and the next turn. Each request therefore pays full price only for what was
+added since the previous reply. The default cache entry lives five minutes between
+requests, so a long pause between messages is one full write.
+
 **Transcript.** Keep the full history including `tool_use` / `tool_result` blocks —
 "a bit less than that" is only answerable if the model can see what it just did.
 

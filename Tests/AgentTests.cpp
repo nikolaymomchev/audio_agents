@@ -1428,6 +1428,39 @@ int main()
         check (withTools.getProperty ("tools", {}).isArray(), "and an array when there is one");
         check (withTools.getProperty ("system", {})[0].getProperty ("cache_control", {}).isObject(),
                "the system block carries the cache breakpoint");
+
+        /*
+            The history breakpoints go on the last two assistant turns and
+            nowhere else. The last user turn carries the injected context, which
+            is different in every request, so a breakpoint there would write a
+            prefix nothing later ever reads.
+        */
+        {
+            Turn reply;
+            reply.role = Role::assistant;
+            reply.content.push_back (ContentBlock::makeText ("sure"));
+            reply.content.push_back (ContentBlock::makeToolUse ("t1", "set_eq_band", juce::var (new juce::DynamicObject())));
+
+            Turn result;
+            result.content.push_back (ContentBlock::makeToolResult ("t1", "ok"));
+
+            request.transcript = { Turn::userText ("one"), reply, result,
+                                   reply, Turn::userText ("two"), reply, Turn::userText ("three") };
+
+            const auto messages = juce::JSON::parse (LlmClient::buildRequestBody (request)).getProperty ("messages", {});
+
+            auto marked = [&] (int turn)
+            {
+                const auto content = messages[turn].getProperty ("content", {});
+                return content[content.size() - 1].getProperty ("cache_control", {}).isObject();
+            };
+
+            check (marked (5) && marked (3), "the last two assistant turns carry cache breakpoints");
+            check (! marked (1), "the one before them does not");
+            check (! marked (6) && ! marked (4) && ! marked (2), "no user turn does, injected or not");
+
+            request.transcript = { Turn::userText ("hello") };
+        }
         check (! withTools.hasProperty ("fallbacks"), "Sonnet is not sent fallbacks");
 
         request.provider = Provider::ollama;
