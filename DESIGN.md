@@ -269,6 +269,15 @@ Spectrum dB FS, avg/peak: 31Hz -49/-42 | 63 -41/-27 | 125 -20/-5 | 250 -13/1 | .
 Crest 22.1 dB | Loudness -21.2 LUFS | PSR 15.9 dB | Transients 3.2/s | Range 4.0 LU
 ```
 
+Tried and removed, December 2026: a "Bump" line giving each band's height above a
+baseline, so the model would not have to derive a fault's size from the row (the
+real-sentence suite showed it deriving about half). Against the line through the bands
+two octaves away it reported a vocal's body as a 20 dB bump and the model cut it; against
+a quadratic fitted to the whole row the 5 dB bells of the suite read anywhere from -2 to
++12. At octave resolution, with no reference, a bump cannot be told from the instrument,
+and a number the model trusts and that is wrong is worse than the row alone. The size has
+to come from finer resolution or from a reference, not from a formula on ten bands.
+
 The on-screen spectrum is a separate streaming analyser with the same scaling, so a level
 drawn and a level reported mean the same thing.
 
