@@ -12,6 +12,15 @@ const std::vector<VocabularyEntry>& defaultVocabulary()
         are SAFE's measured curves (the means over 532 and 504 saved settings);
         the rest are SAFE's cluster descriptions (ACM MM 2016, fig. 2) where a
         word has one, plus the ranges mixing textbooks give, and are marked so.
+
+        The second group, and the extra synonyms on the first, come from counting
+        words in the Mix Evaluation Dataset (De Man and Reiss, DAFx 2017): 2,173
+        listener comments tagged negative and spectral or dynamics. The counts in
+        each source field are how many of those comments use the word. "dull" was
+        in the suite's sentences and not in the table; "dark" and "muffled" are
+        said more often than "dull"; "nasal", "tinny" and "presence" had no entry
+        at all. The dynamics words are lookup-only: the table is EQ's, and the
+        compressor has its own prompt section.
     */
     static const std::vector<VocabularyEntry> list
     {
@@ -21,24 +30,50 @@ const std::vector<VocabularyEntry>& defaultVocabulary()
         { "bright", { "brighter", "brightness" },
           "presence and top up, 3 to 12 kHz, with the lows eased. The opposite of dull.",
           "SAFE, 504 settings: +5 dB near 3 kHz, shelf up to 12 kHz, lows down", true },
-        { "thin",   { "thinner" },
+        { "thin",   { "thinner", "no body", "lacks body" },
           "the lows missing below 250 Hz, often with extra 2 to 5 kHz on top.",
           "SAFE cluster 8 (7 settings); textbook range", true },
         { "boxy",   { "box", "boxiness" },
           "too much between 500 Hz and 1 kHz. Not the same place as mud.",
           "SAFE, 4 settings, peak near 800 Hz; textbook range", true },
-        { "muddy",  { "mud", "muddiness" },
+        { "muddy",  { "mud", "muddiness", "tubby", "woofy", "cloudy" },
           "too much around 250 Hz, with a dull top.",
           "SAFE, 5 settings; textbook range", true },
         { "boomy",  { "boom", "boominess" },
           "too much between 60 and 120 Hz.",
           "SAFE, 7 settings, peak near 80 Hz; textbook range", true },
-        { "harsh",  { "harshness" },
+        { "harsh",  { "harshness", "sharp", "edgy", "piercing" },
           "too much from 2 to 8 kHz, a band wide rather than one frequency.",
           "SAFE, 4 settings, 2 to 12 kHz up; textbook range", true },
         { "airy",   { "air", "needs air" },
           "the top above 8 kHz up. \"It needs air\" is a high shelf, not a presence bell.",
           "SAFE, 6 settings, 4 kHz and above up; textbook range", true },
+
+        { "dull",   { "dark", "muffled", "veiled", "no top", "no sparkle" },
+          "the top missing: a shelf down from somewhere between 4 and 8 kHz. The opposite of bright.",
+          "Mix Evaluation Dataset: dark 78, muffled 62, dull 56 of 2,173 negative comments; textbook range", true },
+        { "nasal",  { "nasally", "honky", "honk" },
+          "too much between 800 Hz and 1.5 kHz, a band or two wide. Above boxy, below presence.",
+          "Mix Evaluation Dataset: nasal 40; textbook range", true },
+        { "tinny",  { "telephone", "phone", "radio", "cardboard", "walkie-talkie" },
+          "both ends missing, the lows below 200 Hz and the top above 4 kHz, the mids left standing. Two shelves back up, not one.",
+          "Mix Evaluation Dataset: tinny, telephone, radio, cardboard, small 60; textbook range", true },
+        { "presence", { "present", "cut through" },
+          "2 to 5 kHz. \"Lacks presence\" wants it up a little; \"too present\" wants it down. Narrower than harsh.",
+          "Mix Evaluation Dataset: presence 57; textbook range", true },
+
+        { "hollow", { "scooped" },
+          "the mids missing, 500 Hz to 1.5 kHz: the inverse of boxy, and lower than the word suggests.",
+          "Mix Evaluation Dataset: hollow, scooped 6; no SAFE cluster", false },
+        { "sibilant", { "sibilance", "essy", "esses" },
+          "5 to 8 kHz on a voice, on the consonants only: a de-esser's job. A narrow EQ cut there costs the air.",
+          "Mix Evaluation Dataset: sibilance 10; textbook range", false },
+        { "punch",  { "punchy", "impact", "lacks punch" },
+          "transients: the hit through, the body held. A dynamics word: a slow attack or too much compression takes it, a faster attack and a lower ratio give it back. Not an EQ move.",
+          "Mix Evaluation Dataset: punch 98, nearly always 'lacks punch'", false },
+        { "squashed", { "overcompressed", "over-compressed", "pumping", "crushed", "lifeless" },
+          "too much compression: little loudness range, pumping on the release. Less of it is the fix; when it is in the recording already, an expander helps a little and saying so helps more.",
+          "Mix Evaluation Dataset: compress 209, pumping 23, flat or lifeless 69", false },
     };
 
     return list;

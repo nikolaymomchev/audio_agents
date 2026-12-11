@@ -333,9 +333,11 @@ runs. `Vocabulary.cpp` holds the defaults; the prompt's WHAT THE WORDS MEAN tabl
 generated from the entries marked `core`, and `lookup_vocabulary` answers from all of
 them, so the prompt and the file cannot say different things. The model applies an entry
 literally ("boxy" at 500 Hz to 1 kHz on a bass as well as a vocal), which is why the
-defaults stop at the eight words with a measured (SAFE: warm, bright) or textbook meaning.
-Do not grow the table to look thorough; a word with no source is a guess the model will
-follow. A malformed file keeps the defaults and logs why; it never throws, because hosts
+defaults stop at words with a measured (SAFE: warm, bright) or textbook meaning, and why
+the four added in December 2026 (dull, nasal, tinny, presence) each carry a count from the
+Mix Evaluation Dataset's 2,173 listener complaints as their reason to exist. The dynamics
+words (punch, squashed) are lookup-only: the table is EQ's. Do not grow the table to look
+thorough; a word with no source is a guess the model will follow. A malformed file keeps the defaults and logs why; it never throws, because hosts
 instantiate plugins while scanning.
 
 **The loudness range is the test for evening out, and for nothing else.** Compressing a
