@@ -163,19 +163,23 @@ juce::var toolDefinitions()
 
         moveObject->setProperty ("shape", enumProperty (
             { "bell", "low_shelf", "high_shelf", "high_pass", "low_pass", "notch" },
-            "Filter shape. Use a shelf at the extremes, a bell in between. A notch is "
-            "bottomless - it removes one frequency entirely - so use it only for hum, a "
-            "whistle or a tone that should not be there at all; a resonance that should "
-            "come down rather than vanish is a narrow bell cut, Q 3 or more."));
+            "Filter shape. Use a shelf at the extremes, a bell in between: when two or "
+            "more bands at one end of the measurement are up or down together that is a "
+            "shelf, not a bell, placed where the deviation starts. Shelves have a fixed "
+            "slope and ignore Q. A notch is bottomless - it removes one frequency entirely - "
+            "so use it only for hum, a whistle or a tone that should not be there at all; "
+            "a resonance or ring that should come down rather than vanish is a narrow bell "
+            "cut, Q 3 or more, never a notch."));
 
         moveObject->setProperty ("gain_db", numberProperty (
             "Change in decibels, ADDED to whatever is already there. Range -12 to 12; "
             "anything beyond is clamped. Ignored for high_pass, low_pass and notch."));
 
         moveObject->setProperty ("q", numberProperty (
-            "Optional Q, 0.3 to 8. Default 0.7 for tonal shaping, 1.4 for corrective "
-            "work, 3 or more only for a named problem frequency. Shelves ignore Q: "
-            "they have a fixed slope. A notch is as narrow as its Q, so give it 3 or more."));
+            "Optional Q, 0.3 to 8, following the width of the problem: a bump or hole "
+            "spread over two or three bands is broad, 0.7 (the default); one band wide, "
+            "1.4; a single named frequency, 3 or more. Shelves ignore Q. A notch is as "
+            "narrow as its Q, so give it 3 or more."));
 
         juce::var moveSchema = makeSchemaObject (moveProperties, { "region", "shape", "gain_db" });
 
@@ -198,8 +202,11 @@ juce::var toolDefinitions()
             "stacking a new one. Use center_hz when the user names a frequency or the "
             "measurement puts the problem between two regions; the region words are for "
             "requests that name neither. Size an unqualified request from the measurement, "
-            "not from habit. Prefer cuts to boosts. Never exceed 6 dB on words alone, or "
-            "8 dB when the measurement shows the problem is that big. "
+            "not from habit. Prefer cuts to boosts: taking away the frequency that bothers "
+            "someone usually sounds better than adding its neighbours, and it costs no "
+            "headroom. Never exceed 6 dB on words alone, or 8 dB when the measurement shows "
+            "the problem is that big; if the user asks for something drastic, make that move "
+            "and say you have gone as far as is sensible in one step. "
             "Note that adjust_dynamics works the other way round - it sets values rather "
             "than adding to them.",
             makeSchemaObject (properties, { "moves", "rationale" })));
@@ -210,11 +217,11 @@ juce::var toolDefinitions()
         juce::var properties;
         auto* propertiesObject = newObject (properties);
 
-        propertiesObject->setProperty ("acts_on", stringProperty (
+        propertiesObject->setProperty ("acts_on", enumProperty ({ "loud", "quiet" },
             "Which side of the threshold is processed: \"loud\" for everything above it "
             "or \"quiet\" for everything below it. Loud plus a ratio above 1 is a "
             "compressor; quiet plus a ratio above 1 is an expander, and a gate once the "
-            "ratio is steep and range_db is small. Defaults to loud."));
+            "ratio is 8 or more - a gate gets range_db 20 unless you send one. Defaults to loud."));
 
         propertiesObject->setProperty ("threshold_db", numberProperty (
             "Level in dB FS where the processor starts working, -60 to 0. On the loud "
@@ -340,9 +347,10 @@ juce::var toolDefinitions()
         juce::var properties;
         auto* propertiesObject = newObject (properties);
 
-        propertiesObject->setProperty ("scope", stringProperty (
+        propertiesObject->setProperty ("scope", enumProperty ({ "all", "eq", "dynamics" },
             "What to clear: \"all\" for the whole plugin, \"eq\" for the bands alone, or "
-            "\"dynamics\" for the dynamics processor alone. Defaults to all."));
+            "\"dynamics\" for the dynamics processor alone. Scope it when the user means "
+            "only one of the two. Defaults to all."));
 
         propertiesObject->setProperty ("rationale", stringProperty (
             "One sentence explaining why, shown to the user."));
@@ -350,8 +358,9 @@ juce::var toolDefinitions()
         tools.add (makeTool ("reset_settings",
             "Put everything back to its default: a flat EQ, the dynamics processor off "
             "and its settings as they ship. Use it when the user asks to start over, "
-            "clear it, or go back to flat - not to walk back one move, which is what "
-            "undo_last_move is for. It can be undone like any other move.",
+            "clear it, or go back to flat - rather than undoing repeatedly or zeroing "
+            "bands one at a time, and not to walk back one move, which is what "
+            "undo_last_move is for. Say what you cleared. It can be undone like any other move.",
             makeSchemaObject (properties, { "rationale" })));
     }
 
@@ -834,6 +843,22 @@ namespace
                 error = "acts_on must be \"loud\" or \"quiet\", not \""
                           + actsOnVar.toString() + "\".";
             }
+        }
+
+        /*
+            A gate without a range swallows reverb tails and room sound, and the
+            prompt rule saying so was the one the model ignored most. So the
+            default is in code: a quiet-side move with a steep ratio that sends no
+            range_db, on a processor still at its no-limit default, gets 20 dB.
+        */
+        if (error.isEmpty() && input.getProperty ("range_db", {}).isVoid()
+            && state.actsOn == dsp::DynamicsTarget::quiet && state.ratio >= 8.0f
+            && state.rangeDb >= dsp::dynamicsLimits::rangeDb[1])
+        {
+            state.rangeDb   = 20.0f;
+            changedAnything = true;
+            notes.add ("range_db was not given, so this gate closes by 20 dB and no further; "
+                       "send range_db to change that.");
         }
 
         if (error.isEmpty())

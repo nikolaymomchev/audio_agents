@@ -946,6 +946,26 @@ int main()
         check (settingsLine (expander).contains ("Dynamics: expander,") && ! settingsLine (expander).contains ("range"),
                "with the range opened up it is an expander, and a range of 60 is not reported");
 
+        // A gate made without a range_db gets 20 dB from the code, not from a
+        // prompt rule the model may skip: the processor is at its no-limit
+        // default, the move is on the quiet side with a steep ratio.
+        FakeEq fresh;
+        const auto bareGate = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"acts_on": "quiet", "threshold_db": -45, "ratio": 10, "rationale": "shut the bleed"})"),
+            fresh.context());
+
+        check (! bareGate.isError, "a gate without range_db is not an error");
+        checkClose (fresh.dynamics.rangeDb, 20.0, 0.01, "and gets the 20 dB default");
+        check (bareGate.content.contains ("range_db was not given"), "which the reply says");
+
+        FakeEq another;
+        const auto bareCompressor = executeTool ("adjust_dynamics", juce::JSON::parse (
+            R"({"acts_on": "loud", "threshold_db": -20, "ratio": 10, "rationale": "clamp it"})"),
+            another.context());
+        // The default is for gates only: a hard compressor keeps the open range.
+        check (! bareCompressor.isError && ! bareCompressor.content.contains ("range_db was not given"),
+               "a loud-side move with the same ratio is left at the open range");
+
         const auto upward = executeTool ("adjust_dynamics", juce::JSON::parse (
             R"({"ratio": 0.5, "rationale": "lift the verses"})"), eq.context());
 
