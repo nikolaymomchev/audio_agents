@@ -147,9 +147,17 @@ What the check cannot tell you:
 
 - Whether a move sounds good. It measures distance from the original; a move that sounds
   better but moves away from the original scores as wrong.
-- Whether the words mean what engineers mean. The word problems were generated from the
-  same word table the prompt teaches, so that row measures whether the model follows the
-  table, not whether the table is right.
+- Whether the words mean what engineers mean. The word problems in the table above were
+  generated from the same word table the prompt teaches, so that row measures whether the
+  model follows the table, not whether the table is right. A separate `real` suite runs 63
+  sentences listeners actually wrote about mixes, verbatim from the Mix Evaluation Dataset
+  ("muddy and low mid", "cardboard box drums?", "Vocals sound quite sharp."), each on the
+  fault its words name; `-T suite=real`. Counting those 2,173 complaints also found the
+  words the table lacked (dark, muffled, nasal, tinny, presence) and that 11 of them name a
+  frequency, which is why the named-frequency row is the odd one out. Two kinds of real
+  sentence have "ask" as the right answer and are scored that way: a bare phrase that could
+  be a complaint or a request ("telephone voice!"), and a comment about an instrument that
+  is not on this track ("Too much low-end on the bass guitar", on a vocal).
 - Much from a single run. Two identical runs agree on about 87 % of items, which is why
   every prompt change is judged against two baseline runs and three runs per item.
 
@@ -165,6 +173,15 @@ The source is [MIT](LICENSE). JUCE is not included; CMake fetches it, and it car
 [its own licence](https://juce.com/get-juce/): AGPLv3 or commercial, with a free tier
 under a revenue threshold. Shipping anything containing JUCE is subject to that
 independently of the MIT licence here.
+
+### Sentences used by the check
+
+The `real` suite's sentences are listener comments from the Mix Evaluation Dataset: B. De
+Man and J. D. Reiss, "The Mix Evaluation Dataset", DAFx-17, 2017, as republished at
+https://github.com/rd-conx/med-web. `eval/fetch_sentences.py` picks them from that file,
+fetched by hand, and `eval/sentences.json` keeps each with its institution, participant and
+mix id. No licence is stated for the comment text; the sentences are short quotations
+reproduced for research with attribution, and the dataset's audio is not used.
 
 ### Audio used by the check
 

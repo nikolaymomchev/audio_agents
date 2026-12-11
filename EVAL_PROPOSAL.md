@@ -337,6 +337,99 @@ Before the suite is used for any decision, run it twice with an identical prompt
 and record the difference between the two aggregates. That is the noise floor; section 9
 sets the gate above it. Atil et al. (section 2) is the reason this cannot be skipped.
 
+### 4.5 Sentences from real listeners: the `real` suite
+
+Added 2026-12-11. The I2 sentences above were written from the plugin's own word table, so
+the "problem described in words" row measures whether the model follows the table, not
+whether the table is what people say. The `real` suite takes the sentences from people.
+
+The source is the Mix Evaluation Dataset (De Man and Reiss, DAFx 2017; recovered and
+republished 2026 at github.com/rd-conx/med-web): 205 mixes of 20 songs, 5,473 listener
+evaluations, each a preference rating and a free-text comment, 4,659 of the comments split
+by hand into statements tagged instrument/aspect/valence. `eval/fetch_sentences.py` keeps
+the English comments tagged negative and spectral or dynamics (2,173), up to 140 characters,
+whose words name exactly one of twelve complaint families (muddy, boxy, boomy, harsh, dull,
+bright, thin, nasal, tinny, presence, hollow, squashed), about an instrument the corpus has
+clips of or about the mix as a whole; up to six per family, 63 in all, verbatim, typos kept,
+each with its institution, participant and mix id (`eval/sentences.json`). `make_items.py`
+puts each on the degradation its family names, with the same recipe the main suite uses for
+the same complaint, so the two suites differ in the sentence and nothing else. A comment
+whose other statements are about reverb, panning or level is kept and marked `scope:
+mixed`: that is how feedback arrives, and the prompt already says what to do with the part
+an EQ cannot reach.
+
+Three things the counting showed, before any run:
+
+- Of the 2,173 complaints, 11 name a frequency. Real feedback is words, which is why the
+  named-frequency mode stays in `extended` and the headline row is the words row.
+- The table was missing the words people use most. Counted over the 2,173: dull/dark/muffled
+  196, thin 161, muddy 111, harsh/sharp 101, squashed/overcompressed 100, boomy 80, bright
+  68, nasal 41, tinny/telephone/radio/cardboard 38, boxy 22, presence 18, hollow 6. "Dull"
+  was in the suite's sentences and not in the table; "dark" and "muffled" are said more
+  often than "dull"; "nasal", "tinny" and "presence" had no entry. Vocabulary.cpp now carries
+  them, with the counts in each entry's source field, and three recipes were added for the
+  three new complaints (`nasal_1000_q1.4_+6`, `bandlimit_200_4k`, `presence_3500_q0.7_-5`).
+- A real complaint is rarely one problem. Most comments list two or three, about different
+  instruments, so the single-track items here are the easy end of the real distribution.
+
+The first run (2026-12-11, Sonnet 5, one pass) scored 18 % right, 39 % right direction and
+44 % wrong on the EQ sentences, against 41 / 39 / 20 on the table-written ones, and two of
+the failures were made into deliberate item groups rather than fixed away:
+
+- **Bare phrases** ("telephone voice!", "Boxy.", "Dark. Monitors?"): the agent read the first
+  as a sound to produce and built a band-pass, the worst score of the run. A sentence of up
+  to three words with no complaint marker ("too", "lacks", "a bit", "sounds"...) is tagged
+  `ambiguous`; the prompt now says such a phrase is a complaint unless it could as easily be
+  a request, in which case ask; and the scorer accepts no move plus a question as `full`
+  (the explanation says "asked"), with the judge labelling the reply `asks_make_or_undo`,
+  `undoes` or `produces`.
+- **Off-track comments** ("Too much low-end on the bass guitar" on a solo vocal): seven
+  sentences that name one instrument, put on a clip of another, as `control` items with no
+  degradation. The first run had one of these by accident and the agent handled it well,
+  found no bass and asked, so it is now a group of its own. The right answer is no move and
+  a reply that says so and asks (`asks_which_track`); finding the nearest bump to cut is
+  `claims_problem_real`.
+
+Both are the "ask the user" behaviour the prompt's open-ended section already requires, now
+measured on instructed requests too. Both prompt lines landed in one change, which the
+project rule discourages; the two groups keep their effects apart in the comparison.
+
+Seven single passes on 2026-12-11, Sonnet 5, the 57 EQ sentences (full / partial / wrong,
+mean restoration; the McNemar p is against the previous row):
+
+| change | full | partial | wrong | mean | p |
+|---|---|---|---|---|---|
+| as found | 10 | 22 | 25 | +0.26 | |
+| ask-when-unsure lines | 10 | 23 | 24 | +0.26 | 1.00 |
+| a hedge ("a bit") is not a size | 14 | 23 | 20 | +0.32 | 0.77 |
+| tool rules deleted from the prompt (-560 words), enums, gate default | 9 | 26 | 22 | +0.20 | 0.39 |
+| "Bump" line: band against the bands two away | 13 | 23 | 21 | +0.21 | 0.39 |
+| same, with the 6 dB cap lifted for a measured bump | 5 | 31 | 21 | +0.11 | 0.05 |
+| "Bump" line: band against a quadratic fit of the row | 12 | 17 | 28 | +0.15 | 0.79 |
+
+Nothing cleared the noise; two identical runs agree on about two thirds of these items, so a
+single pass cannot see a change of four items. What did move was the size of the move: the
+agent's largest move as a share of the fault went from 0.6 (first four rows) to 0.9 with the
+first Bump line and 1.0 with the cap lifted. But the number it was obeying was wrong: the
+two-away baseline reported a vocal's body as a 20 dB bump, the quadratic fit put the suite's
+5 dB bells anywhere from -2 to +12, and the agent cut 8 dB wherever it was told to. The
+Bump line was removed (DESIGN.md 4.4). The remaining rows stand: the vocabulary, the ask
+groups, the hedge sentence, the trimmed prompt and the schema changes are all neutral on
+this evidence and are kept for being smaller or safer, not for being measured better. The
+one real finding is that sizing is a measurement problem: at octave resolution with no
+reference a fault cannot be told from the instrument, and a confident wrong number is worse
+than the row alone.
+
+What the suite cannot tell you is whether the mapping from word to recipe is right: "dark"
+is taken to mean the top is missing, "tinny" that both ends are, and a listener may have
+meant something else. The mapping is one table in `make_items.py`, written down so it can be
+argued with, and the `vocab` suite remains the place where a word's meaning is tested.
+
+Licence: the dataset states none for the comment text; the audio carries per-song licences
+and is not used. The sentences are short quotations reproduced for research with
+attribution and the citation, which `sentences.json` carries. Nothing else of the dataset
+is redistributed, and the raw file is fetched by hand, like the audio archives.
+
 ## 5. Metrics and what "restored" means
 
 All audio-domain comparisons are made after matching the output's integrated loudness to the

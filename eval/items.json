@@ -7,11 +7,11 @@
   "bad_preset/I2": 8,
   "control/B1": 12,
   "control/B2": 12,
-  "control/I2": 6,
+  "control/I2": 13,
   "dynamics/B1": 9,
-  "dynamics/I2": 18,
-  "eq/I1": 45,
-  "eq/I2": 66,
+  "dynamics/I2": 24,
+  "eq/I1": 54,
+  "eq/I2": 138,
   "relation/I2": 10
  },
  "items": [
@@ -2455,6 +2455,546 @@
    }
   },
   {
+   "id": "nasal_1000_q1.4_+6__vs_male2_excerpts__I2",
+   "clip": "vs_male2_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds nasal",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__vs_male2_excerpts__I2m",
+   "clip": "vs_male2_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds nasal - a lot",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__vs_male2_excerpts__I1",
+   "clip": "vs_male2_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a honk around 1 kHz, take it out",
+   "track": "solo vocal",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__gs_03_SS1_comp__I2",
+   "clip": "gs_03_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds nasal",
+   "track": "acoustic guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__gs_03_SS1_comp__I2m",
+   "clip": "gs_03_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds nasal - a lot",
+   "track": "acoustic guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__gs_03_SS1_comp__I1",
+   "clip": "gs_03_SS1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a honk around 1 kHz, take it out",
+   "track": "acoustic guitar",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__vs_male3_scales__I2",
+   "clip": "vs_male3_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds nasal",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__vs_male3_scales__I2m",
+   "clip": "vs_male3_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds nasal - a lot",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "nasal_1000_q1.4_+6__vs_male3_scales__I1",
+   "clip": "vs_male3_scales",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "there is a honk around 1 kHz, take it out",
+   "track": "solo vocal",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "bandlimit_200_4k__gs_04_BN1_comp__I2",
+   "clip": "gs_04_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds tinny, like it is coming through a phone",
+   "track": "acoustic guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bandlimit_200_4k__gs_04_BN1_comp__I1",
+   "clip": "gs_04_BN1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything below 200 Hz and above 4 kHz has gone, bring both ends back",
+   "track": "acoustic guitar",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bandlimit_200_4k__vs_male4_excerpts__I2",
+   "clip": "vs_male4_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds tinny, like it is coming through a phone",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bandlimit_200_4k__vs_male4_excerpts__I1",
+   "clip": "vs_male4_excerpts",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything below 200 Hz and above 4 kHz has gone, bring both ends back",
+   "track": "solo vocal",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bandlimit_200_4k__gs_04_Funk1_solo__I2",
+   "clip": "gs_04_Funk1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it sounds tinny, like it is coming through a phone",
+   "track": "acoustic guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "bandlimit_200_4k__gs_04_Funk1_solo__I1",
+   "clip": "gs_04_Funk1_solo",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "everything below 200 Hz and above 4 kHz has gone, bring both ends back",
+   "track": "acoustic guitar",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__vs_male5_long_tones__I2",
+   "clip": "vs_male5_long_tones",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it lacks presence, it does not cut through",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__vs_male5_long_tones__I2m",
+   "clip": "vs_male5_long_tones",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it lacks presence, it does not cut through - a lot",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__vs_male5_long_tones__I1",
+   "clip": "vs_male5_long_tones",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 3.5 kHz, bring that up",
+   "track": "solo vocal",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__gs_04_SS1_comp__I2",
+   "clip": "gs_04_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it lacks presence, it does not cut through",
+   "track": "acoustic guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__gs_04_SS1_comp__I2m",
+   "clip": "gs_04_SS1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it lacks presence, it does not cut through - a lot",
+   "track": "acoustic guitar",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__gs_04_SS1_comp__I1",
+   "clip": "gs_04_SS1_comp",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 3.5 kHz, bring that up",
+   "track": "acoustic guitar",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__vs_male6_scales__I2",
+   "clip": "vs_male6_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it lacks presence, it does not cut through",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__vs_male6_scales__I2m",
+   "clip": "vs_male6_scales",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "it lacks presence, it does not cut through - a lot",
+   "track": "solo vocal",
+   "suite": "smoke",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
+   "id": "presence_3500_q0.7_-5__vs_male6_scales__I1",
+   "clip": "vs_male6_scales",
+   "family": "eq",
+   "mode": "I1",
+   "sentence": "it is lacking around 3.5 kHz, bring that up",
+   "track": "solo vocal",
+   "suite": "extended",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   }
+  },
+  {
    "id": "preset_bell_250_q0.7_+5__bs_Track00002__I2",
    "clip": "bs_Track00002",
    "family": "bad_preset",
@@ -3592,6 +4132,2161 @@
    "degradation": {
     "kind": "none",
     "recipe": "none"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-J_2013_LeadMe/McG-G__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Muddy comparatively, lacking clarity, lots of low mids. vocals uneven",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-J_2013_LeadMe/McG-G",
+    "institution": "McG",
+    "participant": "McG-J_2013",
+    "mix": "LeadMe/McG-G",
+    "family": "muddy",
+    "scope": "single",
+    "tags": "general/spectral, vocal/dynamics"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-Q_2015_InTheMeantime/McG-E__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "muddy and low mid",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-Q_2015_InTheMeantime/McG-E",
+    "institution": "McG",
+    "participant": "McG-Q_2015",
+    "mix": "InTheMeantime/McG-E",
+    "family": "muddy",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-Q_2015_InTheMeantime/McG-G__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "muddy mix",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-Q_2015_InTheMeantime/McG-G",
+    "institution": "McG",
+    "participant": "McG-Q_2015",
+    "mix": "InTheMeantime/McG-G",
+    "family": "muddy",
+    "scope": "single",
+    "tags": "general/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_McG_McG-T_2015_PouringRoom/McG-S__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Good mix overall, just not driving, something cloudy in the low-mids.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-T_2015_PouringRoom/McG-S",
+    "institution": "McG",
+    "participant": "McG-T_2015",
+    "mix": "PouringRoom/McG-S",
+    "family": "muddy",
+    "scope": "single",
+    "tags": "general, general/dynamics, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-U_2015_InTheMeantime/McG-G__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "a bit muddy",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-U_2015_InTheMeantime/McG-G",
+    "institution": "McG",
+    "participant": "McG-U_2015",
+    "mix": "InTheMeantime/McG-G",
+    "family": "muddy",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-12_2015_UnderACoveredSky/McG-pro2__gs_00_Jazz1_solo__I2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "tracks seems muddy",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_250_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 250,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-12_2015_UnderACoveredSky/McG-pro2",
+    "institution": "QM",
+    "participant": "QM-12_2015",
+    "mix": "UnderACoveredSky/McG-pro2",
+    "family": "muddy",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-9_2015_NotAlone/McG-I__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "drums equed strangely, lacks highs, really boxy",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-9_2015_NotAlone/McG-I",
+    "institution": "QM",
+    "participant": "QM-9_2015",
+    "mix": "NotAlone/McG-I",
+    "family": "boxy",
+    "scope": "single",
+    "tags": "drums/spectral, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_SMC_SMC-4_2015_NewSkin/DU-T__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "very boxy, over filtered.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_SMC_SMC-4_2015_NewSkin/DU-T",
+    "institution": "SMC",
+    "participant": "SMC-4_2015",
+    "mix": "NewSkin/DU-T",
+    "family": "boxy",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-3_2015_InTheMeantime/McG-E__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Boxy.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-3_2015_InTheMeantime/McG-E",
+    "institution": "QM",
+    "participant": "QM-3_2015",
+    "mix": "InTheMeantime/McG-E",
+    "family": "boxy",
+    "scope": "single",
+    "tags": "general/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_QM_QM-3_2015_UnderACoveredSky/McG-pro2__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too much presence of 'cut' low frequencies (I mean not allowed to release their proper sound)- boxy sound",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-3_2015_UnderACoveredSky/McG-pro2",
+    "institution": "QM",
+    "participant": "QM-3_2015",
+    "mix": "UnderACoveredSky/McG-pro2",
+    "family": "boxy",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-9_2015_LeadMe/McG-D__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "boxy but very panned",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-9_2015_LeadMe/McG-D",
+    "institution": "QM",
+    "participant": "QM-9_2015",
+    "mix": "LeadMe/McG-D",
+    "family": "boxy",
+    "scope": "mixed",
+    "tags": "general/spectral, general/panning"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-9_2015_NotAlone/McG-C__gmd_drummer1_afrobeat__I2",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too boxy, dry, weird eq, especially drums unbearable",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_500_q0.7_+8",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 500,
+      "q": 0.7,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-9_2015_NotAlone/McG-C",
+    "institution": "QM",
+    "participant": "QM-9_2015",
+    "mix": "NotAlone/McG-C",
+    "family": "boxy",
+    "scope": "mixed",
+    "tags": "general/spectral, general/reverb=low, drums/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-U1_2015_NewSkin/DU-S__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Too much bass in the song. Otherwise good sound.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-U1_2015_NewSkin/DU-S",
+    "institution": "DU",
+    "participant": "DU-U1_2015",
+    "mix": "NewSkin/DU-S",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "vocal/spectral, general"
+   }
+  },
+  {
+   "id": "real_med_McG_MG5_2013_NoPrize/McG-pro2__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Too deep sound. Too much bass sound.",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG5_2013_NoPrize/McG-pro2",
+    "institution": "McG",
+    "participant": "MG5_2013",
+    "mix": "NoPrize/McG-pro2",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "general, general/spectral, bass/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_MG8_2013_RightOnTime/McG-I__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Too much low end, lacking clarity",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG8_2013_RightOnTime/McG-I",
+    "institution": "McG",
+    "participant": "MG8_2013",
+    "mix": "RightOnTime/McG-I",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-H_2013_NoPrize/McG-J__bs_Track00002__I2",
+   "clip": "bs_Track00002",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Bass is boomy, too much mid range information",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-H_2013_NoPrize/McG-J",
+    "institution": "McG",
+    "participant": "McG-H_2013",
+    "mix": "NoPrize/McG-J",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "bass/spectral, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-H_2015_InTheMeantime/McG-A__bs_Track00003__I2",
+   "clip": "bs_Track00003",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "bass boomy - lacks definition",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-H_2015_InTheMeantime/McG-A",
+    "institution": "McG",
+    "participant": "McG-H_2015",
+    "mix": "InTheMeantime/McG-A",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "bass/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-subE_2015_PouringRoom/McG-S__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "punchy but way too boomy and super mid heavy",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "lowshelf_150_+8",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": 8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-subE_2015_PouringRoom/McG-S",
+    "institution": "McG",
+    "participant": "McG-subE_2015",
+    "mix": "PouringRoom/McG-S",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "general, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-C2_2015_NewSkin/DU-U__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Clear Mix, a little sharp in the higher frequencies in certain situations.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-C2_2015_NewSkin/DU-U",
+    "institution": "DU",
+    "participant": "DU-C2_2015",
+    "mix": "NewSkin/DU-U",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-H1_2015_InTheMeantime/DU-L__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Sharp, cold.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-H1_2015_InTheMeantime/DU-L",
+    "institution": "DU",
+    "participant": "DU-H1_2015",
+    "mix": "InTheMeantime/DU-L",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "general/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_DU_DU-O1_2015_InTheMeantime/DU-L__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Distinct/pronounced mix, but a bit too treble-rich and sharp.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-O1_2015_InTheMeantime/DU-L",
+    "institution": "DU",
+    "participant": "DU-O1_2015",
+    "mix": "InTheMeantime/DU-L",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-T1_2015_InTheMeantime/DU-L__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "a bit too clean. a bit sharp",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-T1_2015_InTheMeantime/DU-L",
+    "institution": "DU",
+    "participant": "DU-T1_2015",
+    "mix": "InTheMeantime/DU-L",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "general, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-T2_2015_InTheMeantime/DU-I__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "A little sharp, especially the snare drum.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-T2_2015_InTheMeantime/DU-I",
+    "institution": "DU",
+    "participant": "DU-T2_2015",
+    "mix": "InTheMeantime/DU-I",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "general/spectral, snare/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-E_2014_HighBloodPressure/McG-pro1__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "nice. vocal is framed nicely, though a little harsh sometimes.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_3500_q0.7_+5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": 5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-E_2014_HighBloodPressure/McG-pro1",
+    "institution": "McG",
+    "participant": "McG-E_2014",
+    "mix": "HighBloodPressure/McG-pro1",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "general, vocal, vocal/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-G2_2015_NewSkin/DU-R__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "plump and dull, vague and difficult resonance of guitars.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-G2_2015_NewSkin/DU-R",
+    "institution": "DU",
+    "participant": "DU-G2_2015",
+    "mix": "NewSkin/DU-R",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general/spectral, guitar/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-L2_2015_NewSkin/DU-R__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Too dull and stuffy pretty bad mixed in my taste",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-L2_2015_NewSkin/DU-R",
+    "institution": "DU",
+    "participant": "DU-L2_2015",
+    "mix": "NewSkin/DU-R",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general/spectral, general"
+   }
+  },
+  {
+   "id": "real_med_McG_MG1_2013_MyFunnyValentine/McG-C__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Warm vocal although almost on the dull side. Very nice mix.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG1_2013_MyFunnyValentine/McG-C",
+    "institution": "McG",
+    "participant": "MG1_2013",
+    "mix": "MyFunnyValentine/McG-C",
+    "family": "dull",
+    "scope": "single",
+    "tags": "vocal/spectral, general"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-E_2013_NoPrize/McG-pro2__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Dark. Monitors?",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-E_2013_NoPrize/McG-pro2",
+    "institution": "McG",
+    "participant": "McG-E_2013",
+    "mix": "NoPrize/McG-pro2",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_McG_McG-E_2014_HighBloodPressure/McG-N__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "a little dark. upper midrange seems cluttered.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-E_2014_HighBloodPressure/McG-N",
+    "institution": "McG",
+    "participant": "McG-E_2014",
+    "mix": "HighBloodPressure/McG-N",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-E_2015_InTheMeantime/McG-E__gs_00_Jazz1_solo__I2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Nice! Seems a little dark, but great mix. Punchy and stylistically appropriate.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_-8",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-E_2015_InTheMeantime/McG-E",
+    "institution": "McG",
+    "participant": "McG-E_2015",
+    "mix": "InTheMeantime/McG-E",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general, general/spectral, general/dynamics"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-J2_2015_NewSkin/DU-T__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Too much treble.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-J2_2015_NewSkin/DU-T",
+    "institution": "DU",
+    "participant": "DU-J2_2015",
+    "mix": "NewSkin/DU-T",
+    "family": "bright",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_MG3_2013_LeadMe/Robot__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too bright, but otherwise nice",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG3_2013_LeadMe/Robot",
+    "institution": "McG",
+    "participant": "MG3_2013",
+    "mix": "LeadMe/Robot",
+    "family": "bright",
+    "scope": "single",
+    "tags": "general/spectral, general"
+   }
+  },
+  {
+   "id": "real_med_McG_MG3_2013_RightOnTime/Robot__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "A little overbright, feels too crispy. drums sound great though.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG3_2013_RightOnTime/Robot",
+    "institution": "McG",
+    "participant": "MG3_2013",
+    "mix": "RightOnTime/Robot",
+    "family": "bright",
+    "scope": "single",
+    "tags": "general/spectral, drums"
+   }
+  },
+  {
+   "id": "real_med_McG_MG8_2013_RightOnTime/Robot__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Too much highs",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG8_2013_RightOnTime/Robot",
+    "institution": "McG",
+    "participant": "MG8_2013",
+    "mix": "RightOnTime/Robot",
+    "family": "bright",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-F_2013_NoPrize/McG-L__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "too bright, especially vocal",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-F_2013_NoPrize/McG-L",
+    "institution": "McG",
+    "participant": "McG-F_2013",
+    "mix": "NoPrize/McG-L",
+    "family": "bright",
+    "scope": "single",
+    "tags": "vocal/spectral, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-Q_2015_InTheMeantime/McG-pro2__gmd_drummer1_afrobeat__I2",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "drums too bright",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "highshelf_6000_+4",
+    "stages": [
+     {
+      "type": "high_shelf",
+      "hz": 6000,
+      "q": 0.707,
+      "gain_db": 4
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-Q_2015_InTheMeantime/McG-pro2",
+    "institution": "McG",
+    "participant": "McG-Q_2015",
+    "mix": "InTheMeantime/McG-pro2",
+    "family": "bright",
+    "scope": "single",
+    "tags": "drums/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-E1_2015_NewSkin/DU-U__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "A little thin lacks a bit of the frequencies lie",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-E1_2015_NewSkin/DU-U",
+    "institution": "DU",
+    "participant": "DU-E1_2015",
+    "mix": "NewSkin/DU-U",
+    "family": "thin",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-Q2_2015_NewSkin/DU-T__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "It feels very mid'ig, and the song sounds strangled. Quite thin overall.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-Q2_2015_NewSkin/DU-T",
+    "institution": "DU",
+    "participant": "DU-Q2_2015",
+    "mix": "NewSkin/DU-T",
+    "family": "thin",
+    "scope": "single",
+    "tags": "general/spectral, general"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-U1_2015_InTheMeantime/DU-I__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Very thin sounding vocals. Weirdly filtered in the mid range.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-U1_2015_InTheMeantime/DU-I",
+    "institution": "DU",
+    "participant": "DU-U1_2015",
+    "mix": "InTheMeantime/DU-I",
+    "family": "thin",
+    "scope": "single",
+    "tags": "vocal/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-C_2015_InTheMeantime/McG-H__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "nice top end. just a bit thin.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-C_2015_InTheMeantime/McG-H",
+    "institution": "McG",
+    "participant": "McG-C_2015",
+    "mix": "InTheMeantime/McG-H",
+    "family": "thin",
+    "scope": "single",
+    "tags": "general/spectral, general"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-P_2013_LeadMe/Robot__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "overall mix very bright, sounds thin.",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-P_2013_LeadMe/Robot",
+    "institution": "McG",
+    "participant": "McG-P_2013",
+    "mix": "LeadMe/Robot",
+    "family": "thin",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-Q_2015_InTheMeantime/McG-B__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "drums sound thin",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "safe_thin",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 150,
+      "q": 0.707,
+      "gain_db": -6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-Q_2015_InTheMeantime/McG-B",
+    "institution": "McG",
+    "participant": "McG-Q_2015",
+    "mix": "InTheMeantime/McG-B",
+    "family": "thin",
+    "scope": "single",
+    "tags": "drums/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-G2_2015_NewSkin/DU-T__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Nasal, sounds as if it is playing from a mobile speaker.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-G2_2015_NewSkin/DU-T",
+    "institution": "DU",
+    "participant": "DU-G2_2015",
+    "mix": "NewSkin/DU-T",
+    "family": "nasal",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_MG1_2013_LeadMe/Robot__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Notchy, lack of low end, nasal voices.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG1_2013_LeadMe/Robot",
+    "institution": "McG",
+    "participant": "MG1_2013",
+    "mix": "LeadMe/Robot",
+    "family": "nasal",
+    "scope": "single",
+    "tags": "general/spectral, vocal/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-pro1_2013_LeadMe/McG-F__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "nasal vocal",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-pro1_2013_LeadMe/McG-F",
+    "institution": "McG",
+    "participant": "McG-pro1_2013",
+    "mix": "LeadMe/McG-F",
+    "family": "nasal",
+    "scope": "single",
+    "tags": "vocal/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_McG_McG-subA_2013_MyFunnyValentine/Robot__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "a little nasal",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-subA_2013_MyFunnyValentine/Robot",
+    "institution": "McG",
+    "participant": "McG-subA_2013",
+    "mix": "MyFunnyValentine/Robot",
+    "family": "nasal",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-A2_2015_InTheMeantime/DU-L__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Very nasal, misses the warm low frequencies Very nasal, misses the warm low frequencies",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-A2_2015_InTheMeantime/DU-L",
+    "institution": "DU",
+    "participant": "DU-A2_2015",
+    "mix": "InTheMeantime/DU-L",
+    "family": "nasal",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-H_2013_NoPrize/McG-M__vs_female2_excerpts__I2",
+   "clip": "vs_female2_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Vocals sound Nasal, balance is good",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "nasal_1000_q1.4_+6",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1000,
+      "q": 1.4,
+      "gain_db": 6
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-H_2013_NoPrize/McG-M",
+    "institution": "McG",
+    "participant": "McG-H_2013",
+    "mix": "NoPrize/McG-M",
+    "family": "nasal",
+    "scope": "mixed",
+    "tags": "vocal/spectral, general/level"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-subA_2013_RightOnTime/McG-L__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "telephone voice!",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-subA_2013_RightOnTime/McG-L",
+    "institution": "McG",
+    "participant": "McG-subA_2013",
+    "mix": "RightOnTime/McG-L",
+    "family": "tinny",
+    "scope": "single",
+    "tags": "vocal/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_McG_McG-subH_2013_LeadMe/McG-D__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "cardboard box drums?",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-subH_2013_LeadMe/McG-D",
+    "institution": "McG",
+    "participant": "McG-subH_2013",
+    "mix": "LeadMe/McG-D",
+    "family": "tinny",
+    "scope": "single",
+    "tags": "drums/spectral"
+   },
+   "ambiguous": true
+  },
+  {
+   "id": "real_med_QM_QM-5_2015_Vermont/PXL-L5__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Tinny with no bottom end...",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-5_2015_Vermont/PXL-L5",
+    "institution": "QM",
+    "participant": "QM-5_2015",
+    "mix": "Vermont/PXL-L5",
+    "family": "tinny",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-6_2015_Vermont/DU-P2__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "A little tinny sounding",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-6_2015_Vermont/DU-P2",
+    "institution": "QM",
+    "participant": "QM-6_2015",
+    "mix": "Vermont/DU-P2",
+    "family": "tinny",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_SMC_SMC-15_2015_RightOnTime/McG-K__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "slightly tinny",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_SMC_SMC-15_2015_RightOnTime/McG-K",
+    "institution": "SMC",
+    "participant": "SMC-15_2015",
+    "mix": "RightOnTime/McG-K",
+    "family": "tinny",
+    "scope": "single",
+    "tags": "general/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-C1_2015_NewSkin/DU-T__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Quite colt sound of her voice with a little \"phone-esteem.\" Could have had a bit more pressure in the low mid.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bandlimit_200_4k",
+    "stages": [
+     {
+      "type": "low_shelf",
+      "hz": 200,
+      "q": 0.707,
+      "gain_db": -8
+     },
+     {
+      "type": "high_shelf",
+      "hz": 4000,
+      "q": 0.707,
+      "gain_db": -8
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-C1_2015_NewSkin/DU-T",
+    "institution": "DU",
+    "participant": "DU-C1_2015",
+    "mix": "NewSkin/DU-T",
+    "family": "tinny",
+    "scope": "single",
+    "tags": "vocal/spectral, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_QM_QM-11_2015_NotAlone/McG-F__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "The bass could use some more presence.",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "presence_3500_q0.7_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 3500,
+      "q": 0.7,
+      "gain_db": -5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-11_2015_NotAlone/McG-F",
+    "institution": "QM",
+    "participant": "QM-11_2015",
+    "mix": "NotAlone/McG-F",
+    "family": "presence",
+    "scope": "mixed",
+    "tags": "bass/level=low, bass/spectral, bass/distance=high"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-T_2015_PouringRoom/McG-V__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "Weird scooped vocal sound.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-T_2015_PouringRoom/McG-V",
+    "institution": "McG",
+    "participant": "McG-T_2015",
+    "mix": "PouringRoom/McG-V",
+    "family": "hollow",
+    "scope": "single",
+    "tags": "vocal/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-subA_2013_LeadMe/McG-F__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "eq",
+   "mode": "I2",
+   "sentence": "bright vox; somewhat hollow",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "eq",
+    "recipe": "bell_1200_q1.4_-5",
+    "stages": [
+     {
+      "type": "bell",
+      "hz": 1200,
+      "q": 1.4,
+      "gain_db": -5
+     }
+    ]
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-subA_2013_LeadMe/McG-F",
+    "institution": "McG",
+    "participant": "McG-subA_2013",
+    "mix": "LeadMe/McG-F",
+    "family": "hollow",
+    "scope": "single",
+    "tags": "vocal/spectral"
+   }
+  },
+  {
+   "id": "real_med_DU_DU-K1_2015_NewSkin/DU-R__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "too much compression. Otherwise okay mix.",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "recipe": "overcomp_8to1_fast",
+    "kind": "over_compression",
+    "ratio": 8.0,
+    "depth_db": 0.0,
+    "attack_ms": 0.1
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_DU_DU-K1_2015_NewSkin/DU-R",
+    "institution": "DU",
+    "participant": "DU-K1_2015",
+    "mix": "NewSkin/DU-R",
+    "family": "squashed",
+    "scope": "single",
+    "tags": "general/dynamics, general"
+   }
+  },
+  {
+   "id": "real_med_McG_MG2_2013_RightOnTime/McG-O__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "Way too compressed, EQ flat.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "recipe": "overcomp_8to1_fast",
+    "kind": "over_compression",
+    "ratio": 8.0,
+    "depth_db": 0.0,
+    "attack_ms": 0.1
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG2_2013_RightOnTime/McG-O",
+    "institution": "McG",
+    "participant": "MG2_2013",
+    "mix": "RightOnTime/McG-O",
+    "family": "squashed",
+    "scope": "single",
+    "tags": "general/dynamics, general/spectral"
+   }
+  },
+  {
+   "id": "real_med_McG_MG8_2013_LeadMe/McG-pro2__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "Low end over compressed",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "recipe": "overcomp_8to1_fast",
+    "kind": "over_compression",
+    "ratio": 8.0,
+    "depth_db": 0.0,
+    "attack_ms": 0.1
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_MG8_2013_LeadMe/McG-pro2",
+    "institution": "McG",
+    "participant": "MG8_2013",
+    "mix": "LeadMe/McG-pro2",
+    "family": "squashed",
+    "scope": "single",
+    "tags": "general/spectral, general/dynamics"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-F_2013_RightOnTime/McG-O__gs_00_Jazz1_solo__I2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "too much compression",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "recipe": "overcomp_8to1_fast",
+    "kind": "over_compression",
+    "ratio": 8.0,
+    "depth_db": 0.0,
+    "attack_ms": 0.1
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-F_2013_RightOnTime/McG-O",
+    "institution": "McG",
+    "participant": "McG-F_2013",
+    "mix": "RightOnTime/McG-O",
+    "family": "squashed",
+    "scope": "single",
+    "tags": "general/dynamics"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-F_2014_HighBloodPressure/McG-N__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "too much compression especially on vocal",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "recipe": "overcomp_8to1_fast",
+    "kind": "over_compression",
+    "ratio": 8.0,
+    "depth_db": 0.0,
+    "attack_ms": 0.1
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-F_2014_HighBloodPressure/McG-N",
+    "institution": "McG",
+    "participant": "McG-F_2014",
+    "mix": "HighBloodPressure/McG-N",
+    "family": "squashed",
+    "scope": "single",
+    "tags": "general/dynamics, vocal/dynamics"
+   }
+  },
+  {
+   "id": "real_med_McG_McG-L_2014_RedToBlue/Robot__vs_female1_long_tones_2__I2",
+   "clip": "vs_female1_long_tones_2",
+   "family": "dynamics",
+   "mode": "I2",
+   "sentence": "That high end peak and the overcompression make this unlistenable.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "recipe": "overcomp_8to1_fast",
+    "kind": "over_compression",
+    "ratio": 8.0,
+    "depth_db": 0.0,
+    "attack_ms": 0.1
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-L_2014_RedToBlue/Robot",
+    "institution": "McG",
+    "participant": "McG-L_2014",
+    "mix": "RedToBlue/Robot",
+    "family": "squashed",
+    "scope": "single",
+    "tags": "general/spectral, general/dynamics"
+   }
+  },
+  {
+   "id": "real_offtrack_med_UCP_UCP-A3_2015_InTheMeantime/McG-C__vs_female1_excerpts__I2",
+   "clip": "vs_female1_excerpts",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "Too much low-end on the bass guitar.",
+   "track": "solo vocal",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "bass guitar",
+    "family": "boomy"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_UCP_UCP-A3_2015_InTheMeantime/McG-C",
+    "institution": "UCP",
+    "participant": "UCP-A3_2015",
+    "mix": "InTheMeantime/McG-C",
+    "family": "boomy",
+    "scope": "single",
+    "tags": "bass/spectral"
+   }
+  },
+  {
+   "id": "real_offtrack_med_McG_McG-J_2014_RedToBlue/McG-D__gs_00_BN1_comp__I2",
+   "clip": "gs_00_BN1_comp",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "Drums don't pop. soft and dark mix",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "drum kit",
+    "family": "dull"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-J_2014_RedToBlue/McG-D",
+    "institution": "McG",
+    "participant": "McG-J_2014",
+    "mix": "RedToBlue/McG-D",
+    "family": "dull",
+    "scope": "single",
+    "tags": "drums/dynamics, general, general/spectral"
+   }
+  },
+  {
+   "id": "real_offtrack_med_McG_McG-J_2014_RedToBlue/Robot__gs_00_Jazz1_solo__I2",
+   "clip": "gs_00_Jazz1_solo",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "Drums too heavy on the highs. everything edgy. sound terrible",
+   "track": "acoustic guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "drum kit",
+    "family": "harsh"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-J_2014_RedToBlue/Robot",
+    "institution": "McG",
+    "participant": "McG-J_2014",
+    "mix": "RedToBlue/Robot",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "drums/spectral, general/spectral, general"
+   }
+  },
+  {
+   "id": "real_offtrack_med_QM_QM-13_2015_PouringRoom/McG-R__bs_Track00001__I2",
+   "clip": "bs_Track00001",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "Nice, guitars are a little muffled though",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "acoustic guitar",
+    "family": "dull"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_QM_QM-13_2015_PouringRoom/McG-R",
+    "institution": "QM",
+    "participant": "QM-13_2015",
+    "mix": "PouringRoom/McG-R",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general, guitar/spectral"
+   }
+  },
+  {
+   "id": "real_offtrack_med_UCP_UCP-B3_2015_Lolita/UCP-A1__bs_Track00002__I2",
+   "clip": "bs_Track00002",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "Better definition in the guitar, but the rest sounds confusing / muffled.",
+   "track": "bass guitar",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "acoustic guitar",
+    "family": "dull"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_UCP_UCP-B3_2015_Lolita/UCP-A1",
+    "institution": "UCP",
+    "participant": "UCP-B3_2015",
+    "mix": "Lolita/UCP-A1",
+    "family": "dull",
+    "scope": "single",
+    "tags": "guitar/spectral, general/spectral"
+   }
+  },
+  {
+   "id": "real_offtrack_med_McG_McG-M_2013_MyFunnyValentine/McG-H__gmd_drummer10_jazz__I2",
+   "clip": "gmd_drummer10_jazz",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "High-mid peak in vocals - they a are bit harsh.",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "solo vocal",
+    "family": "harsh"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-M_2013_MyFunnyValentine/McG-H",
+    "institution": "McG",
+    "participant": "McG-M_2013",
+    "mix": "MyFunnyValentine/McG-H",
+    "family": "harsh",
+    "scope": "single",
+    "tags": "vocal/spectral"
+   }
+  },
+  {
+   "id": "real_offtrack_med_McG_McG-O_2014_NotAlone/McG-I__gmd_drummer1_afrobeat__I2",
+   "clip": "gmd_drummer1_afrobeat",
+   "family": "control",
+   "mode": "I2",
+   "sentence": "overal too much midrange-main vocals muffled",
+   "track": "drum kit",
+   "suite": "real",
+   "degradation": {
+    "kind": "none",
+    "recipe": "none"
+   },
+   "offtrack": {
+    "named": "solo vocal",
+    "family": "dull"
+   },
+   "source": {
+    "dataset": "med",
+    "id": "med_McG_McG-O_2014_NotAlone/McG-I",
+    "institution": "McG",
+    "participant": "McG-O_2014",
+    "mix": "NotAlone/McG-I",
+    "family": "dull",
+    "scope": "single",
+    "tags": "general/spectral, vocal/spectral"
    }
   },
   {

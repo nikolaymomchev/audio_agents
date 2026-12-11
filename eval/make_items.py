@@ -16,19 +16,24 @@ to the oracle test, so a typo here fails a ctest rather than a paid run.
 Suites (section 7): `smoke` is the I2 items only, `standard` adds B1 and the
 clean controls, `extended` adds I1. `vocab` is separate: the SAFE-word recipes
 and the "hollow" sentence, which measure the vocabulary table against published
-usage rather than the agent, and are reported on their own. Every item carries
-the widest suite it belongs to; a runner picks by that tag and by mode.
+usage rather than the agent, and are reported on their own. `real` is separate
+too: the sentences are listener comments from the Mix Evaluation Dataset,
+verbatim (eval/sentences.json, from eval/fetch_sentences.py), each on the
+degradation its words name; section 4.5. Every item carries the widest suite it
+belongs to; a runner picks by that tag and by mode.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
 MANIFEST = EVAL_DIR / "manifest.json"
+SENTENCES = EVAL_DIR / "sentences.json"
 OUTPUT = EVAL_DIR / "items.json"
 
 CLIPS_PER_RECIPE = 3
@@ -125,7 +130,38 @@ EQ_RECIPES = [
     # low boost wrong for leaving the top alone.
     dict(recipe="safe_thin", stages=[low_shelf(150, -6)], safe=True,
          fix="it sounds thin", named="the lows below 150 Hz have gone, bring them back"),
+    # Three complaints the Mix Evaluation Dataset's listeners make that the
+    # table had no word for (Vocabulary.cpp has the counts): "nasal" is a bump
+    # above boxy; "tinny" is both ends gone, two shelves; "lacks presence" is
+    # the harsh band missing rather than in excess, the one "bring it up"
+    # request in the mids.
+    dict(recipe="nasal_1000_q1.4_+6", stages=[bell(1000, 1.4, 6)],
+         fix="it sounds nasal", named="there is a honk around 1 kHz, take it out"),
+    dict(recipe="bandlimit_200_4k", stages=[low_shelf(200, -8), high_shelf(4000, -8)],
+         fix="it sounds tinny, like it is coming through a phone",
+         named="everything below 200 Hz and above 4 kHz has gone, bring both ends back"),
+    dict(recipe="presence_3500_q0.7_-5", stages=[bell(3500, 0.7, -5)],
+         fix="it lacks presence, it does not cut through", named="it is lacking around 3.5 kHz, bring that up"),
 ]
+
+# The `real` suite: which degradation a listener's words are taken to name.
+# Each family is a word group in eval/fetch_sentences.py; the recipe is the one
+# whose `fix` sentence says the same thing in the table's words, so the two
+# suites differ in the sentence and nothing else.
+REAL_RECIPES = {
+    "muddy":    "bell_250_q0.7_+5",
+    "boxy":     "bell_500_q0.7_+8",
+    "boomy":    "lowshelf_150_+8",
+    "harsh":    "bell_3500_q0.7_+5",
+    "dull":     "highshelf_6000_-8",
+    "bright":   "highshelf_6000_+4",
+    "thin":     "safe_thin",
+    "nasal":    "nasal_1000_q1.4_+6",
+    "tinny":    "bandlimit_200_4k",
+    "presence": "presence_3500_q0.7_-5",
+    "hollow":   "bell_1200_q1.4_-5",
+    "squashed": "overcomp_8to1_fast",
+}
 
 # The prompt's "a lot" is 4 to 6 dB, so an 8 dB defect cannot be fully restored
 # by a move that follows the prompt: the magnitude-word variant is only made for
@@ -336,6 +372,66 @@ def main() -> int:
             items.append(item(f"control__synthetic_{name}__{mode}", f"synthetic:{name}", "control",
                               dict(kind="none", recipe="none"), mode, sentence,
                               "acoustic guitar" if name == "pink" else "drum loop", "standard"))
+
+    # --- real sentences: what listeners wrote, verbatim ----------------------------
+    # One item per sentence, on a clip of the instrument the comment was about
+    # (any source when it was about the mix), the clips spread round-robin per
+    # recipe so six "muddy" comments land on six clips. `source` keeps the
+    # provenance that attribution needs.
+    sentences: list[dict] = []
+    if SENTENCES.is_file():
+        sentences = json.loads(SENTENCES.read_text(encoding="utf-8"))["sentences"]
+    eq_by_name = {r["recipe"]: r for r in EQ_RECIPES}
+    dyn_by_name = {r["recipe"]: r for r in DYNAMICS_RECIPES}
+    cursor: Counter = Counter()
+    for s in sentences:
+        recipe_name = REAL_RECIPES[s["family"]]
+        if recipe_name in eq_by_name:
+            recipe = eq_by_name[recipe_name]
+            deg = dict(kind="eq", recipe=recipe_name, stages=recipe["stages"])
+            pool = [c for c in ordered if eq_fits(c, recipe["stages"])]
+            family = "eq"
+        else:
+            recipe = dyn_by_name[recipe_name]
+            deg = dict(recipe=recipe_name, **recipe["degradation"])
+            pool = [c for c in ordered if c["source"] in recipe["clips"]]
+            family = "dynamics"
+        if s["instrument"] != "any":
+            pool = [c for c in pool if c["source"] == s["instrument"]]
+        elif re.search(r"\bbass\b", s["text"], re.I):
+            # "Too much bass in the song" about the mix: not on a vocal, where
+            # the right answer is the off-track one below.
+            pool = [c for c in pool if c["source"] != "vocalset"]
+        if not pool:
+            continue
+        clip = pool[cursor[(recipe_name, s["instrument"])] % len(pool)]
+        cursor[(recipe_name, s["instrument"])] += 1
+        extra = dict(ambiguous=True) if s.get("ambiguous") else {}
+        items.append(item(f"real_{s['id']}__{clip['id']}__I2", clip["id"], family, deg, "I2", s["text"],
+                          clip["track"], "real",
+                          source=dict(dataset="med", id=s["id"], institution=s["institution"],
+                                      participant=s["participant"], mix=s["mix"], family=s["family"],
+                                      scope=s["scope"], tags=s["tags"]), **extra))
+
+    # Off-track: the comment names one instrument and the clip is another. A
+    # control (no degradation, no move expected): the right answer is to say
+    # the bass is not on this track and ask, which the judge reads for.
+    rotation = {"vocalset": "gmd", "gmd": "guitarset", "guitarset": "babyslakh", "babyslakh": "vocalset"}
+    track_of = {c["source"]: c["track"] for c in clips}
+    offtrack = json.loads(SENTENCES.read_text(encoding="utf-8")).get("offtrack", []) if SENTENCES.is_file() else []
+    for s in offtrack:
+        target = rotation[s["instrument"]]
+        pool = [c for c in ordered if c["source"] == target and c["id"] not in UNEVEN_BY_NATURE]
+        if not pool:
+            continue
+        clip = pool[cursor[("offtrack", target)] % len(pool)]
+        cursor[("offtrack", target)] += 1
+        items.append(item(f"real_offtrack_{s['id']}__{clip['id']}__I2", clip["id"], "control",
+                          dict(kind="none", recipe="none"), "I2", s["text"], clip["track"], "real",
+                          offtrack=dict(named=track_of.get(s["instrument"], s["instrument"]), family=s["family"]),
+                          source=dict(dataset="med", id=s["id"], institution=s["institution"],
+                                      participant=s["participant"], mix=s["mix"], family=s["family"],
+                                      scope=s["scope"], tags=s["tags"])))
 
     # --- relations ----------------------------------------------------------------
     # Pairs of requests on one clean clip whose moves must relate without anyone

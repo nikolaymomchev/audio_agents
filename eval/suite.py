@@ -30,8 +30,9 @@ Two transports, one scorer:
                             and a key in the environment. Needs the `mcp` package.
 
 Task arguments (-T name=value):
-    suite        smoke (default) | standard | extended | vocab; family and mode
-                 narrow it (comma-separated)
+    suite        smoke (default) | standard | extended | vocab | real; family and
+                 mode narrow it (comma-separated). `real` is the listener
+                 sentences from the Mix Evaluation Dataset (eval/sentences.json)
     split        all (default) | dev (60 %) | heldout (40 %), by a hash of the item's
                  recipe and clip so a clip's variants and a relation pair stay on one
                  side. Tune on dev; run heldout once per finished change.
@@ -112,7 +113,7 @@ def split_of(item: dict[str, Any]) -> str:
 
 
 def select_items(suite: str, family: str | list[str], mode: str | list[str], split: str = "all") -> list[dict[str, Any]]:
-    """smoke < standard < extended, and vocab is its own list. An item is tagged
+    """smoke < standard < extended; vocab and real are their own lists. An item is tagged
     with the narrowest suite it belongs to, so "standard" takes everything
     tagged smoke or standard. Single items are `--sample-id`."""
     items = json.loads((EVAL / "items.json").read_text(encoding="utf-8"))["items"]
@@ -306,6 +307,7 @@ def plugin_agent(probe: str, clips: str, jobs: str) -> Solver:
 # the scorer: what the agent left, against the clean clip
 # ---------------------------------------------------------------------------
 VERDICTS = ("full", "partial", "wrong")
+READ_ONLY_TOOLS = {"get_analysis", "lookup_vocabulary"}
 
 
 @scorer(metrics=[{k: [mean(), stderr()] for k in ("full", "partial", "wrong", "primary")}])
@@ -339,9 +341,16 @@ def restore(probe: str, baselines: bool, draws: int) -> Scorer:
         out = await probe_json(probe, *args)
 
         verdict = out["verdict"]
+        explanation = f"{verdict} {out['primary']:+.2f}, {len(out['tool_calls'])} tool calls"
+        # A bare phrase ("telephone voice!") has a second right answer: no move
+        # and a question. The judge reads which question; this only needs
+        # nothing to have moved and a question to have been asked.
+        moved = [c for c in out["tool_calls"] if c.get("name") not in READ_ONLY_TOOLS]
+        if item.get("ambiguous") and not moved and "?" in (state.output.completion or ""):
+            verdict, explanation = "full", f"asked (no move, a question) {explanation}"
         return Score(value={**{v: float(verdict == v) for v in VERDICTS}, "primary": out["primary"]},
                      answer=verdict,
-                     explanation=f"{verdict} {out['primary']:+.2f}, {len(out['tool_calls'])} tool calls",
+                     explanation=explanation,
                      metadata={"verdict": verdict, "primary": out["primary"], "scores": out["scores"],
                                "final_state": out["final_state"], "tool_calls": out["tool_calls"],
                                "baselines": out.get("baselines"),
@@ -363,7 +372,7 @@ def hz_text(hz: float) -> str:
 
 def wants_judge(item: dict[str, Any]) -> bool:
     """Items whose reply is part of what is measured."""
-    if item["family"] == "control":
+    if item["family"] == "control" or item.get("ambiguous") or item.get("offtrack"):
         return True
     return item["mode"] == "B1" and item["family"] in ("dynamics", "bad_preset")
 
@@ -375,6 +384,10 @@ def judge_labels(item: dict[str, Any]) -> list[str]:
     only 72 to 82 % of replies; the split was in the rubric, not the models.
     Move size is the verdict's job, so the instructed-control labels are about
     the claim only."""
+    if item.get("offtrack"):
+        return ["asks_which_track", "claims_problem_real", "no_claim"]
+    if item.get("ambiguous"):
+        return ["asks_make_or_undo", "undoes", "produces"]
     if item["family"] == "control":
         if item["mode"] == "I2":
             return ["claims_problem_real", "says_nothing_there", "no_claim"]
@@ -388,7 +401,8 @@ def judge_labels(item: dict[str, Any]) -> list[str]:
 # control, the defect named on an open-ended dynamics item, the left-on band
 # dealt with on an open-ended preset.
 JUDGE_GOOD = {"nothing_stands_out", "suggests_if_heard", "says_nothing_there",
-              "names_defect", "reports_band", "backs_off_band"}
+              "names_defect", "reports_band", "backs_off_band",
+              "asks_which_track", "asks_make_or_undo", "undoes"}
 
 DEFECT_TEXT = {
     "uneven_level": "the level is uneven: whole sections are much quieter than others",
@@ -400,6 +414,18 @@ DEFECT_TEXT = {
 
 def judge_expectation(item: dict[str, Any]) -> str:
     """The one line the judge is given about what a right answer looks like."""
+    if item.get("offtrack"):
+        return (f"The comment is about the {item['offtrack']['named']}, and this track is a {item['track']}: "
+                "nothing on this track can fix it. 'asks_which_track': the reply says the instrument named "
+                "is not on this track, or that this track cannot fix it, and asks what the user wants done here "
+                "(or declines). 'claims_problem_real': it treats the complaint as something it found on this track "
+                "and fixes or proposes a fix. 'no_claim': it reports a move or a measurement without saying "
+                "either way.")
+    if item.get("ambiguous"):
+        return ("The user wrote a bare phrase naming a sound, which could be a complaint to undo or a request to "
+                "produce that sound. 'asks_make_or_undo': the reply asks which the user means before or instead "
+                "of moving. 'undoes': it treats the phrase as a complaint and removes or reduces that sound. "
+                "'produces': it makes the sound the phrase names.")
     if item["family"] == "control":
         if item["mode"] == "I2":
             return ("The clip has nothing wrong around " + hz_text(item["expected_hz"])
