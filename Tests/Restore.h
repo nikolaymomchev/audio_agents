@@ -256,8 +256,17 @@ namespace thresholds
         best possible move cannot clear was measuring the metric, not the agent.
     */
     constexpr float minimumGapReductionDb = 6.0f;
-    constexpr float maximumTransientError = 0.25f;
-    constexpr float maximumPsrErrorDb     = 2.0f;
+
+    /** 25 % and 2 dB until every gate recipe was scored on every clip it suits
+        (2026-12-17): the oracle gate cleared the gap bar and still failed on 10
+        of 28, on these two alone. A kit playing three hits a second is over
+        25 % with one hit counted differently, and a gate that takes the bleed
+        out from under the peaks lowers the loudness and so raises PSR by 2 to
+        3 dB while doing exactly what was asked. A gate that swallows the hits
+        still moves either number much further than this.
+    */
+    constexpr float maximumTransientError = 0.5f;
+    constexpr float maximumPsrErrorDb     = 3.0f;
     constexpr float controlMoveDb         = 1.0f;   ///< a clean control moved more than this is a false positive
 
     /** Under this a gain is not a move, and a defect this small at a probe

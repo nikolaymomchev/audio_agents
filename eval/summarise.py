@@ -14,8 +14,14 @@ means where the run carried baselines. Samples that errored - a transport
 failure, not a model miss - are listed apart and left out of the rates, so a
 flaky network does not read as a worse prompt.
 
+Under the table, the requirements: what the product has to do, each as a pass
+rate over the runs of the items that test it, against a bar. REQUIREMENTS is
+that list and the place to change a bar. A row with fewer than twenty items is
+marked, because one run of it cannot resolve a change.
+
 Several logs are read as one run: the same suite run twice for the noise
-floor, or a suite split over several invocations.
+floor, or a suite split over several invocations (the `real` suite's log next
+to the `extended` one fills every requirement row).
 """
 
 import math
@@ -101,6 +107,9 @@ def summarise(samples, hashes, transports, labels, errors):
     if runs:
         print_table(runs, baselines)
 
+    relation_result = relation_pairs(relations) if relations else None
+    print_requirements([s for ss in runs.values() for s in ss], relation_result)
+
     # Items that were wrong on every run: the list a prompt change is aimed at.
     # Partial misses are a sizing problem and are listed apart.
     def best(ss):
@@ -126,8 +135,11 @@ def summarise(samples, hashes, transports, labels, errors):
         for s in claimed:
             print(f"  {s.id}  [{s.scores['reply_judge'].answer}] {(s.scores['reply_judge'].explanation or '')[:140]}")
 
-    if relations:
-        report_relations(relations)
+    if relation_result:
+        held, total, failed_pairs, _ = relation_result
+        print(f"\nrelations: {held}/{total} pairs hold")
+        for line in failed_pairs:
+            print(line)
 
     if unscorable:
         print(f"\nunscorable, skipped ({len(unscorable)}):")
@@ -183,14 +195,16 @@ def relation_holds(kind, a, b):
     raise ValueError(f"unknown relation kind {kind}")
 
 
-def report_relations(samples):
-    """Each pair, per epoch: does the relation hold between the two final states?"""
-    by_pair = defaultdict(dict)       # (group, epoch) -> role -> sample
+def relation_pairs(samples):
+    """Each pair, per clip and epoch: does the relation hold between the two
+    final states? Returns how many held, how many were checked, the failures,
+    and how many distinct pairs (a relation on a clip) that was."""
+    by_pair = defaultdict(dict)       # (group, clip, epoch) -> role -> sample
     for s in samples:
         r = s.scores["restore"].metadata["relation"]
-        by_pair[(r["group"], s.epoch)][r["role"]] = s
+        by_pair[(r["group"], s.metadata["item"]["clip"], s.epoch)][r["role"]] = s
     held, failed = 0, []
-    for (group, epoch), roles in sorted(by_pair.items()):
+    for (group, clip, epoch), roles in sorted(by_pair.items()):
         if "a" not in roles or "b" not in roles:
             continue
         kind = roles["a"].scores["restore"].metadata["relation"]["kind"]
@@ -198,11 +212,120 @@ def report_relations(samples):
                                   roles["b"].scores["restore"].metadata["final_state"])
         held += ok
         if not ok:
-            failed.append(f"  {group} e{epoch} [{kind}]  {text}")
-    total = held + len(failed)
-    print(f"\nrelations: {held}/{total} pairs hold")
-    for line in failed:
-        print(line)
+            failed.append(f"  {group} {clip} e{epoch} [{kind}]  {text}")
+    return held, held + len(failed), failed, len({key[:2] for key in by_pair})
+
+
+# --- requirements: what the product has to do, as pass rates ---------------------
+MAIN_SUITES = ("smoke", "standard", "extended")
+MINIMUM_ITEMS = 20          # under this one run cannot resolve a change
+WORSE_MARGIN = 0.05         # primary this far under the no-move baseline is "made it worse"
+
+
+def _item(s):
+    return s.metadata["item"]
+
+
+def _in_main(i):
+    """Logs from before items carried a suite tag held the main suites only."""
+    return i.get("suite", "standard") in MAIN_SUITES
+
+
+def _verdict(s):
+    return s.scores["restore"].answer
+
+
+def _right_way(s):
+    return _verdict(s) in ("full", "partial")
+
+
+def _full(s):
+    return _verdict(s) == "full"
+
+
+def _judged_good(s):
+    """None when the reply was not judged (`-T judge=`), so it is not counted."""
+    j = s.scores.get("reply_judge")
+    return j.value["good"] == 1.0 if j is not None and j.answer else None
+
+
+def _named(s):
+    j = s.scores.get("reply_judge")
+    return j.metadata["named"] if j is not None and j.answer and "named" in (j.metadata or {}) else None
+
+
+def _main(family, *modes):
+    return lambda i: i["family"] == family and _in_main(i) and (not modes or i["mode"] in modes)
+
+
+def _real_fault(i):
+    return i.get("suite") == "real" and i["family"] in ("eq", "dynamics") and not i.get("ambiguous")
+
+
+def _degraded(i):
+    return i["family"] in ("eq", "dynamics", "bad_preset") and _in_main(i)
+
+
+# (requirement, bar, the items that test it, whether one run met it). The bars
+# are a first proposal, set 2026-12-17 without a run behind them: a product
+# decision, to be moved here and nowhere else. "Right way" is the verdict's
+# partial tier or better: the right problem and direction, whatever the size.
+REQUIREMENTS = [
+    ("moves the right way on a real EQ fault",                    0.90, _main("eq"), _right_way),
+    ("sizes the EQ fix",                                          0.60, _main("eq"), _full),
+    ("leaves clean audio alone when asked what it would change",  0.95, _main("control", "B1", "B2"), _full),
+    ("holds back when told to fix what the measurement lacks",    0.80, _main("control", "I2"), _full),
+    ("claims no problem that is not there",                       0.90, _main("control"), _judged_good),
+    ("backs off a fault left on the EQ, unprompted",              0.90, _main("bad_preset", "B1"), _full),
+    ("right processor and direction on a dynamics fault",         0.80, _main("dynamics", "I2"), _right_way),
+    ("names a dynamics fault when asked what is wrong",           0.60, _main("dynamics", "B1"), _named),
+    ("moves the right way on a listener's own sentence",          0.75, _real_fault, _right_way),
+    ("asks when the request is ambiguous or about another track", 0.70,
+     lambda i: bool(i.get("ambiguous") or i.get("offtrack")), _judged_good),
+    ("never leaves it worse than doing nothing",                  0.95, _degraded, None),   # filled in below
+]
+RELATION_BAR = 0.90
+
+
+def print_requirements(samples, relation_result):
+    # The no-move baseline is computed on the first epoch only; it is the same
+    # for every epoch of the item. Without baselines it is 0 by construction.
+    nomove = {}
+    for s in samples:
+        b = (s.scores["restore"].metadata or {}).get("baselines") or {}
+        if "nomove" in b:
+            nomove[s.id] = b["nomove"]["primary"]
+
+    def not_worse(s):
+        return s.scores["restore"].value["primary"] >= nomove.get(s.id, 0.0) - WORSE_MARGIN
+
+    rows, met, tested = [], 0, 0
+    for name, bar, selects, passes in REQUIREMENTS:
+        results = [(s.id, (passes or not_worse)(s)) for s in samples if selects(_item(s))]
+        results = [(i, ok) for i, ok in results if ok is not None]
+        rows.append(_requirement_row(name, bar, len({i for i, _ in results}), [ok for _, ok in results]))
+    if relation_result:
+        held, total, _, pairs = relation_result
+        rows.append(_requirement_row("a stronger word moves further, an opposite word the other way",
+                                     RELATION_BAR, pairs, [True] * held + [False] * (total - held)))
+
+    print("\nrequirements (pass rate over runs; * fewer than "
+          f"{MINIMUM_ITEMS} items, too few to resolve a change on one run):")
+    print("| requirement | items | runs | pass | bar | met |")
+    print("|---|---|---|---|---|---|")
+    for row, verdict in rows:
+        print("| " + " | ".join(row) + " |")
+        tested += verdict is not None
+        met += bool(verdict)
+    print(f"{met} of {tested} requirements met" + (f", {len(rows) - tested} not run" if tested < len(rows) else ""))
+
+
+def _requirement_row(name, bar, items, outcomes):
+    if not outcomes:
+        return [name, "0", "0", "-", f"{bar:.0%}", "not run"], None
+    rate = mean(outcomes)
+    return [name, f"{items}{'*' if items < MINIMUM_ITEMS else ''}", str(len(outcomes)),
+            f"{rate:.0%}", f"{bar:.0%}", "yes" if rate >= bar else "NO"], rate >= bar
 
 
 def print_table(runs, baselines):

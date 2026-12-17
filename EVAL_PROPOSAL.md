@@ -326,7 +326,7 @@ numbers are: mean restoration fraction (section 5) by mode, pass^5 by family, an
 false-positive rate on clean controls.
 
 Relations (added 2026-12-07, after llm-fx's key-free checks): five pairs of requests on one
-clean clip, graded against each other rather than against a right move. Opposite words
+clean clip (four clips, one per source, since 2026-12-17), graded against each other rather than against a right move. Opposite words
 ("brighter" / "darker", "warmer" / "less warm") must move the same region opposite ways; a
 stronger word ("a lot more air" against "a touch more air") at least as far; polite filler
 around "cut the mud" must leave the move unchanged; "a lot more compression" must set a lower
@@ -510,8 +510,8 @@ transients per second. For each, `F_x = 1 - |x_after - x_ref| / |x_deg - x_ref|`
   that bed level, which is a constraint on the recipe, not a miss. Residual-defect energy is
   the gap-region RMS of output minus reference, in dB, with the degraded clip's value as
   "before". Restored if residual gap energy is
-  reduced by at least 6 dB and the hits survive: transient count within 25% of the
-  reference and PSR within 2 dB of it. The second clause is what fails the gate that
+  reduced by at least 6 dB and the hits survive: transient count within 50% of the
+  reference and PSR within 3 dB of it (25% and 2 dB until 2026-12-17, which the oracle gate failed on 10 of 28 clips). The second clause is what fails the gate that
   swallowed the tails in the open issue on `range_db`. (10 dB and 10% until the second
   suite's baselines showed the oracle gate itself clearing 7.6 to 8.3 dB on three bleed
   items and its edges counting as hits on two noise items: a bar the best move cannot

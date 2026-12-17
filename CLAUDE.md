@@ -81,7 +81,9 @@ restore suite, not by reading. The loop that produced every prompt line in the r
    label. `--epochs-reducer mean,pass_k_3` adds pass^k to the log header. `-T transport=api
    --model anthropic/...` runs Inspect's own tool loop over the same server with a key.
    `inspect view --log-dir eval/logs` opens every prompt, call and reply.
-4. **Compare.** `eval/summarise.py <logs>` prints the table and `eval/compare.py <before>
+4. **Compare.** `eval/summarise.py <logs>` prints the table, then the requirements (what
+   the product has to do, each a pass rate against a bar; `REQUIREMENTS` in that file is the
+   list, and every group behind a row is kept at twenty items or more), and `eval/compare.py <before>
    <after>` the per-item diff; a change has to move a group by more than the noise in step
    1 to count. Every log header also carries the standard error of each rate over items. Watch the groups the change was not aimed at: a sizing rule that fixed
    nothing on clean clips cost the named-frequency row 13 fulls, and was reverted.
@@ -97,7 +99,7 @@ another CLI alias, `--model-role judge=anthropic/...` for an API model, `-T judg
 none) reads the replies on the control, open-ended and left-on-preset items and labels
 them; the labels are listed in priority order and the judge takes the first that fits,
 which is what made three judge models agree. The `relation` family is five pairs of
-requests on one clean clip whose moves must relate without a right answer: opposite words
+requests, each on four clean clips (one per source), whose moves must relate without a right answer: opposite words
 move the same region opposite ways, a stronger word moves it at least as far, polite filler
 changes nothing, "a lot more compression" is a lower threshold or a higher ratio than "a bit
 more". They carry no verdict; summarise.py checks each pair from the two final states. A rubric change is checked without agent

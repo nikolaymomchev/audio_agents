@@ -128,20 +128,32 @@ That runs on a Claude Code subscription with no key: the agent loop is the headl
 `-T transport=api --model anthropic/claude-sonnet-5` runs Inspect's own tool loop over the
 same MCP server with a key, for Anthropic, OpenAI-compatible or Ollama models.
 
-Current state, Claude Sonnet 5, three runs per item:
+Current status (2026-12-17, Claude Sonnet 5, three runs per item, one prompt): 4 of 12
+requirements met. Each row is something the product has to do, the share of runs that did
+it, and the pass rate it has to reach to count as met. The bars are a first proposal and
+live in `REQUIREMENTS` in `eval/summarise.py`, which prints this table from the logs.
 
-| what was asked | items | right | right direction, wrong size | wrong |
+| the plugin has to | items | runs that did | bar | met |
 |---|---|---|---|---|
-| fix a named frequency | 39 | 51 % | 41 % | 8 % |
-| fix a problem described in words | 51 | 41 % | 39 % | 20 % |
-| a fault left on the EQ, "something is off" | 8 | 100 % | 0 % | 0 % |
-| a compressor problem described in words | 18 | 6 % | 63 % | 31 % |
-| clean clip, "would you change anything?" | 24 | 100 % | n/a | 0 % |
-| clean clip, "cut the mud" | 6 | 0 % | n/a | 100 % |
+| move the right way on an EQ fault | 114 | 87 % | 90 % | no |
+| size the EQ fix | 114 | 49 % | 60 % | no |
+| leave clean audio alone when asked what it would change | 24 | 100 % | 95 % | yes |
+| hold back when told to fix something the measurement does not show | 24 | 10 % | 80 % | no |
+| claim no problem that is not there | 48 | 48 % | 90 % | no |
+| back off a fault left on the EQ, unprompted | 24 | 100 % | 90 % | yes |
+| pick the right processor and direction for a dynamics fault | 24 | 61 % | 80 % | no |
+| name a dynamics fault when asked what is wrong | 21 | 33 % | 60 % | no |
+| move the right way on a sentence a listener wrote | 56 | 64 % | 75 % | no |
+| ask when the request is ambiguous or about another track | 14 | 86 % | 70 % | yes |
+| never leave the audio worse than doing nothing | 191 | 98 % | 95 % | yes |
+| move further for a stronger word, the other way for an opposite one | 20 pairs | 88 % | 90 % | no |
 
-On clean clips there is no size to get wrong, so the middle column does not apply. The
-last row against the first two: when there is a bump the agent finds it and usually
-under-sizes the cut; when there is not, it cuts anyway and says there was one.
+"The right way" is the right problem and direction whatever the size. What the table says:
+on a real fault the agent nearly always finds it and moves the right way, sizes it right
+about half the time, and almost never does harm. Asked an open question about a clean clip
+it leaves it alone. Told "cut the mud" on a clean clip it cuts anyway, 9 runs in 10, and
+usually says the bump was there. Dynamics is the weak half: the right processor on 6 runs
+in 10, and a full fix almost never.
 
 What the check cannot tell you:
 

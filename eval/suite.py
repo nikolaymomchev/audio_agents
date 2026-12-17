@@ -106,9 +106,11 @@ def as_set(value: str | list[str]) -> set[str]:
 
 def split_of(item: dict[str, Any]) -> str:
     """dev or heldout, from a hash of what the item shares with its siblings:
-    the recipe and clip for a degraded item, the pair's group for a relation
-    item. Stable as items are added; 40 % held out."""
-    key = item["relation"]["group"] if "relation" in item else "__".join(item["id"].split("__")[:2])
+    the recipe and clip for a degraded item, the pair's group and clip for a
+    relation item, so both halves of a pair land together and each side gets
+    some of every relation. Stable as items are added; 40 % held out."""
+    key = (f"{item['relation']['group']}__{item['clip']}" if "relation" in item
+           else "__".join(item["id"].split("__")[:2]))
     return "heldout" if int(hashlib.sha1(key.encode()).hexdigest(), 16) % 5 < 2 else "dev"
 
 

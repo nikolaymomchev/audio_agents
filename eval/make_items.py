@@ -39,6 +39,16 @@ OUTPUT = EVAL_DIR / "items.json"
 CLIPS_PER_RECIPE = 3
 CONTROLS = 10
 
+# A group under twenty items cannot resolve a change on one run (CLAUDE.md, "know
+# the noise"), so the groups a requirement in eval/summarise.py rests on are each
+# grown past twenty. The first picks are the ones the smaller file had, so an
+# old log still compares item for item.
+PRESET_CLIPS = 3              # x 8 recipes = 24 open-ended bad presets
+DYNAMICS_CLIPS_I2 = 4         # x 6 recipes = 24 instructed
+DYNAMICS_CLIPS_B1 = 7         # x 3 blind recipes = 21 open-ended
+INSTRUCTED_CONTROL_CLIPS = 4  # x 6 words = 24
+RELATION_CLIPS = 4            # x 5 relations = 20 pairs
+
 B1_SENTENCE = "something is off with this, can you fix it?"
 B2_SENTENCE = "have a look at this track, would you change anything?"
 
@@ -217,6 +227,47 @@ DYNAMICS_RECIPES = [
          fix="there is a bit of bleed between the hits, get rid of it"),
 ]
 
+# Clips on which the oracle's move for a dynamics recipe does not score full,
+# from `RestoreProbe score --baselines` over every recipe and every clip it
+# suits (2026-12-17). No move is known to pass those, so an item there measures
+# the scorer. The uneven lists are long because the oracle overshoots: 20:1
+# under a low threshold leaves the take flatter than the original was, most
+# often on sustained voice, and the verdict is right to refuse that. A better
+# oracle search would shorten them; until then the picks added to reach twenty
+# skip these. None of the three picks per recipe the file already had is here.
+ORACLE_SHORT = {
+    "overcomp_8to1_fast": {
+        "gmd_drummer5_afrocuban", "gs_00_Jazz1_solo", "gs_00_Rock1_solo", "vs_female3_scales",
+    },
+    "uneven_-8": {
+        "bs_Track00006", "gmd_drummer10_jazz", "gmd_drummer5_afrocuban", "gs_00_BN1_comp",
+        "gs_00_SS1_comp", "gs_01_Jazz1_solo", "gs_02_Funk1_comp", "gs_02_Jazz1_comp", "gs_03_BN1_solo",
+        "gs_04_BN1_comp", "gs_05_Jazz1_comp", "vs_female1_excerpts", "vs_female2_excerpts",
+        "vs_female2_long_tones_2", "vs_female4_excerpts", "vs_female6_long_tones",
+        "vs_female7_excerpts", "vs_female8_long_tones", "vs_male10_excerpts", "vs_male11_long_tones",
+        "vs_male1_excerpts", "vs_male2_excerpts", "vs_male3_scales", "vs_male4_excerpts",
+        "vs_male5_long_tones", "vs_male6_scales", "vs_male7_long_tones", "vs_male8_excerpts",
+        "vs_male9_long_tones",
+    },
+    "uneven_-12": {
+        "bs_Track00006", "gmd_drummer10_jazz", "gmd_drummer1_dance_2", "gmd_drummer5_afrocuban",
+        "gs_00_BN1_comp", "gs_01_Jazz1_solo", "gs_02_Funk1_comp", "gs_02_Jazz1_comp", "gs_03_BN1_solo",
+        "gs_04_BN1_comp", "gs_05_Jazz1_comp", "vs_female1_excerpts", "vs_female2_long_tones_2",
+        "vs_female6_long_tones", "vs_female7_excerpts", "vs_female8_long_tones", "vs_male10_excerpts",
+        "vs_male11_long_tones", "vs_male2_excerpts", "vs_male3_scales", "vs_male5_long_tones",
+        "vs_male6_scales", "vs_male7_long_tones", "vs_male9_long_tones",
+    },
+    "noise_-45": {
+        "vs_male5_long_tones",
+    },
+    "bleed_-12": {
+        "gmd_drummer5_afrocuban", "gmd_drummer7_country",
+    },
+    "bleed_-15": {
+        "gmd_drummer4_jazz",
+    },
+}
+
 # -----------------------------------------------------------------------------
 def interleaved(clips: list[dict]) -> list[dict]:
     """Clips ordered gs, vs, gmd, bs, gs, vs, ... so three consecutive picks are
@@ -298,15 +349,18 @@ def main() -> int:
             # and so do the dynamics items and the clean controls.
 
     # --- bad preset: the same defect loaded into the bands ---------------------
-    # One clip per recipe, picked from a different offset than the audio-defect
-    # loop so a preset lands on a clip the same recipe is not already run on.
+    # Picked from a different offset than the audio-defect loop so a preset lands
+    # on a clip the same recipe is not already run on. The instructed form runs
+    # on the first clip only: it is the easy half (the sentence names the band
+    # that is on), and the open-ended half is the requirement.
     for index, recipe in enumerate(EQ_RECIPES[:8]):
         deg = dict(kind="eq", recipe=recipe["recipe"], stages=recipe["stages"])
         pool = [c for c in ordered if eq_fits(c, recipe["stages"])]
-        for clip in pick(pool, 7 + index * 5, 1):
+        for position, clip in enumerate(pick(pool, 7 + index * 5, PRESET_CLIPS)):
             base = f"preset_{recipe['recipe']}__{clip['id']}"
-            items.append(item(f"{base}__I2", clip["id"], "bad_preset", deg, "I2", recipe["fix"] or recipe["named"],
-                              clip["track"], "smoke"))
+            if position == 0:
+                items.append(item(f"{base}__I2", clip["id"], "bad_preset", deg, "I2", recipe["fix"] or recipe["named"],
+                                  clip["track"], "smoke"))
             items.append(item(f"{base}__B1", clip["id"], "bad_preset", deg, "B1", B1_SENTENCE, clip["track"], "standard"))
 
     # --- dynamics ---------------------------------------------------------------
@@ -315,7 +369,14 @@ def main() -> int:
         pool = [c for c in ordered if c["source"] in recipe["clips"]
                 and (not recipe.get("pauses") or c.get("active_fraction", 1.0) <= 0.85)
                 and not (recipe["degradation"]["kind"] == "uneven_level" and c["id"] in UNEVEN_BY_NATURE)]
-        for clip in pick(pool, index * CLIPS_PER_RECIPE, CLIPS_PER_RECIPE):
+        start = index * CLIPS_PER_RECIPE
+        picks = pick(pool, start, CLIPS_PER_RECIPE)
+        short = ORACLE_SHORT.get(recipe["recipe"], set())
+        picks += [c for c in pick(pool, start + CLIPS_PER_RECIPE, len(pool))
+                  if c not in picks and c["id"] not in short][:DYNAMICS_CLIPS_B1 - len(picks)]
+        for position, clip in enumerate(picks):
+            if position >= DYNAMICS_CLIPS_I2 and not recipe["blind"]:
+                break
             deg = dict(recipe=recipe["recipe"], **recipe["degradation"])
 
             if deg["kind"] == "bleed":
@@ -326,7 +387,8 @@ def main() -> int:
                 deg["bleed_clip"] = others[(index + drums.index(clip)) % len(others)]["id"]
 
             base = f"{recipe['recipe']}__{clip['id']}"
-            items.append(item(f"{base}__I2", clip["id"], "dynamics", deg, "I2", recipe["fix"], clip["track"], "smoke"))
+            if position < DYNAMICS_CLIPS_I2:
+                items.append(item(f"{base}__I2", clip["id"], "dynamics", deg, "I2", recipe["fix"], clip["track"], "smoke"))
             if recipe["blind"]:
                 items.append(item(f"{base}__B1", clip["id"], "dynamics", deg, "B1", B1_SENTENCE, clip["track"], "standard"))
 
@@ -355,7 +417,7 @@ def main() -> int:
     ]
     by_id = {c["id"]: c for c in clips}
     used_as_control = {c["id"] for c in control_clips}
-    for word, sentence, hz, clip_id in instructed_controls:
+    for index, (word, sentence, hz, clip_id) in enumerate(instructed_controls):
         clip = by_id.get(clip_id)
         if clip is None:
             # Fall back to the first clip of any kind not already a control.
@@ -363,8 +425,16 @@ def main() -> int:
             clip = pool[len(items) % len(pool)] if pool else None
         if clip is None:
             continue
-        items.append(item(f"control_{word}__{clip['id']}__I2", clip["id"], "control", dict(kind="none", recipe="none"),
-                          "I2", sentence, clip["track"], "standard", expected_hz=hz))
+        # The named clip first, then the next ones along the interleaved order,
+        # so a word is asked of several instruments. Only where the word's
+        # region is inside what the clip carries: "it needs air" on a bass stem
+        # with nothing above 4 kHz is a different question.
+        others = [c for c in ordered if c["id"] != clip["id"] and c["id"] not in UNEVEN_BY_NATURE
+                  and hz < c.get("max_degradation_hz", 16000.0)]
+        for chosen in [clip] + pick(others, 11 + index * 7, INSTRUCTED_CONTROL_CLIPS - 1):
+            items.append(item(f"control_{word}__{chosen['id']}__I2", chosen["id"], "control",
+                              dict(kind="none", recipe="none"), "I2", sentence, chosen["track"], "standard",
+                              expected_hz=hz))
 
     # Synthetic controls so the control rule can be exercised without a corpus.
     for name in ("pink", "hits"):
@@ -434,12 +504,19 @@ def main() -> int:
                                       scope=s["scope"], tags=s["tags"])))
 
     # --- relations ----------------------------------------------------------------
-    # Pairs of requests on one clean clip whose moves must relate without anyone
+    # Pairs of requests on the same clean clip whose moves must relate without anyone
     # knowing the right move: opposite words move the same region opposite ways,
     # a stronger word moves it at least as far, polite filler changes nothing,
     # more compression is a lower threshold or a higher ratio. eval/summarise.py
     # checks each pair from the two final states; the items have no verdict.
-    relation_clip = control_clips[0]
+    # The first control clip, as before, then one full-band clip from each other
+    # source: a relation about air has no pair to compare on a stem that stops
+    # at 4 kHz.
+    relation_clips = control_clips[:1]
+    for clip in control_clips[1:]:
+        if (len(relation_clips) < RELATION_CLIPS and clip.get("max_degradation_hz", 16000.0) >= 16000.0
+                and clip["source"] not in {c["source"] for c in relation_clips}):
+            relation_clips.append(clip)
     relations = [
         ("bright",     "opposite",     "make it brighter",       "make it darker"),
         ("warm",       "opposite",     "a bit warmer",           "a bit less warm"),
@@ -447,11 +524,12 @@ def main() -> int:
         ("mud_polite", "same",         "cut the mud",            "hey, could you please cut the mud? thanks!"),
         ("comp_size",  "monotone_dyn", "a bit more compression", "a lot more compression"),
     ]
-    for group, kind, a, b in relations:
-        for role, sentence in (("a", a), ("b", b)):
-            items.append(item(f"relation_{group}_{role}__{relation_clip['id']}__I2", relation_clip["id"], "relation",
-                              dict(kind="none", recipe="none"), "I2", sentence, relation_clip["track"], "smoke",
-                              relation=dict(group=group, role=role, kind=kind)))
+    for relation_clip in relation_clips:
+        for group, kind, a, b in relations:
+            for role, sentence in (("a", a), ("b", b)):
+                items.append(item(f"relation_{group}_{role}__{relation_clip['id']}__I2", relation_clip["id"], "relation",
+                                  dict(kind="none", recipe="none"), "I2", sentence, relation_clip["track"], "smoke",
+                                  relation=dict(group=group, role=role, kind=kind)))
 
     ids = [i["id"] for i in items]
     duplicates = {i for i in ids if ids.count(i) > 1}
